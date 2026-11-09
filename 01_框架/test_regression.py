@@ -142,7 +142,7 @@ def main():
         rid6p, path6p, _ = route_path(cli, "触发坏工具")
         code, out = cli("exec", "--run", rid6p)
         check("默认模式: 未知句柄转待执行",
-              code == 0 and "ok=pending" in out and "PENDING::" in out, out.strip()[:80])
+              code == 0 and "status=pending" in out, out.strip()[:80])
         row = cli.q("SELECT ok, detail FROM tool_calls WHERE run_id=? AND node_id=?", (rid6, bad_id))
         check("工具异常: 失败已入库", bool(row) and row[0]["ok"] == 0,
               f"{dict(row[0]) if row else '无记录'}")

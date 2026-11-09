@@ -41,6 +41,9 @@ SCOPE_UNSPECIFIED = "unspecified"
 SCOPES = (SCOPE_USER, SCOPE_IMPLICIT, SCOPE_PICK, SCOPE_TOOL, SCOPE_AUTOLOG,
           SCOPE_SYNTHETIC, SCOPE_UNSPECIFIED)
 
+# 工具调用显式状态：唯一状态来源，detail 只作审计文本
+TOOL_STATUSES = ("pending", "running", "success", "failed", "denied", "expired")
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS nodes (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -90,6 +93,7 @@ CREATE TABLE IF NOT EXISTS tool_calls (
     node_id INTEGER NOT NULL,
     tool TEXT NOT NULL,
     ok INTEGER NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending',
     detail TEXT,
     created_at REAL NOT NULL
 );
@@ -150,7 +154,7 @@ CREATE INDEX IF NOT EXISTS idx_events_run ON events(run_id);
 CREATE INDEX IF NOT EXISTS idx_events_scope ON events(scope);
 """
 
-SCHEMA_VERSION = 6
+SCHEMA_VERSION = 7
 
 # 旧库升级：(表, 列, 列定义)
 MIGRATIONS = [
@@ -162,6 +166,7 @@ MIGRATIONS = [
     ("runs", "evidence", "TEXT NOT NULL DEFAULT '[]'"),
     ("runs", "pool", "TEXT NOT NULL DEFAULT '[]'"),
     ("events", "call_id", "INTEGER"),
+    ("tool_calls", "status", "TEXT NOT NULL DEFAULT 'pending'"),
 ]
 
 DEFAULT_PARAMS = {
@@ -292,6 +297,20 @@ class Store:
         # 依赖补列结果的索引必须在这里建：建表脚本执行时旧库还没有 call_id
         self.conn.execute(
             "CREATE INDEX IF NOT EXISTS idx_events_call ON events(call_id)")
+        # P1-01：detail 前缀迁移为显式 status，幂等（前缀剥掉后不再命中）
+        rows = self.conn.execute(
+            "SELECT id, ok, detail FROM tool_calls WHERE detail IS NOT NULL").fetchall()
+        for r in rows:
+            d = str(r["detail"])
+            if d.startswith("PENDING::"):
+                self.conn.execute(
+                    "UPDATE tool_calls SET status='pending', detail=? WHERE id=?",
+                    (d[len("PENDING::"):], r["id"]))
+            elif d.startswith("SETTLED::"):
+                st = "success" if r["ok"] else "failed"
+                self.conn.execute(
+                    "UPDATE tool_calls SET status=?, detail=? WHERE id=?",
+                    (st, d[len("SETTLED::"):], r["id"]))
         self.conn.commit()
 
     def schema_version(self) -> int:
@@ -529,11 +548,12 @@ class Store:
         self.conn.commit()
 
     def log_tool_call(self, run_id: Optional[int], node_id: int, tool: str,
-                      ok: bool, detail: str) -> None:
+                      ok: bool, detail: str, status: str = "pending") -> None:
         self.conn.execute(
-            "INSERT INTO tool_calls(run_id, node_id, tool, ok, detail, created_at)"
-            " VALUES (?, ?, ?, ?, ?, ?)",
-            (run_id, node_id, tool, 1 if ok is True else 0, detail[:400], time.time()),
+            "INSERT INTO tool_calls(run_id, node_id, tool, ok, status, detail, created_at)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (run_id, node_id, tool, 1 if ok is True else 0, status, detail[:400],
+             time.time()),
         )
         self.conn.commit()
 
@@ -547,13 +567,14 @@ class Store:
             "SELECT * FROM tool_calls WHERE id=?", (call_id,)).fetchone()
         if not row:
             raise LookupError(f"call#{call_id} 不存在")
-        if not str(row["detail"]).startswith("PENDING::"):
-            raise ValueError(f"不是待执行状态（当前: {str(row['detail'])[:60]}）")
-        text = ("SETTLED::" + detail.strip())[:400]
+        if row["status"] != "pending":
+            raise ValueError(f"不是待执行状态（当前: {row['status']}）")
+        text = detail.strip()[:400]
         flag = 1 if ok else 0
+        new_status = "success" if ok else "failed"
         try:
-            self.conn.execute("UPDATE tool_calls SET ok=?, detail=? WHERE id=?",
-                              (flag, text, call_id))
+            self.conn.execute("UPDATE tool_calls SET ok=?, status=?, detail=? WHERE id=?",
+                              (flag, new_status, text, call_id))
             eid = self.add_event(
                 row["run_id"], row["node_id"], "tool_settled", SCOPE_TOOL, 0.0,
                 f"call#{call_id} ok={flag} {detail.strip()}", commit=False,
@@ -913,12 +934,12 @@ class Engine:
     def feedback_auto(self, run_id: int) -> dict:
         """从一次运行留下的痕迹推隐式信号，不替人打分。
 
-        工具三段状态必须分开（G0）：
-          PENDING::       从未执行 → tool_skipped，权重 0，不算失败
-          SETTLED:: ok=1  真成功   → tool_ok，权重为正
-          SETTLED:: ok=0  真失败   → tool_fail，权重为负
-          其他(执行期崩溃)          → tool_error，权重为负，与回填失败分开记
-        只要还有 PENDING，证据就不完整：不锁 run，权重不动，人工反馈仍可进入。
+        工具状态按显式 status 分开（G0）：
+          pending        从未执行 → tool_skipped，权重 0，不算失败
+          success ok=1   真成功   → tool_ok，权重为正
+          failed  ok=0   真失败   → tool_fail，权重为负
+          其他(running/denied/expired) → tool_error，权重为负，与回填失败分开记
+        只要还有 pending，证据就不完整：不锁 run，权重不动，人工反馈仍可进入。
         负例两个来源：展示过但没被用上(path-used)、候选池里没进展示(pool-path)。
         后者只留痕不进权重：没展示不等于不好，动它等于替人下判断。
         """
@@ -934,15 +955,17 @@ class Engine:
         shown_not_used = [i for i in path if i not in used_set]
         pool_not_shown = [i for i in pool if i not in set(path)]
         calls = self.store.conn.execute(
-            "SELECT node_id, tool, ok, detail FROM tool_calls WHERE run_id=? ORDER BY id",
+            "SELECT node_id, tool, ok, status, detail FROM tool_calls WHERE run_id=? ORDER BY id",
             (run_id,)).fetchall()
 
         def _state(c):
-            d = str(c["detail"] or "")
-            if d.startswith("PENDING::"):
+            s = c["status"]
+            if s == "pending":
                 return "pending"
-            if d.startswith("SETTLED::"):
-                return "ok" if c["ok"] else "fail"
+            if s == "success":
+                return "ok"
+            if s == "failed":
+                return "fail"
             return "error"
 
         pending_calls = [c for c in calls if _state(c) == "pending"]
@@ -1196,14 +1219,18 @@ class Engine:
             try:
                 detail = str(executor(tool, node))[:200]
                 ok = True
+                status = "success"
             except PendingExternal as exc:
-                detail = f"PENDING::{exc}"[:200]
-                ok = "pending"
+                detail = str(exc)[:200]
+                ok = False
+                status = "pending"
             except Exception as exc:
                 detail = f"{type(exc).__name__}: {exc}"[:200]
                 ok = False
-            self.store.log_tool_call(run_id, nid, tool, ok, detail)
-            out.append({"node": node["title"], "tool": tool, "ok": ok, "detail": detail})
+                status = "failed"
+            self.store.log_tool_call(run_id, nid, tool, ok, detail, status=status)
+            out.append({"node": node["title"], "tool": tool, "ok": ok,
+                        "detail": detail, "status": status})
         return out
 
     def stats(self) -> dict:
@@ -1800,7 +1827,7 @@ def cmd_exec(args) -> int:
     calls = eng.execute_path(args.run, _dispatch(builtin_tools(), allow_high=args.allow_high,
                                                 strict=getattr(args, "strict", False)))
     for c in calls:
-        print(f"{c['node']} -> tool={c['tool']} ok={c['ok']} :: {c['detail']}")
+        print(f"{c['node']} -> tool={c['tool']} status={c['status']} ok={c['ok']} :: {c['detail']}")
     store.close()
     return 0
 
@@ -1872,10 +1899,10 @@ def cmd_show(args) -> int:
         print(f"     来源: 本地库 · 创建于 {time.strftime('%Y-%m-%d %H:%M', time.localtime(created))}"
               f" · 来源节点 {node.get('merged_into') or '无'}")
         calls = store.conn.execute(
-            "SELECT tool, ok, detail FROM tool_calls WHERE run_id=? AND node_id=? ORDER BY id",
+            "SELECT tool, ok, status, detail FROM tool_calls WHERE run_id=? AND node_id=? ORDER BY id",
             (run["id"], nid)).fetchall()
         for c in calls:
-            print(f"     工具结果: {c['tool']} ok={c['ok']} :: {c['detail']}")
+            print(f"     工具结果: {c['tool']} {c['status']} ok={c['ok']} :: {c['detail']}")
         if not args.brief:
             body = (node["body"] or "").strip()
             print("     正文:")
@@ -1886,7 +1913,7 @@ def cmd_show(args) -> int:
 
 def cmd_pending(args) -> int:
     store = Store(args.db)
-    sql = "SELECT * FROM tool_calls WHERE detail LIKE 'PENDING::%'"
+    sql = "SELECT * FROM tool_calls WHERE status='pending'"
     params: tuple = ()
     if getattr(args, "run", 0):
         sql += " AND run_id=?"
@@ -1899,7 +1926,7 @@ def cmd_pending(args) -> int:
     print(f"待 ALITA 本体执行 {len(rows)} 项（本引擎只登记，不冒充执行）:")
     for r in rows:
         print(f"  call#{r['id']}  run#{r['run_id']}  node#{r['node_id']}  "
-              f"tool={r['tool']}  需求={r['detail'][len('PENDING::'):]}")
+              f"tool={r['tool']}  需求={r['detail']}")
     print("\n跑完用: settle --call <call#> --ok 1 --detail \"真实结果摘要\"")
     store.close()
     return 0
@@ -1953,9 +1980,9 @@ def cmd_check(args) -> int:
     print(f"运行记录: {store.conn.execute('SELECT COUNT(*) c FROM runs').fetchone()['c']}")
     print(f"工具调用: {store.conn.execute('SELECT COUNT(*) c FROM tool_calls').fetchone()['c']}")
     pend = store.conn.execute(
-        "SELECT COUNT(*) c FROM tool_calls WHERE detail LIKE 'PENDING::%'").fetchone()['c']
+        "SELECT COUNT(*) c FROM tool_calls WHERE status='pending'").fetchone()['c']
     done = store.conn.execute(
-        "SELECT COUNT(*) c FROM tool_calls WHERE detail LIKE 'SETTLED::%'").fetchone()['c']
+        "SELECT COUNT(*) c FROM tool_calls WHERE status IN ('success','failed')").fetchone()['c']
     print(f"  其中待外部执行: {pend}  已回填: {done}")
     scopes = {r["s"]: r["c"] for r in store.conn.execute(
         "SELECT feedback_scope s, COUNT(*) c FROM runs WHERE fed=1 GROUP BY s").fetchall()}

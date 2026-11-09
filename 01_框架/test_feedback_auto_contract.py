@@ -2,9 +2,9 @@
 """G0-P0-01 隐式反馈契约：未结算的工具不得记为失败。
 
 三种工具状态必须可区分：
-  PENDING::     ——_pending，从未执行：记 tool_skipped，权重 0，不得算失败
-  SETTLED:: ok=1 —— 真成功：记 tool_ok，权重为正
-  SETTLED:: ok=0 —— 真失败：记 tool_fail，权重为负
+  pending        —— 从未执行：记 tool_skipped，权重 0，不得算失败
+  success ok=1   —— 真成功：记 tool_ok，权重为正
+  failed  ok=0   —— 真失败：记 tool_fail，权重为负
 
 另两条硬约束：
   证据不完整（仍存在 PENDING）时不得 mark_run_fed，否则真实反馈再也进不来
@@ -58,8 +58,8 @@ def main():
         # ---- A: 全是 PENDING，不得算失败，也不得锁 run ----
         st = fresh(tmp, "pending.db")
         ids, rid = make_run(st)
-        st.log_tool_call(rid, ids[0], "read_file", False, "PENDING::read_file")
-        st.log_tool_call(rid, ids[1], "safe_run", False, "PENDING::safe_run")
+        st.log_tool_call(rid, ids[0], "read_file", False, "read_file", status="pending")
+        st.log_tool_call(rid, ids[1], "safe_run", False, "safe_run", status="pending")
         res = m.Engine(st).feedback_auto(rid)
         fails = kinds(st, rid, "tool_fail")
         skips = kinds(st, rid, "tool_skipped")
@@ -79,7 +79,7 @@ def main():
         # ---- B: 真实成功记正（回归保护）----
         st = fresh(tmp, "ok.db")
         ids, rid = make_run(st)
-        st.log_tool_call(rid, ids[0], "read_file", True, "SETTLED::读到 120 行")
+        st.log_tool_call(rid, ids[0], "read_file", True, "读到 120 行", status="success")
         m.Engine(st).feedback_auto(rid)
         oks = kinds(st, rid, "tool_ok")
         check("B1 真实成功记 tool_ok", len(oks) == 1,
@@ -92,7 +92,7 @@ def main():
         # ---- C: 真实失败记负（回归保护）----
         st = fresh(tmp, "fail.db")
         ids, rid = make_run(st)
-        st.log_tool_call(rid, ids[1], "safe_run", False, "SETTLED::退出码 1，报错")
+        st.log_tool_call(rid, ids[1], "safe_run", False, "退出码 1，报错", status="failed")
         m.Engine(st).feedback_auto(rid)
         fails = kinds(st, rid, "tool_fail")
         check("C1 真实失败记 tool_fail", len(fails) == 1,
@@ -104,9 +104,9 @@ def main():
         # ---- D: 混合三类同 run，只有真失败的算失败 ----
         st = fresh(tmp, "mixed.db")
         ids, rid = make_run(st)
-        st.log_tool_call(rid, ids[0], "read_file", False, "PENDING::read_file")
-        st.log_tool_call(rid, ids[1], "safe_run", True, "SETTLED::执行成功")
-        st.log_tool_call(rid, ids[2], "shell", False, "SETTLED::退出码 2")
+        st.log_tool_call(rid, ids[0], "read_file", False, "read_file", status="pending")
+        st.log_tool_call(rid, ids[1], "safe_run", True, "执行成功", status="success")
+        st.log_tool_call(rid, ids[2], "shell", False, "退出码 2", status="failed")
         before = len(events_of(st, rid))
         res = m.Engine(st).feedback_auto(rid)
         after = len(events_of(st, rid))

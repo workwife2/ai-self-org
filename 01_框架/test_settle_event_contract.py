@@ -10,7 +10,7 @@
   2. 新事件 call_id = 该 call，run_id/node_id 与 tool_calls 逐位一致
   3. 事件写入抛错 → tool_calls 原样不动（同一事务，整体回滚）
   4. 回填一条真实失败（ok=0）退出码为 0；只有入参非法才返回 2
-  5. schema_version=6，events 有 call_id 列；旧事件迁移后 call_id 为 NULL
+  5. schema_version=7，events 有 call_id 列；旧事件迁移后 call_id 为 NULL
   6. 已回填的 call 仍拒绝重复回填，数据不被覆盖
 
 用法：python test_settle_event_contract.py
@@ -57,7 +57,7 @@ def main():
         # ---- A: 回填成功必须留下可回溯的事件 ----
         st = fresh(tmp, "ok.db")
         ids, rid = make_run(st)
-        st.log_tool_call(rid, ids[0], "read_file", False, "PENDING::read_file")
+        st.log_tool_call(rid, ids[0], "read_file", False, "read_file", status="pending")
         call = st.conn.execute("SELECT MAX(id) c FROM tool_calls").fetchone()["c"]
         before = len(st.list_events())
         try:
@@ -89,7 +89,7 @@ def main():
         # ---- B: 写事件抛错 -> 工具状态必须原样不动 ----
         st = fresh(tmp, "rollback.db")
         ids, rid = make_run(st)
-        st.log_tool_call(rid, ids[1], "safe_run", False, "PENDING::safe_run")
+        st.log_tool_call(rid, ids[1], "safe_run", False, "safe_run", status="pending")
         call = st.conn.execute("SELECT MAX(id) c FROM tool_calls").fetchone()["c"]
         real_add = m.Store.add_event
         m.Store.add_event = lambda *a, **k: (_ for _ in ()).throw(RuntimeError("模拟写事件失败"))
@@ -100,11 +100,11 @@ def main():
             raised = type(e).__name__
         finally:
             m.Store.add_event = real_add
-        row = st.conn.execute("SELECT ok, detail FROM tool_calls WHERE id=?", (call,)).fetchone()
+        row = st.conn.execute("SELECT ok, status, detail FROM tool_calls WHERE id=?", (call,)).fetchone()
         check("B1 写事件失败时抛错可见", raised == "RuntimeError",
               f"raised={raised or '无（异常被吞）'}")
-        check("B2 整体回滚：detail 仍是 PENDING",
-              str(row["detail"]).startswith("PENDING::"), f"detail={str(row['detail'])[:40]}")
+        check("B2 整体回滚：status 仍是 pending",
+              row["status"] == "pending", f"status={row['status']!r}")
         check("B3 整体回滚：ok 仍为 0", row["ok"] == 0, f"ok={row['ok']}")
         check("B4 整体回滚后无残留事件", len(st.list_events()) == 0,
               f"events={len(st.list_events())}")
@@ -113,7 +113,7 @@ def main():
         # ---- C: 退出码语义 ----
         st = fresh(tmp, "cli.db")
         ids, rid = make_run(st)
-        st.log_tool_call(rid, ids[0], "read_file", False, "PENDING::read_file")
+        st.log_tool_call(rid, ids[0], "read_file", False, "read_file", status="pending")
         call = st.conn.execute("SELECT MAX(id) c FROM tool_calls").fetchone()["c"]
         st.close()
         path = os.path.join(tmp, "cli.db")
@@ -134,7 +134,7 @@ def main():
         st = fresh(tmp, "schema.db")
         cols = {r["name"] for r in st.conn.execute("PRAGMA table_info(events)").fetchall()}
         check("D1 events 有 call_id 列", "call_id" in cols, f"cols={sorted(cols)}")
-        check("D2 schema_version=6", st.schema_version() == 6, f"ver={st.schema_version()}")
+        check("D2 schema_version=7", st.schema_version() == 7, f"ver={st.schema_version()}")
         st.close()
 
         legacy = os.path.join(tmp, "legacy.db")
@@ -154,7 +154,7 @@ def main():
         check("D3 旧事件迁移后 call_id 为 NULL（不伪造归因）",
               old is not None and old["call_id"] is None, f"call_id={old['call_id']!r}")
         check("D4 迁移后完整性检查仍为 ok", st.integrity_check() == "ok")
-        check("D5 迁移后版本升到 6", st.schema_version() == 6, f"ver={st.schema_version()}")
+        check("D5 迁移后版本升到 7", st.schema_version() == 7, f"ver={st.schema_version()}")
         st.close()
     finally:
         pass
