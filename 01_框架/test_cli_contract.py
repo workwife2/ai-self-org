@@ -37,6 +37,7 @@ def main_mtime():
 tmp = tempfile.mkdtemp(prefix="cli_")
 other_cwd = tempfile.mkdtemp(prefix="cwd_")
 main_before = main_mtime()
+main_existed_before = os.path.exists(MAIN_DB)
 
 try:
     # 1. 根级 --db 生效：库落在指定路径，且只有那一个文件被创建
@@ -128,6 +129,14 @@ try:
 
     # 11. §8-10 这些 --db 命令全程没碰主库（快照取自上一段主库被 ls 打开之后）
     check("--db 命令全程未写主库", main_mtime() == baseline, f"{baseline}->{main_mtime()}")
+
+    # 12. 第 4 项必须打开默认库才能验证「不加 --db 时库锚定脚本目录」这条契约，
+    #     所以跑完要把自己造的那个收掉：开跑前没有就删掉、开跑前就有就一字不动。
+    #     否则下游套件会把这个空库当成个人主库，报出假红。
+    if not main_existed_before and os.path.exists(MAIN_DB):
+        os.remove(MAIN_DB)
+    check("主库存在性与开跑前一致", os.path.exists(MAIN_DB) == main_existed_before,
+          f"before={main_existed_before} after={os.path.exists(MAIN_DB)}")
 
 finally:
     shutil.rmtree(tmp, ignore_errors=True)

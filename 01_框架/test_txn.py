@@ -115,7 +115,8 @@ def main():
             return h.hexdigest()
 
         pure = os.path.join(tmp, "connect_pure.db")
-        shutil.copy2(MAIN_DB, pure)
+        # 源库取上一项刚关闭的那个：干净基线下本就没有个人主库，这一项不能依赖它存在
+        shutil.copy2(db2, pure)
         before_sha = sha256(pure)
         st = m.Store(pure)
         st.close()
