@@ -36,10 +36,11 @@ SCOPE_IMPLICIT = "implicit"    # --auto 从运行痕迹推
 SCOPE_PICK = "pick"            # 单次点击选中
 SCOPE_TOOL = "tool"            # 工具结果回填
 SCOPE_AUTOLOG = "autolog"      # autolog 脚本按四维打分回填
+SCOPE_MCP = "mcp"              # MCP 客户端显式反馈
 SCOPE_SYNTHETIC = "synthetic"  # 合成数据 / 测试
 SCOPE_UNSPECIFIED = "unspecified"
 SCOPES = (SCOPE_USER, SCOPE_IMPLICIT, SCOPE_PICK, SCOPE_TOOL, SCOPE_AUTOLOG,
-          SCOPE_SYNTHETIC, SCOPE_UNSPECIFIED)
+          SCOPE_MCP, SCOPE_SYNTHETIC, SCOPE_UNSPECIFIED)
 
 # 工具调用显式状态：唯一状态来源，detail 只作审计文本
 TOOL_STATUSES = ("pending", "running", "success", "failed", "denied", "expired")
@@ -599,6 +600,40 @@ class Store:
             self.conn.rollback()
             raise
         return {"event_id": eid, "call": call_id, "ok": flag, "detail": text}
+
+    def deny_tool_call(self, call_id: int, detail: str) -> dict:
+        """把 pending/running 调用结束为 denied，并与事件同事务提交。"""
+        return self._terminal_tool_call(call_id, "denied", "tool_denied", detail)
+
+    def expire_tool_call(self, call_id: int, detail: str) -> dict:
+        """把 pending/running 调用结束为 expired，并与事件同事务提交。"""
+        return self._terminal_tool_call(call_id, "expired", "tool_expired", detail)
+
+    def _terminal_tool_call(self, call_id: int, status: str,
+                            event_kind: str, detail: str) -> dict:
+        row = self.conn.execute(
+            "SELECT * FROM tool_calls WHERE id=?", (call_id,)).fetchone()
+        if not row:
+            raise LookupError(f"call#{call_id} 不存在")
+        if row["status"] not in ("pending", "running"):
+            raise ValueError(f"不能结束（当前: {row['status']}）")
+        text = detail.strip()[:400]
+        if not text:
+            raise ValueError("结束原因不能为空")
+        try:
+            self.conn.execute(
+                "UPDATE tool_calls SET ok=0, status=?, detail=? WHERE id=?",
+                (status, text, call_id))
+            eid = self.add_event(
+                row["run_id"], row["node_id"], event_kind, SCOPE_TOOL, 0.0,
+                f"call#{call_id} status={status} {text}", commit=False,
+                call_id=call_id)
+            self.conn.commit()
+        except Exception:
+            self.conn.rollback()
+            raise
+        return {"event_id": eid, "call": call_id, "ok": 0,
+                "status": status, "detail": text}
 
     def tool_call_stats(self) -> list:
         rows = self.conn.execute(
@@ -2039,7 +2074,7 @@ def cmd_task(args) -> int:
                 print(f"没有 running 超过 {args.older_than}s 的中断记录")
                 return 0
             for d in done:
-                print(f"call#{d['call_id']} -> failed  event#{d['event_id']}")
+                print(f"call#{d['call_id']} -> expired  event#{d['event_id']}")
                 print(f"  {d['detail']}")
             return 0
 
@@ -2088,11 +2123,11 @@ def cmd_check(args) -> int:
     pend = store.conn.execute(
         "SELECT COUNT(*) c FROM tool_calls WHERE status='pending'").fetchone()['c']
     done = store.conn.execute(
-        "SELECT COUNT(*) c FROM tool_calls WHERE status IN ('success','failed')").fetchone()['c']
+        "SELECT COUNT(*) c FROM tool_calls WHERE status IN"
+        " ('success','failed','denied','expired')").fetchone()['c']
     print(f"  其中待外部执行: {pend}")
     print(f"  已回填: {done}")
-    print("  工具状态机: pending/running/success/failed 已实现；"
-          "denied/expired 未实现（越界请求直接拒绝，不入库）")
+    print("  工具状态机: pending/running/success/failed/denied/expired 已实现")
     scopes = {r["s"]: r["c"] for r in store.conn.execute(
         "SELECT feedback_scope s, COUNT(*) c FROM runs WHERE fed=1 GROUP BY s").fetchall()}
     print(f"反馈溯源: {scopes or '无已反馈运行'}")

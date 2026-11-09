@@ -140,6 +140,19 @@ def main() -> int:
         check("沙箱之外被拒", "越界" in str(exc), str(exc))
     check("越界拒绝不写库", counts(db) == before, f"{before} -> {counts(db)}")
 
+    # MCP/API 请求入口必须把被拒绝的请求留成 denied，而不是静默丢弃
+    denied = tr.read_task_request(
+        st, str(outside), tr.default_roots(db), node_id=node)
+    check("API 越界请求记录为 denied",
+          denied.get("status") == "denied" and denied.get("ok") == 0,
+          str(denied))
+    dcall = st.conn.execute(
+        "SELECT status FROM tool_calls WHERE id=?", (denied["call_id"],)).fetchone()
+    check("denied 状态已落库", dcall["status"] == "denied", str(dcall["status"]))
+    dev = st.conn.execute(
+        "SELECT kind FROM events WHERE call_id=?", (denied["call_id"],)).fetchone()
+    check("denied 有事件", dev["kind"] == "tool_denied", str(dev["kind"]))
+
     try:
         tr.resolve_target("relative.txt", tr.default_roots(db))
         check("相对路径被拒", False)
@@ -159,10 +172,11 @@ def main() -> int:
         check("个人目录默认不可读", True)
 
     try:
+        before_missing_node = counts(db)
         tr.read_task(st, target, node_id=99999)
         check("节点不存在 -> 拒绝且不写库", False)
     except tr.TaskRejected:
-        check("节点不存在 -> 拒绝且不写库", counts(db) == before)
+        check("节点不存在 -> 拒绝且不写库", counts(db) == before_missing_node)
 
     # ---- 4. 状态机不变量：重复回填、乱序流转都要拒 -------------------
     try:
@@ -187,7 +201,7 @@ def main() -> int:
     recovered = tr.recover_stale(st, older_than=300)
     check("中断的 running 被收口", any(d["call_id"] == orphan for d in recovered))
     orow = st.conn.execute("SELECT status FROM tool_calls WHERE id=?", (orphan,)).fetchone()
-    check("中断记录终态 failed", orow["status"] == "failed")
+    check("中断记录终态 expired", orow["status"] == "expired")
     oev = st.conn.execute("SELECT detail FROM events WHERE call_id=?", (orphan,)).fetchone()
     check("中断事件写明原因", "执行中断" in oev[0], oev[0])
     check("恢复不碰已 success 的记录",
@@ -221,7 +235,7 @@ def main() -> int:
     p = subprocess.run([py, cli, "check", "--db", str(db)], cwd=str(HERE),
                        capture_output=True, text=True, encoding="utf-8",
                        errors="replace")
-    check("check 明说 denied/expired 未实现", "denied/expired 未实现" in p.stdout,
+    check("check 明说六状态已实现", "pending/running/success/failed/denied/expired 已实现" in p.stdout,
           p.stdout[-200:])
 
     # ---- 7. 隔离：这条链路只动传进来的库 -----------------------------

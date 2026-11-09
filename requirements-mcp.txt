@@ -1,0 +1,2 @@
+# Optional MCP adapter only. The core engine remains standard-library-only.
+mcp==2.3.0

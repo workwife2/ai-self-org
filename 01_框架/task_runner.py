@@ -146,8 +146,56 @@ def read_task(store, target: Path, *, node_id: int,
             "event_id": settled["event_id"]}
 
 
+def read_task_request(store, raw_target: str, roots: Iterable[os.PathLike | str],
+                      *, node_id: int, max_bytes: int = DEFAULT_MAX_BYTES) -> dict:
+    """MCP/API 入口：先登记请求，再把越界请求如实记为 denied。
+
+    与 read_task 的差别：read_task 接受已解析路径；本函数接收原始请求，
+    因而可以把“请求本身被拒绝”留成可审计事件。
+    """
+    if not store.get_node(node_id):
+        raise TaskRejected(f"node#{node_id} 不存在，不能登记工具调用")
+
+    run_id = store.log_run(
+        query=f"只读任务请求：{Path(raw_target).name or raw_target}",
+        path=[node_id], scores=[], candidates=0, epsilon=0.0, cold=1,
+    )
+    call_id = store.log_tool_call(
+        run_id, node_id, TOOL_NAME, False,
+        f"待执行：读取请求 {raw_target}", status="pending")
+    base = {"run_id": run_id, "call_id": call_id, "node_id": node_id,
+            "target": str(raw_target)}
+    try:
+        target = resolve_target(raw_target, roots)
+    except TaskRejected as exc:
+        ended = store.deny_tool_call(call_id, f"请求被拒绝：{exc}")
+        return {**base, "ok": 0, "status": "denied",
+                "detail": ended["detail"], "event_id": ended["event_id"]}
+
+    store.start_tool_call(call_id)
+    try:
+        _text, facts = _read_text(target, max_bytes)
+    except TaskRejected as exc:
+        detail = f"读取失败：{exc}"
+        settled = store.settle_tool_call(call_id, 0, detail)
+        return {**base, "ok": 0, "status": "failed",
+                "detail": settled["detail"], "event_id": settled["event_id"]}
+    except OSError as exc:
+        detail = f"读取失败：{_describe_os_error(exc, target)}"
+        settled = store.settle_tool_call(call_id, 0, detail)
+        return {**base, "ok": 0, "status": "failed",
+                "detail": settled["detail"], "event_id": settled["event_id"]}
+
+    digest = hashlib.sha256(_text.encode("utf-8")).hexdigest()[:12]
+    detail = (f"读取成功：{target.name} {facts['bytes']} 字节 "
+              f"{facts['lines']} 行 sha256={digest}")
+    settled = store.settle_tool_call(call_id, 1, detail)
+    return {**base, "ok": 1, "status": "success",
+            "detail": settled["detail"], "event_id": settled["event_id"]}
+
+
 def recover_stale(store, older_than: int = DEFAULT_STALE_SECONDS) -> list:
-    """收口执行中断：running 超过阈值还没回填的，按真实失败记一条。
+    """收口执行中断：running 超过阈值还没回填的，记为 expired。
 
     不伪造成功，也不删掉那条 call——它留着，能看出这次执行断在哪里。
     """
@@ -158,8 +206,8 @@ def recover_stale(store, older_than: int = DEFAULT_STALE_SECONDS) -> list:
     done = []
     for row in rows:
         detail = (f"执行中断：running 超过 {int(older_than)}s 无回填，"
-                  f"按失败收口（tool={row['tool']}）")
-        settled = store.settle_tool_call(row["id"], 0, detail)
+                  f"按 expired 收口（tool={row['tool']}）")
+        settled = store.expire_tool_call(row["id"], detail)
         done.append({"call_id": row["id"], "run_id": row["run_id"],
                      "node_id": row["node_id"], "event_id": settled["event_id"],
                      "detail": settled["detail"]})

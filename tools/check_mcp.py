@@ -1,0 +1,186 @@
+#!/usr/bin/env python3
+"""MCP SDK integration test. Run in the MCP virtual environment."""
+from __future__ import annotations
+
+import asyncio
+import json
+import sys
+import tempfile
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent
+FW = ROOT / "01_框架"
+if not (FW / "mcp_server.py").exists():
+    FW = HERE
+if str(FW) not in sys.path:
+    sys.path.insert(0, str(FW))
+
+from mcp import Client, StdioServerParameters
+import pheromone_engine as pe
+import test_fixtures as fx
+
+
+PASS, FAIL = [], []
+
+
+def check(name: str, cond: bool, detail: str = "") -> None:
+    (PASS if cond else FAIL).append(name)
+    print(f"{'PASS' if cond else 'FAIL'} | {name}" + (f" | {detail}" if detail else ""))
+
+
+def call_result(result) -> tuple[bool, object]:
+    return bool(getattr(result, "is_error", False)), getattr(
+        result, "structured_content", None)
+
+
+def params(db: Path, *flags: str) -> StdioServerParameters:
+    return StdioServerParameters(
+        command=sys.executable,
+        args=[str(FW / "mcp_server.py"), "--db", str(db), *flags],
+        cwd=str(ROOT),
+        encoding="utf-8",
+        encoding_error_handler="strict",
+    )
+
+
+async def exercise_enabled(db: Path, node_id: int) -> dict:
+    result: dict = {}
+    async with Client(params(
+            db, "--allow-feedback", "--allow-file-read", "--seed", "7")) as client:
+        listed = await client.list_tools()
+        names = sorted(t.name for t in listed.tools)
+        result["tools"] = names
+        check("工具发现包含六个工具",
+              names == sorted([
+                  "knowledge_route", "knowledge_read", "record_feedback",
+                  "task_read_file", "get_run", "health",
+              ]), str(names))
+        try:
+            missing_arg = await client.call_tool("knowledge_route", {})
+            arg_error = bool(missing_arg.is_error)
+        except Exception:
+            arg_error = True
+        check("缺少必填参数被拒绝", arg_error)
+
+        try:
+            unknown = await client.call_tool("unknown_tool", {})
+            unknown_error = bool(unknown.is_error)
+        except Exception:
+            unknown_error = True
+        check("未知工具被拒绝", unknown_error)
+
+        is_error, health = call_result(await client.call_tool("health", {}))
+        check("health 可调用", not is_error and health["integrity"] == "ok",
+              str(health))
+        check("health 权限正确", health["permissions"]["feedback"] is True
+              and health["permissions"]["file_read"] is True, str(health))
+
+        is_error, routed = call_result(await client.call_tool(
+            "knowledge_route", {"query": "文件整理", "k": 3}))
+        check("knowledge_route 可调用",
+              not is_error and routed["status"] == "matched", str(routed))
+        run_id = routed["run_id"]
+        ids = [x["node_id"] for x in routed["candidates"]]
+        check("knowledge_route 返回候选", bool(ids), str(ids))
+
+        is_error, read = call_result(await client.call_tool(
+            "knowledge_read", {"run_id": run_id, "node_ids": ids[:1]}))
+        check("knowledge_read 可调用", not is_error and bool(read["items"]),
+              str(read)[:300])
+        check("knowledge_read 返回正文", bool(read["items"][0]["body"]))
+
+        is_error, feedback = call_result(await client.call_tool(
+            "record_feedback",
+            {"run_id": run_id, "score": 0.8, "used_ids": ids[:1],
+             "source": "mcp"},
+        ))
+        check("record_feedback 可调用", not is_error and feedback["ok"], str(feedback))
+        is_error, _ = call_result(await client.call_tool(
+            "record_feedback",
+            {"run_id": run_id, "score": 1.0, "used_ids": [999999],
+             "source": "mcp"},
+        ))
+        check("反馈拒绝不在路径中的 used_id", is_error)
+
+        is_error, _ = call_result(await client.call_tool(
+            "knowledge_read", {"run_id": run_id, "node_ids": []}))
+        check("空 node_ids 被拒绝", is_error)
+
+        is_error, _ = call_result(await client.call_tool(
+            "get_run", {"run_id": 999999}))
+        check("不存在的 run 被拒绝", is_error)
+
+        is_error, task = call_result(await client.call_tool(
+            "task_read_file",
+            {"relative_path": "sample.txt", "node_id": node_id, "max_bytes": 1024},
+        ))
+        check("task_read_file 真实执行成功",
+              not is_error and task["status"] == "success", str(task))
+        check("task_read_file 事件可回溯",
+              task["event_id"] and task["run_id"] and task["call_id"], str(task))
+
+        is_error, denied = call_result(await client.call_tool(
+            "task_read_file",
+            {"relative_path": "../outside.txt", "node_id": node_id,
+             "max_bytes": 1024},
+        ))
+        check("越界请求记为 denied",
+              not is_error and denied["status"] == "denied", str(denied))
+        is_error, _ = call_result(await client.call_tool(
+            "task_read_file",
+            {"relative_path": "sample.txt", "node_id": node_id,
+             "max_bytes": 10_000_001},
+        ))
+        check("超大读取上限被拒绝", is_error)
+
+        is_error, trace = call_result(await client.call_tool(
+            "get_run", {"run_id": task["run_id"]}))
+        check("get_run 返回工具与事件",
+              not is_error and trace["tool_calls"] and trace["events"], str(trace)[:300])
+        result["task_run_id"] = task["run_id"]
+        return result
+
+
+async def exercise_read_only(db: Path) -> None:
+    async with Client(params(db)) as client:
+        is_error, health = call_result(await client.call_tool("health", {}))
+        check("默认 health 可调用", not is_error, str(health))
+        check("默认 feedback 关闭",
+              health["permissions"]["feedback"] is False, str(health))
+        check("默认 file_read 关闭",
+              health["permissions"]["file_read"] is False, str(health))
+        is_error, payload = call_result(await client.call_tool(
+            "record_feedback", {"run_id": 1, "score": 1.0, "used_ids": []}))
+        check("未授权 feedback 返回错误", is_error, str(payload))
+        is_error, payload = call_result(await client.call_tool(
+            "task_read_file", {"relative_path": "x.txt", "node_id": 1}))
+        check("未授权文件读取返回错误", is_error, str(payload))
+
+
+async def main() -> int:
+    tmp = Path(tempfile.mkdtemp(prefix="mcp_test_"))
+    db = tmp / "workspace.db"
+    ids = fx.build_sample_db(db, n_nodes=12)
+    sandbox = tmp / "沙箱"
+    sandbox.mkdir()
+    (sandbox / "sample.txt").write_text(
+        "MCP 真实读取\n第二行\n", encoding="utf-8")
+    (tmp / "outside.txt").write_text("越界", encoding="utf-8")
+
+    try:
+        await exercise_enabled(db, ids[0])
+        await exercise_read_only(db)
+    finally:
+        print(f"\n临时工作区: {tmp}")
+    print(f"通过 {len(PASS)} 项 / 失败 {len(FAIL)} 项")
+    if FAIL:
+        print("失败项：")
+        for item in FAIL:
+            print(f"  - {item}")
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(asyncio.run(main()))

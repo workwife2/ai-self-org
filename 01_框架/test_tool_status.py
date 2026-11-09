@@ -114,6 +114,31 @@ def main():
           str(rows3))
     st3.close()
 
+    # ---- E: denied / expired 终态必须显式且可与事件互相追溯 ----
+    st4 = m.Store(os.path.join(tmp, "terminal.db"))
+    nid4 = st4.add_node("终态节点", "终态测试", body="x")
+    c_deny = st4.log_tool_call(None, nid4, "read_file", False,
+                               "待权限判断", status="pending")
+    deny = st4.deny_tool_call(c_deny, "路径越界")
+    check("E1 denied 终态", st4.conn.execute(
+        "SELECT status FROM tool_calls WHERE id=?", (c_deny,)).fetchone()[0]
+        == "denied", str(deny))
+    check("E2 denied 事件可回溯", st4.conn.execute(
+        "SELECT call_id FROM events WHERE kind='tool_denied'").fetchone()[0]
+        == c_deny)
+
+    c_exp = st4.log_tool_call(None, nid4, "read_file", False,
+                              "待执行", status="pending")
+    st4.start_tool_call(c_exp)
+    expired = st4.expire_tool_call(c_exp, "执行超时")
+    check("E3 expired 终态", st4.conn.execute(
+        "SELECT status FROM tool_calls WHERE id=?", (c_exp,)).fetchone()[0]
+        == "expired", str(expired))
+    check("E4 expired 事件可回溯", st4.conn.execute(
+        "SELECT call_id FROM events WHERE kind='tool_expired'").fetchone()[0]
+        == c_exp)
+    st4.close()
+
     print(f"\n通过 {len(PASS)} 项 / 失败 {len(FAIL)} 项")
     if FAIL:
         print("失败项：" + "；".join(FAIL))

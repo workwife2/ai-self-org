@@ -8,3 +8,4 @@ __pycache__/
 05_运行数据/*.pre-schema*.db
 tools/_add_reconfigure.py
 *.tmp
+.venv-mcp/

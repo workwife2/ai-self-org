@@ -284,7 +284,8 @@ def main():
               ok19 is True and all(a19[i] > 1.0 for i in ids19), str(a19))
 
         # 13 G1-P0-03：scope 常量单一来源，CLI 与 events 同词表
-        for name in ("user", "implicit", "pick", "tool", "synthetic", "unspecified"):
+        for name in ("user", "implicit", "pick", "tool", "autolog", "mcp",
+                     "synthetic", "unspecified"):
             check(f"scope 常量含 {name}", name in m.SCOPES, str(m.SCOPES))
 
         p20 = os.path.join(tmp, "scope_cli.db")
