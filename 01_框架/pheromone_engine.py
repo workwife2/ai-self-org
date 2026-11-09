@@ -2089,7 +2089,8 @@ def cmd_check(args) -> int:
         "SELECT COUNT(*) c FROM tool_calls WHERE status='pending'").fetchone()['c']
     done = store.conn.execute(
         "SELECT COUNT(*) c FROM tool_calls WHERE status IN ('success','failed')").fetchone()['c']
-    print(f"  其中待外部执行: {pend}  已回填: {done}")
+    print(f"  其中待外部执行: {pend}")
+    print(f"  已回填: {done}")
     print("  工具状态机: pending/running/success/failed 已实现；"
           "denied/expired 未实现（越界请求直接拒绝，不入库）")
     scopes = {r["s"]: r["c"] for r in store.conn.execute(

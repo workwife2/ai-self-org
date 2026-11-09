@@ -96,12 +96,13 @@ def count(out):
 
 
 def judge(total_fail, total_skip, suite_problems,
-          check_exit, integrity, git_ok, dirty, unparsed=0):
+          check_exit, integrity, git_ok, dirty, unparsed=0, missing=0):
     """三态判定：硬失败 -> FAIL，有跳过 -> SKIPPED，全绿 -> PASS。
 
     跳过永远不等于通过；SKIPPED 的退出码也不是 0。
+    指标解析不到同样是硬失败：看不见的判据比红灯更危险。
     """
-    hard_bad = (unparsed > 0 or total_fail > 0 or suite_problems > 0
+    hard_bad = (unparsed > 0 or missing > 0 or total_fail > 0 or suite_problems > 0
                 or check_exit != 0 or integrity != "ok"
                 or not git_ok or bool(dirty))
     if hard_bad:
@@ -154,11 +155,15 @@ def main():
         factory.close()
         code, out, sec = run([str(ENGINE), "--db", str(gate_db), "check"], FW)
     ck = parse_check(out)
+    missing = [k for k in CHECK_KEYS if k not in ck]
     report["checks"].append({"cmd": "pheromone_engine.py check", "exit": code,
-                             "seconds": sec, "values": ck})
+                             "seconds": sec, "values": ck, "missing": missing})
     print(f"[check] exit={code} {sec}s")
     for k in CHECK_KEYS:
         print(f"  {k}: {ck.get(k, '(未输出)')}")
+    if missing:
+        print(f"[check] 指标解析不到 {len(missing)} 项：{'、'.join(missing)}"
+              f" -> 判 FAIL（引擎输出与门禁解析对不上，不当作通过）")
 
     total_pass = total_fail = total_skip = total_unparsed = 0
     for name in SUITES:
@@ -222,12 +227,12 @@ def main():
           and all(s["exit"] == 0 for s in report["suites"])
           and all(s["status"] == "OK" for s in report["suites"])
           and report["checks"][0]["exit"] == 0 and ck.get("integrity_check") == "ok"
-          and git_ok and not dirty)
+          and not missing and git_ok and not dirty)
     verdict = judge(total_fail, total_skip,
                     sum(1 for s in report["suites"]
                         if s["exit"] != 0 or s["status"] in ("MISMATCH", "UNPARSED")),
                     report["checks"][0]["exit"], ck.get("integrity_check"),
-                    git_ok, dirty, unparsed=total_unparsed)
+                    git_ok, dirty, unparsed=total_unparsed, missing=len(missing))
     report["verdict"] = verdict
     print(f"[合计] 通过 {total_pass} / 期望 {report['expected_total']} "
           f"/ 失败 {total_fail} / 跳过 {total_skip} / 解析失败 {total_unparsed}")
