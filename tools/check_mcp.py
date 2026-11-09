@@ -54,7 +54,8 @@ def params(db: Path, *flags: str) -> StdioServerParameters:
 async def exercise_enabled(db: Path, node_id: int) -> dict:
     result: dict = {}
     async with Client(params(
-            db, "--allow-feedback", "--allow-file-read", "--seed", "7")) as client:
+            db, "--allow-context-read", "--allow-feedback",
+            "--allow-file-read", "--seed", "7")) as client:
         listed = await client.list_tools()
         names = sorted(t.name for t in listed.tools)
         result["tools"] = names
@@ -80,7 +81,8 @@ async def exercise_enabled(db: Path, node_id: int) -> dict:
         is_error, health = call_result(await client.call_tool("health", {}))
         check("health 可调用", not is_error and health["integrity"] == "ok",
               str(health))
-        check("health 权限正确", health["permissions"]["feedback"] is True
+        check("health 权限正确", health["permissions"]["context_read"] is True
+              and health["permissions"]["feedback"] is True
               and health["permissions"]["file_read"] is True, str(health))
 
         is_error, routed = call_result(await client.call_tool(
@@ -157,6 +159,15 @@ async def exercise_read_only(db: Path) -> None:
               health["permissions"]["feedback"] is False, str(health))
         check("默认 file_read 关闭",
               health["permissions"]["file_read"] is False, str(health))
+        check("默认 context_read 关闭",
+              health["permissions"]["context_read"] is False, str(health))
+        is_error, routed = call_result(await client.call_tool(
+            "knowledge_route", {"query": "文件整理", "k": 1}))
+        run_id = routed["run_id"]
+        ids = [x["node_id"] for x in routed["candidates"]]
+        is_error, payload = call_result(await client.call_tool(
+            "knowledge_read", {"run_id": run_id, "node_ids": ids[:1]}))
+        check("未授权正文读取返回错误", is_error, str(payload))
         is_error, payload = call_result(await client.call_tool(
             "record_feedback", {"run_id": 1, "score": 1.0, "used_ids": []}))
         check("未授权 feedback 返回错误", is_error, str(payload))

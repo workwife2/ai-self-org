@@ -69,7 +69,8 @@ async def run() -> dict:
         command=sys.executable,
         args=[
             str(SERVER), "--db", str(db),
-            "--allow-feedback", "--allow-file-read", "--seed", "7",
+            "--allow-context-read", "--allow-feedback",
+            "--allow-file-read", "--seed", "7",
         ],
         cwd=str(ROOT),
         encoding="utf-8",

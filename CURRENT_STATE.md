@@ -59,7 +59,7 @@ py tools\check_all.py
 - 门禁全绿只证明代码符合断言，不证明产品对用户有用；
 - 真实学习效果、verdict 仍不能从 2.x 继承；
 - `events≥1` 只说明账本里真有了一条业务事件，不等于系统已经学会信息素权重；
-- MCP 默认只读；`record_feedback` 和沙箱文件读取必须显式授权；
+- MCP 默认只返回路由元数据；正文读取、`record_feedback` 和沙箱文件读取必须分别显式授权；
 - MCP 已支持 `knowledge_route/read/feedback/task_read_file/get_run/health`；
 - MCP stdout 只输出协议消息，日志走 stderr。
 - 已从 `clean_sample.db` 复制真实工作库并跑通路由、正文读取、反馈、真实文件工具和事件回溯。

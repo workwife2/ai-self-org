@@ -13,22 +13,22 @@ py -m venv .venv-mcp
 
 ## 启动
 
-只读与审计模式：
+默认模式只返回路由元数据与审计信息，不返回节点正文：
 
 ```bat
 .venv-mcp\Scripts\python.exe 01_框架\mcp_server.py --db 05_运行数据\workspace.db
 ```
 
-允许 AI 记录显式反馈：
+允许 AI 读取选中节点正文：
 
 ```bat
-.venv-mcp\Scripts\python.exe 01_框架\mcp_server.py --db 05_运行数据\workspace.db --allow-feedback
+.venv-mcp\Scripts\python.exe 01_框架\mcp_server.py --db 05_运行数据\workspace.db --allow-context-read
 ```
 
-允许读取工作区同级 `沙箱` 内文件：
+允许 AI 记录显式反馈或读取沙箱文件：
 
 ```bat
-.venv-mcp\Scripts\python.exe 01_框架\mcp_server.py --db 05_运行数据\workspace.db --allow-file-read
+.venv-mcp\Scripts\python.exe 01_框架\mcp_server.py --db 05_运行数据\workspace.db --allow-context-read --allow-feedback --allow-file-read
 ```
 
 服务只使用 stdio，不监听网络端口。每个进程只绑定一个工作区数据库。
@@ -43,7 +43,8 @@ py -m venv .venv-mcp
       "args": [
         "E:\\自组织_skills_3.0\\01_框架\\mcp_server.py",
         "--db",
-        "E:\\自组织_skills_3.0\\05_运行数据\\workspace.db"
+        "E:\\自组织_skills_3.0\\05_运行数据\\workspace.db",
+        "--allow-context-read"
       ]
     }
   }
@@ -62,7 +63,7 @@ py -m venv .venv-mcp
 | 工具 | 作用 | 默认 |
 |---|---|---|
 | `knowledge_route` | 路由任务，返回 run_id 和候选节点 | 可用 |
-| `knowledge_read` | 读取该 run 中节点的正文、来源、版本 | 可用 |
+| `knowledge_read` | 读取该 run 中节点的正文、来源、版本 | 关闭 |
 | `record_feedback` | 对真正使用的节点写入反馈 | 关闭 |
 | `task_read_file` | 读取工作区同级沙箱内的 UTF-8 文件 | 关闭 |
 | `get_run` | 查询 run、工具调用和事件链 | 可用 |
@@ -83,6 +84,8 @@ knowledge_route
 ## 安全边界
 
 - 不允许工具调用时另行选择数据库；
+- 默认不把节点正文交给 AI；
+- `knowledge_read` 必须由启动参数 `--allow-context-read` 显式开启；
 - 不允许访问工作区同级 `沙箱` 之外的文件；
 - 不接受相对路径和路径穿越；
 - 空文件、超大文件、非 UTF-8 和读取异常都按真实失败处理；

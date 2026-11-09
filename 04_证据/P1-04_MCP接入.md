@@ -28,19 +28,19 @@ task_read_file
 已验证：
 
 - `knowledge_route` 返回 `run_id`、候选和证据；
-- `knowledge_read` 返回正文、来源和版本；
+- `knowledge_read` 在显式 `--allow-context-read` 后返回正文、来源和版本；
 - `record_feedback` 显式 used_ids，记录来源 `mcp`；
 - 路径外的 used_id 被拒绝；
 - `task_read_file` 真实读取沙箱文件并形成 run/node/call/event；
 - 越界读取记录为 `denied`；
 - `get_run` 可以回溯工具与事件；
-- 默认权限下 feedback 和 file read 均拒绝；
+- 默认权限下 context read、feedback 和 file read 均拒绝；
 - stdout 只承载 MCP 协议，服务日志走 stderr。
 
 ## 预期结果
 
 ```text
-MCP 集成测试：19 项通过
+MCP 集成测试：25 项通过
 核心全量门禁：401 项通过
 schema_version: 7
 integrity_check: ok

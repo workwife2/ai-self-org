@@ -86,7 +86,8 @@ def _node_public(node: dict, score: float = 0.0,
     }
 
 
-def create_server(db_path: Path, *, allow_feedback: bool = False,
+def create_server(db_path: Path, *, allow_context_read: bool = False,
+                  allow_feedback: bool = False,
                   allow_file_read: bool = False, seed: int | None = None) -> MCPServer:
     db_path = db_path.resolve()
     validate_workspace(db_path)
@@ -141,6 +142,8 @@ def create_server(db_path: Path, *, allow_feedback: bool = False,
     )
     def knowledge_read(run_id: int, node_ids: list[int],
                        max_chars: int = 4000) -> dict[str, Any]:
+        if not allow_context_read:
+            _fail("PERMISSION_DENIED", "服务未启用正文读取权限")
         if not node_ids:
             _fail("INVALID_NODE_IDS", "node_ids 不能为空")
         if max_chars < 1 or max_chars > 20000:
@@ -288,9 +291,10 @@ def create_server(db_path: Path, *, allow_feedback: bool = False,
             **info,
             "workspace": str(db_path.parent),
             "permissions": {
+                "context_read": allow_context_read,
                 "feedback": allow_feedback,
                 "file_read": allow_file_read,
-                "default": "read_and_audit_only",
+                "default_profile": "metadata_and_audit_only",
             },
             "tool_statuses": list(pe.TOOL_STATUSES),
         }
@@ -301,6 +305,7 @@ def create_server(db_path: Path, *, allow_feedback: bool = False,
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Self-organizing skills MCP server")
     parser.add_argument("--db", required=True, help="existing workspace database")
+    parser.add_argument("--allow-context-read", action="store_true")
     parser.add_argument("--allow-feedback", action="store_true")
     parser.add_argument("--allow-file-read", action="store_true")
     parser.add_argument("--seed", type=int, default=None)
@@ -312,6 +317,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         server = create_server(
             Path(args.db),
+            allow_context_read=args.allow_context_read,
             allow_feedback=args.allow_feedback,
             allow_file_read=args.allow_file_read,
             seed=args.seed,
