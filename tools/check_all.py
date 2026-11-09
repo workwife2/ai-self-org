@@ -19,12 +19,14 @@ ENGINE = FW / "pheromone_engine.py"
 SUITES = ["test_txn.py", "test_draft.py", "test_regression.py",
           "test_cli_contract.py", "test_from_pick.py", "test_feedback_contract.py",
           "test_route_status.py", "test_undo_feedback.py",
-          "test_feedback_auto_contract.py", "test_settle_event_contract.py"]
+          "test_feedback_auto_contract.py", "test_settle_event_contract.py",
+          "test_autolog_e2e.py", "test_gate_judge.py"]
 EXPECTED = {"test_txn.py": 14, "test_draft.py": 19, "test_regression.py": 38,
             "test_cli_contract.py": 20, "test_from_pick.py": 27,
             "test_feedback_contract.py": 46, "test_route_status.py": 24,
             "test_undo_feedback.py": 31, "test_feedback_auto_contract.py": 17,
-            "test_settle_event_contract.py": 18}
+            "test_settle_event_contract.py": 18, "test_autolog_e2e.py": 39,
+            "test_gate_judge.py": 23}
 CHECK_KEYS = ["schema_version", "integrity_check", "节点", "边", "运行记录",
               "工具调用", "其中待外部执行", "已回填", "反馈溯源", "大小"]
 
@@ -57,10 +59,55 @@ def count(out):
         p = int(m.group(1))
     if f == 0 and n:
         f = int(n.group(1))
-    return p, f, s
+    # 解析不出通过数就是解析失败，绝不静默按 0 再拿去比期望值
+    parsed = p > 0 or f > 0 or bool(s) or m is not None
+    return p, f, s, parsed
+
+
+def judge(total_fail, total_skip, suite_problems,
+          check_exit, integrity, git_ok, dirty, unparsed=0):
+    """三态判定：硬失败 -> FAIL，有跳过 -> SKIPPED，全绿 -> PASS。
+
+    跳过永远不等于通过；SKIPPED 的退出码也不是 0。
+    """
+    hard_bad = (unparsed > 0 or total_fail > 0 or suite_problems > 0
+                or check_exit != 0 or integrity != "ok"
+                or not git_ok or bool(dirty))
+    if hard_bad:
+        return "FAIL"
+    if total_skip > 0:
+        return "SKIPPED"
+    return "PASS"
+
+
+VERDICT_EXIT = {"PASS": 0, "FAIL": 1, "SKIPPED": 3}
+
+
+def probe(path):
+    """用门禁同一套 count/judge 只跑一个套件，专门证明跳过不会被判成通过。"""
+    pth = Path(path).resolve()
+    code, out, sec = run([str(pth)], pth.parent)
+    p, fl, sk, parsed = count(out)
+    if not parsed:
+        flag = "UNPARSED"
+    elif sk:
+        flag = "SKIPPED"
+    elif code == 0 and fl == 0:
+        flag = "OK"
+    else:
+        flag = "MISMATCH"
+    print(f"[probe] {pth.name} exit={code} pass={p} fail={fl} skip={len(sk)} -> {flag}")
+    for line in sk[:10]:
+        print(f"  {line}")
+    verdict = judge(fl, len(sk), 0 if flag in ("OK", "SKIPPED") else 1, 0, "ok", True, [],
+                    unparsed=0 if parsed else 1)
+    print(f"[结论] {verdict}")
+    return VERDICT_EXIT[verdict]
 
 
 def main():
+    if "--probe" in sys.argv:
+        return probe(sys.argv[sys.argv.index("--probe") + 1])
     report = {"python": sys.version.split()[0], "sqlite": sqlite3.sqlite_version,
               "platform": platform.platform(), "checks": [], "suites": []}
     if not ENGINE.exists():
@@ -78,20 +125,23 @@ def main():
     for k in CHECK_KEYS:
         print(f"  {k}: {ck.get(k, '(未输出)')}")
 
-    total_pass = total_fail = total_skip = 0
+    total_pass = total_fail = total_skip = total_unparsed = 0
     for name in SUITES:
         f = FW / name
         if not f.exists():
             print(f"missing suite: {f}")
             return 2
         code, out, sec = run([str(f)], FW)
-        p, fl, sk = count(out)
+        p, fl, sk, parsed = count(out)
         total_pass += p
         total_fail += fl
         total_skip += len(sk)
         exp = EXPECTED[name]
-        # 跳过不是通过：有跳过就判 MISMATCH，并把原因单独列出来
-        if sk:
+        # 跳过不是通过；解析不出通过数是解析失败，不是 0 分
+        if not parsed:
+            flag = "UNPARSED"
+            total_unparsed += 1
+        elif sk:
             flag = "SKIPPED"
         elif code == 0 and fl == 0 and p == exp:
             flag = "OK"
@@ -99,11 +149,14 @@ def main():
             flag = "MISMATCH"
         report["suites"].append({"suite": name, "exit": code, "pass": p, "fail": fl,
                                  "skipped": len(sk), "skip_reasons": sk,
-                                 "expected": exp, "seconds": sec, "status": flag})
+                                 "expected": exp, "seconds": sec, "status": flag,
+                                 "parsed": parsed})
         print(f"[{name}] exit={code} pass={p} fail={fl} skip={len(sk)} expected={exp} {sec}s -> {flag}")
+        if flag == "UNPARSED":
+            print("  解析不出通过数：该套件输出里既没有 PASS/FAIL 行，也没有「通过 N 项」总数")
         for line in sk[:10]:
             print(f"  {line}")
-        if flag == "MISMATCH":
+        if flag in ("MISMATCH", "UNPARSED"):
             tail = "\n".join([l for l in out.splitlines() if l.strip().startswith("FAIL")][:10])
             if tail:
                 print("  " + tail.replace("\n", "\n  "))
@@ -127,24 +180,33 @@ def main():
     report["total_pass"] = total_pass
     report["total_fail"] = total_fail
     report["total_skip"] = total_skip
+    report["total_unparsed"] = total_unparsed
     report["expected_total"] = sum(EXPECTED.values())
     # 跳过单独计，永远不进 total_pass；有跳过就不是 PASS
-    ok = (total_fail == 0 and total_skip == 0
+    ok = (total_fail == 0 and total_skip == 0 and total_unparsed == 0
           and all(s["exit"] == 0 for s in report["suites"])
           and all(s["status"] == "OK" for s in report["suites"])
           and report["checks"][0]["exit"] == 0 and ck.get("integrity_check") == "ok"
           and git_ok and not dirty)
-    report["verdict"] = "PASS" if ok else "FAIL"
+    verdict = judge(total_fail, total_skip,
+                    sum(1 for s in report["suites"]
+                        if s["exit"] != 0 or s["status"] in ("MISMATCH", "UNPARSED")),
+                    report["checks"][0]["exit"], ck.get("integrity_check"),
+                    git_ok, dirty, unparsed=total_unparsed)
+    report["verdict"] = verdict
     print(f"[合计] 通过 {total_pass} / 期望 {report['expected_total']} "
-          f"/ 失败 {total_fail} / 跳过 {total_skip}")
-    print(f"[结论] {report['verdict']}")
+          f"/ 失败 {total_fail} / 跳过 {total_skip} / 解析失败 {total_unparsed}")
+    if verdict == "SKIPPED":
+        print(f"[结论] SKIPPED —— 有 {total_skip} 项跳过，跳过不算通过")
+    else:
+        print(f"[结论] {verdict}")
 
     if "--json" in sys.argv:
         dest = Path(sys.argv[sys.argv.index("--json") + 1]).resolve()
         dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
         print(f"report: {dest}")
-    return 0 if ok else 1
+    return VERDICT_EXIT[verdict]
 
 
 if __name__ == "__main__":
