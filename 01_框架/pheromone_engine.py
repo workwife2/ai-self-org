@@ -35,9 +35,10 @@ SCOPE_USER = "user"            # 用户显式打分 / 人工回灌
 SCOPE_IMPLICIT = "implicit"    # --auto 从运行痕迹推
 SCOPE_PICK = "pick"            # 单次点击选中
 SCOPE_TOOL = "tool"            # 工具结果回填
+SCOPE_AUTOLOG = "autolog"      # autolog 脚本按四维打分回填
 SCOPE_SYNTHETIC = "synthetic"  # 合成数据 / 测试
 SCOPE_UNSPECIFIED = "unspecified"
-SCOPES = (SCOPE_USER, SCOPE_IMPLICIT, SCOPE_PICK, SCOPE_TOOL,
+SCOPES = (SCOPE_USER, SCOPE_IMPLICIT, SCOPE_PICK, SCOPE_TOOL, SCOPE_AUTOLOG,
           SCOPE_SYNTHETIC, SCOPE_UNSPECIFIED)
 
 SCHEMA = """

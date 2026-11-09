@@ -16,7 +16,7 @@ import json
 import sys
 from pathlib import Path
 
-from pheromone_engine import Engine, Store
+from pheromone_engine import Engine, SCOPE_AUTOLOG, Store
 
 WEIGHTS = {"ok": 0.40, "tool": 0.25, "adopt": 0.15, "path": 0.20}
 
@@ -100,9 +100,9 @@ def cmd_end(args):
 
     detail = (f"s1={s1} s2={s2}({tool_src}) s3={s3} s4={s4} "
               f"used={len(used)} outside={len(outside)} note={args.note}")
-    store.add_event(args.run, None, "autolog", "autolog", score, detail, commit=False)
+    store.add_event(args.run, None, "autolog", SCOPE_AUTOLOG, score, detail, commit=False)
 
-    ok = eng.record_feedback(args.run, score, used_ids=used, source="autolog")
+    ok = eng.record_feedback(args.run, score, used_ids=used, source=SCOPE_AUTOLOG)
     if not ok:
         store.conn.rollback()
         _out("回填被拒：该 run 已被反馈过")
