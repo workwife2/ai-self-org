@@ -33,7 +33,7 @@ EXPECTED = {"test_txn.py": 14, "test_draft.py": 19, "test_regression.py": 38,
             "test_feedback_contract.py": 46, "test_route_status.py": 24,
             "test_undo_feedback.py": 31, "test_feedback_auto_contract.py": 17,
             "test_settle_event_contract.py": 18, "test_autolog_e2e.py": 39,
-            "test_gate_judge.py": 23, "test_real_result_chain.py": 17,
+            "test_gate_judge.py": 29, "test_real_result_chain.py": 17,
             "test_task_runner.py": 39}
 def purge_pycache():
     # 测试运行会留 __pycache__，不清掉就会变成敏感项扫描的假命中

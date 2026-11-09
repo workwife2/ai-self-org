@@ -22,6 +22,7 @@ except Exception:
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOOLS = os.path.join(os.path.dirname(HERE), "tools")
 GATE = os.path.join(TOOLS, "check_all.py")
+ENGINE = os.path.join(HERE, "pheromone_engine.py")
 
 PASS = []
 FAIL = []
@@ -101,6 +102,43 @@ def main():
     code, out = probe("print('hello world')\n")
     check("probe：解析失败判 FAIL 且退出 1", code == 1 and "UNPARSED" in out,
           (code, out.strip()[:120]))
+
+    # 指标解析守卫。起因：check 曾把两个指标打在同一行，门禁按行首匹配永远解析不到
+    # 「已回填」，却照样判 PASS。解析不到就判 FAIL，缺一项也判。
+    old_single = ("库: x\nschema_version: 7\nintegrity_check: ok\n"
+                  "节点: 无\n边: 0\n运行记录: 0\n工具调用: 0\n"
+                  "  其中待外部执行: 0  已回填: 0\n"
+                  "反馈溯源: 无已反馈运行\n大小: 0.0 KB\n")
+    miss_old = [k for k in g.CHECK_KEYS if k not in g.parse_check(old_single)]
+    check("parse_check：两个指标挤一行时后一个解析不到", "已回填" in miss_old, miss_old)
+
+    new_split = old_single.replace("  其中待外部执行: 0  已回填: 0\n",
+                                   "  其中待外部执行: 0\n  已回填: 0\n")
+    got_new = g.parse_check(new_split)
+    miss_new = [k for k in g.CHECK_KEYS if k not in got_new]
+    check("parse_check：分行后两个指标都解析到", not miss_new, miss_new)
+    check("parse_check：指标值取到冒号右边那一节",
+          got_new.get("已回填") == "0" and got_new.get("schema_version") == "7", got_new)
+
+    check("judge：缺一个指标判 FAIL", j(0, 0, 0, 0, "ok", True, [], missing=1) == "FAIL")
+    check("judge：指标不缺才可能 PASS", j(0, 0, 0, 0, "ok", True, [], missing=0) == "PASS")
+
+    # 替身对得上不算数，真跑一次 check 看十项指标是不是全都解析得到
+    sys.path.insert(0, HERE)
+    import pheromone_engine as pe
+    with tempfile.TemporaryDirectory(prefix="gate-keys-") as tmp:
+        db = os.path.join(tmp, "gate_keys.db")
+        pe.Store(db).close()
+        env = dict(os.environ)
+        env["PYTHONIOENCODING"] = "utf-8"
+        env["PYTHONUTF8"] = "1"
+        r = subprocess.run([sys.executable, ENGINE, "--db", db, "check"], cwd=HERE,
+                           capture_output=True, text=True, encoding="utf-8",
+                           errors="replace", env=env)
+    real_miss = [k for k in g.CHECK_KEYS
+                 if k not in g.parse_check((r.stdout or "") + (r.stderr or ""))]
+    check("真跑 check：十项指标全部解析到", r.returncode == 0 and not real_miss,
+          real_miss or f"exit={r.returncode}")
 
     print(f"\n通过 {len(PASS)} 项 / 失败 {len(FAIL)} 项")
     if FAIL:
