@@ -1,0 +1,118 @@
+{
+  "source": "E:\\自组织_skills_2.0\\01_框架\\pheromone.db",
+  "output": "E:\\自组织_skills_2.0\\05_运行数据\\clean_sample.db",
+  "schema_version": 5,
+  "integrity": "ok",
+  "nodes_source": 75,
+  "nodes_kept": 56,
+  "nodes_excluded": 19,
+  "edges_in": 58,
+  "edges_out": 18,
+  "params": 21,
+  "dropped_tables": [
+    "runs",
+    "tool_calls",
+    "events",
+    "drafts",
+    "merge_conflicts",
+    "node_versions"
+  ],
+  "machine_marker_hits": [],
+  "excluded": [
+    {
+      "id": 32,
+      "title": "协作-说完就动手",
+      "reason": "个人协作偏好"
+    },
+    {
+      "id": 33,
+      "title": "协作-要结果不要方案",
+      "reason": "个人协作偏好"
+    },
+    {
+      "id": 34,
+      "title": "协作-拒绝迎合",
+      "reason": "个人协作偏好"
+    },
+    {
+      "id": 35,
+      "title": "协作-长任务先澄清",
+      "reason": "个人协作偏好"
+    },
+    {
+      "id": 36,
+      "title": "协作-把界面推到他面前",
+      "reason": "个人协作偏好"
+    },
+    {
+      "id": 37,
+      "title": "协作-中文逻辑推导",
+      "reason": "个人协作偏好"
+    },
+    {
+      "id": 38,
+      "title": "反感-简单图形拼凑",
+      "reason": "个人偏好：反感"
+    },
+    {
+      "id": 39,
+      "title": "反感-重复确认页",
+      "reason": "个人偏好：反感"
+    },
+    {
+      "id": 40,
+      "title": "反感-我不会",
+      "reason": "个人偏好：反感"
+    },
+    {
+      "id": 41,
+      "title": "反感-空话套话",
+      "reason": "个人偏好：反感"
+    },
+    {
+      "id": 43,
+      "title": "思考-他纠正常在关键处",
+      "reason": "个人特征描述"
+    },
+    {
+      "id": 46,
+      "title": "他-是谁",
+      "reason": "个人身份画像"
+    },
+    {
+      "id": 47,
+      "title": "他在做-信息素系统",
+      "reason": "个人在办事项"
+    },
+    {
+      "id": 48,
+      "title": "他在做-Blender建模",
+      "reason": "个人在办事项"
+    },
+    {
+      "id": 49,
+      "title": "他在做-赚钱副线",
+      "reason": "个人在办事项"
+    },
+    {
+      "id": 50,
+      "title": "他在做-跨设备折腾",
+      "reason": "个人在办事项"
+    },
+    {
+      "id": 73,
+      "title": "跨设备-用户目录不写死",
+      "reason": "个人设备标识（含用户名/盘符/卷标）"
+    },
+    {
+      "id": 74,
+      "title": "跨设备-盘符会变靠卷标识",
+      "reason": "个人设备标识（含用户名/盘符/卷标）"
+    },
+    {
+      "id": 75,
+      "title": "跨设备-凭证不搬不引用",
+      "reason": "个人设备标识（含用户名/盘符/卷标）"
+    }
+  ]
+}

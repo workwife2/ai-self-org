@@ -1,0 +1,126 @@
+"""Gate 0 统一验收入口：check + 五套测试按文档顺序串行执行。
+
+用法: python tools/check_all.py [--json out.json]
+退出码: 0 = 全部通过；1 = 有失败；2 = 环境或文件缺失
+"""
+import json
+import platform
+import re
+import sqlite3
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+FW = ROOT / "01_框架"
+ENGINE = FW / "pheromone_engine.py"
+SUITES = ["test_txn.py", "test_draft.py", "test_regression.py",
+          "test_cli_contract.py", "test_from_pick.py", "test_feedback_contract.py",
+          "test_route_status.py", "test_undo_feedback.py",
+          "test_feedback_auto_contract.py", "test_settle_event_contract.py"]
+EXPECTED = {"test_txn.py": 14, "test_draft.py": 19, "test_regression.py": 38,
+            "test_cli_contract.py": 19, "test_from_pick.py": 27,
+            "test_feedback_contract.py": 46, "test_route_status.py": 24,
+            "test_undo_feedback.py": 31, "test_feedback_auto_contract.py": 17,
+            "test_settle_event_contract.py": 18}
+CHECK_KEYS = ["schema_version", "integrity_check", "节点", "边", "运行记录",
+              "工具调用", "其中待外部执行", "已回填", "反馈溯源", "大小"]
+
+
+def run(args, cwd, timeout=600):
+    t0 = time.time()
+    p = subprocess.run([sys.executable] + args, cwd=str(cwd), timeout=timeout,
+                       capture_output=True, text=True, encoding="utf-8", errors="replace")
+    return p.returncode, (p.stdout or "") + (p.stderr or ""), round(time.time() - t0, 2)
+
+
+def parse_check(out):
+    got = {}
+    for line in out.splitlines():
+        s = line.strip()
+        for k in CHECK_KEYS:
+            if s.startswith(k) and k not in got:
+                got[k] = s.split(":", 1)[1].strip() if ":" in s else s
+    return got
+
+
+def count(out):
+    p = len([l for l in out.splitlines() if l.strip().startswith("PASS")])
+    f = len([l for l in out.splitlines() if l.strip().startswith("FAIL")])
+    m = re.search(r"通过\s*[:：]?\s*(\d+)", out)
+    n = re.search(r"失败\s*[:：]?\s*(\d+)", out)
+    if p == 0 and m:
+        p = int(m.group(1))
+    if f == 0 and n:
+        f = int(n.group(1))
+    return p, f
+
+
+def main():
+    report = {"python": sys.version.split()[0], "sqlite": sqlite3.sqlite_version,
+              "platform": platform.platform(), "checks": [], "suites": []}
+    if not ENGINE.exists():
+        print(f"missing: {ENGINE}")
+        return 2
+
+    code, out, sec = run([str(ENGINE), "check"], FW)
+    ck = parse_check(out)
+    report["checks"].append({"cmd": "pheromone_engine.py check", "exit": code,
+                             "seconds": sec, "values": ck})
+    print(f"[check] exit={code} {sec}s")
+    for k in CHECK_KEYS:
+        print(f"  {k}: {ck.get(k, '(未输出)')}")
+
+    total_pass = total_fail = 0
+    for name in SUITES:
+        f = FW / name
+        if not f.exists():
+            print(f"missing suite: {f}")
+            return 2
+        code, out, sec = run([str(f)], FW)
+        p, fl = count(out)
+        total_pass += p
+        total_fail += fl
+        exp = EXPECTED[name]
+        flag = "OK" if (code == 0 and fl == 0 and p == exp) else "MISMATCH"
+        report["suites"].append({"suite": name, "exit": code, "pass": p, "fail": fl,
+                                 "expected": exp, "seconds": sec, "status": flag})
+        print(f"[{name}] exit={code} pass={p} fail={fl} expected={exp} {sec}s -> {flag}")
+        if flag != "OK":
+            tail = "\n".join([l for l in out.splitlines() if l.strip().startswith("FAIL")][:10])
+            if tail:
+                print("  " + tail.replace("\n", "\n  "))
+
+    tree = subprocess.run(["git", "status", "--porcelain", "--untracked-files=all"],
+                          cwd=str(ROOT), capture_output=True, text=True,
+                          encoding="utf-8", errors="replace")
+    dirty = [l.strip() for l in (tree.stdout or "").splitlines() if l.strip()] \
+        if tree.returncode == 0 else []
+    report["worktree_dirty"] = dirty
+    if tree.returncode == 0:
+        print(f"[worktree] {'clean' if not dirty else 'DIRTY: ' + ' | '.join(dirty)}")
+    else:
+        print("[worktree] git 不可用，本项跳过")
+
+    report["total_pass"] = total_pass
+    report["total_fail"] = total_fail
+    report["expected_total"] = sum(EXPECTED.values())
+    ok = (total_fail == 0 and all(s["exit"] == 0 for s in report["suites"])
+          and all(s["status"] == "OK" for s in report["suites"])
+          and report["checks"][0]["exit"] == 0 and ck.get("integrity_check") == "ok"
+          and not dirty)
+    report["verdict"] = "PASS" if ok else "FAIL"
+    print(f"[合计] 通过 {total_pass} / 期望 {report['expected_total']} / 失败 {total_fail}")
+    print(f"[结论] {report['verdict']}")
+
+    if "--json" in sys.argv:
+        dest = Path(sys.argv[sys.argv.index("--json") + 1]).resolve()
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+        print(f"report: {dest}")
+    return 0 if ok else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

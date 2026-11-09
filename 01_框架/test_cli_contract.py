@@ -1,0 +1,140 @@
+"""P0-0 契约测试：--db 只有一种写法、库隔离、demo 不碰主库、备份恢复。
+
+只走 CLI 黑盒 + 文件系统事实，不 import 引擎内部函数（除一条：确认 DB_PATH 解析结果）。
+"""
+import json
+import os
+import shutil
+import sqlite3
+import subprocess
+import sys
+import tempfile
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ENGINE = os.path.join(HERE, "pheromone_engine.py")
+MAIN_DB = os.path.join(HERE, "pheromone.db")
+PY = sys.executable
+
+PASS, FAIL = [], []
+
+
+def check(name, ok, detail=""):
+    (PASS if ok else FAIL).append(name)
+    print(f"{'PASS' if ok else 'FAIL'} | {name}" + (f" | {detail}" if detail else ""))
+
+
+def run(args, cwd=HERE, timeout=300):
+    p = subprocess.run([PY, ENGINE] + args, cwd=cwd, capture_output=True, text=True,
+                       encoding="utf-8", errors="replace", timeout=timeout)
+    return p.returncode, (p.stdout or "") + (p.stderr or "")
+
+
+def main_mtime():
+    return os.path.getmtime(MAIN_DB) if os.path.exists(MAIN_DB) else None
+
+
+tmp = tempfile.mkdtemp(prefix="cli_")
+other_cwd = tempfile.mkdtemp(prefix="cwd_")
+main_before = main_mtime()
+
+try:
+    # 1. 根级 --db 生效：库落在指定路径，且只有那一个文件被创建
+    db1 = os.path.join(tmp, "a.db")
+    code, out = run(["--db", db1, "add", "--title", "T", "--trigger", "触发器 同义词"])
+    check("--db 写在子命令前可运行", code == 0 and os.path.exists(db1), f"exit={code}")
+    check("--db 指定库不落主库", main_mtime() == main_before)
+
+    # 2. --db 写在子命令后：必须被拒，不能静默落到主库
+    db2 = os.path.join(tmp, "b.db")
+    code, out = run(["add", "--title", "T2", "--trigger", "触发器2", "--db", db2])
+    check("--db 写在子命令后被拒", code != 0 and "unrecognized" in out.lower(),
+          f"exit={code} out={out.strip()[:80]}")
+    check("被拒时未创建该库", not os.path.exists(db2))
+    check("被拒时未污染主库", main_mtime() == main_before)
+
+    # 3. 不加 --db：默认库固定在脚本目录，与当前工作目录无关
+    probe = (
+        "import sys, json; sys.path.insert(0, r'%s');"
+        "import pheromone_engine as m; print(json.dumps(str(m.DB_PATH)))" % HERE
+    )
+    p = subprocess.run([PY, "-c", probe], cwd=other_cwd, capture_output=True, text=True,
+                       encoding="utf-8", errors="replace")
+    resolved = json.loads(p.stdout.strip()) if p.returncode == 0 else ""
+    check("默认库锚定脚本目录（不随 cwd 漂移）",
+          os.path.normcase(os.path.abspath(resolved)) == os.path.normcase(os.path.abspath(MAIN_DB)),
+          resolved)
+
+    # 4. 换目录跑 ls：读到的必须是同一个默认库（输出逐字相同）
+    code_h, out_h = run(["ls"], cwd=HERE)
+    code_o, out_o = run(["ls"], cwd=other_cwd)
+    check("异地 cwd 跑 ls 仍指向同一库", code_h == 0 and code_o == 0 and out_h == out_o,
+          f"exit={code_h}/{code_o} len={len(out_h)}/{len(out_o)}")
+
+    # 5. --db 指向不存在的多层目录：自动建目录后可用（Store 里 mkdir parents）
+    missing = os.path.join(tmp, "no_such_dir", "deep", "c.db")
+    code, out = run(["--db", missing, "add", "--title", "深路径", "--trigger", "深 路径"])
+    check("--db 多级新目录自动创建", code == 0 and os.path.exists(missing) and "Traceback" not in out,
+          f"exit={code}")
+
+    # 6. demo 只在临时目录写库：跑完源码目录不留文件、不动主库
+    baseline = main_mtime()
+    demo_db = os.path.join(tmp, "demo_run.db")
+    before_tree = sorted(os.listdir(HERE))
+    before_demo = main_mtime()
+    code, out = run(["--db", demo_db, "demo"])
+    after_demo = main_mtime()
+    check("demo 可跑通且库落临时目录", code == 0 and os.path.exists(demo_db), f"exit={code}")
+    check("demo 不碰主库、不在源码目录留文件",
+          after_demo == before_demo and sorted(os.listdir(HERE)) == before_tree,
+          f"{before_demo}->{after_demo} 新增={set(os.listdir(HERE)) - set(before_tree)}")
+
+    # 7. demo 显式 --db：已存在则拒跑，--force 才覆盖
+    code, out = run(["--db", db1, "demo"])
+    check("demo 对已存在库默认拒跑", code != 0 and "拒绝" in out, f"exit={code}")
+    code, out = run(["--db", db1, "demo", "--force"])
+    check("demo --force 可覆盖", code == 0, f"exit={code}")
+
+    # 8. 备份 → 删库 → 恢复 → 数据还在
+    src = os.path.join(tmp, "src.db")
+    run(["--db", src, "add", "--title", "备份验证", "--trigger", "备份 恢复 验证"])
+    bak = os.path.join(tmp, "src.bak.db")
+    code, out = run(["--db", src, "backup", "--out", bak])
+    check("备份成功且文件存在", code == 0 and os.path.exists(bak), f"exit={code}")
+    conn = sqlite3.connect(bak)
+    n_bak = conn.execute("SELECT COUNT(*) FROM nodes").fetchone()[0]
+    conn.close()
+    check("备份内容非空", n_bak >= 1, f"nodes={n_bak}")
+    os.remove(src)
+    code, out = run(["--db", src, "restore", "--from", bak])
+    conn = sqlite3.connect(src)
+    n_restored = conn.execute("SELECT COUNT(*) FROM nodes").fetchone()[0]
+    conn.close()
+    check("恢复后数据完整", code == 0 and n_restored == n_bak, f"exit={code} nodes={n_restored}")
+
+    # 9. 拿坏文件恢复：必须先校验再动手，拒绝并保留原库
+    bad = os.path.join(tmp, "bad.db")
+    with open(bad, "wb") as f:
+        f.write(b"not a database at all" * 100)
+    before = os.path.getsize(src)
+    code, out = run(["--db", src, "restore", "--from", bad])
+    check("坏备份被拒", code != 0, f"exit={code} out={out.strip()[:80]}")
+    check("坏备份被拒后原库未受损", os.path.getsize(src) == before,
+          f"{before}->{os.path.getsize(src)}")
+
+    # 10. check 在恢复后的库上通过
+    code, out = run(["--db", src, "check"])
+    check("check 通过", code == 0 and ("ok" in out.lower() or "完整性" in out), f"exit={code}")
+
+    # 11. §8-10 这些 --db 命令全程没碰主库（快照取自上一段主库被 ls 打开之后）
+    check("--db 命令全程未写主库", main_mtime() == baseline, f"{baseline}->{main_mtime()}")
+
+finally:
+    shutil.rmtree(tmp, ignore_errors=True)
+    shutil.rmtree(other_cwd, ignore_errors=True)
+
+print("=" * 60)
+print(f"通过 {len(PASS)} 项 / 失败 {len(FAIL)} 项")
+if FAIL:
+    print("失败项：" + "；".join(FAIL))
+sys.exit(0 if not FAIL else 1)
