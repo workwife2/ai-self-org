@@ -548,14 +548,15 @@ class Store:
         self.conn.commit()
 
     def log_tool_call(self, run_id: Optional[int], node_id: int, tool: str,
-                      ok: bool, detail: str, status: str = "pending") -> None:
-        self.conn.execute(
+                      ok: bool, detail: str, status: str = "pending") -> int:
+        cur = self.conn.execute(
             "INSERT INTO tool_calls(run_id, node_id, tool, ok, status, detail, created_at)"
             " VALUES (?, ?, ?, ?, ?, ?, ?)",
             (run_id, node_id, tool, 1 if ok is True else 0, status, detail[:400],
              time.time()),
         )
         self.conn.commit()
+        return int(cur.lastrowid)
 
     def start_tool_call(self, call_id: int) -> dict:
         """pending -> running：真跑之前先落标记，执行中与未开始才分得开。"""
@@ -2001,6 +2002,71 @@ def cmd_settle(args) -> int:
     return 0
 
 
+def cmd_task(args) -> int:
+    """真实业务入口：只读任务走完整状态机。
+
+    退出码 2 = 请求被拒（越界、相对路径、节点不存在），库一行没写；
+    退出码 0 = 任务已如实收口，业务成没成看输出里的 ok；
+    退出码 1 = 库本身不可用。
+    """
+    import task_runner
+
+    db = Path(args.db)
+    if not db.exists():
+        print(f"库不存在: {db}")
+        return 2
+    store = Store(args.db)
+    try:
+        if args.action == "read":
+            roots = list(task_runner.default_roots(db))
+            for extra in args.allow_root or []:
+                roots.append(Path(extra))
+            try:
+                target = task_runner.resolve_target(args.file, roots)
+                res = task_runner.read_task(
+                    store, target, node_id=args.node, max_bytes=args.max_bytes)
+            except task_runner.TaskRejected as exc:
+                print(f"拒绝执行，库未改动：{exc}")
+                return 2
+            print(f"run#{res['run_id']} call#{res['call_id']} "
+                  f"event#{res['event_id']} ok={res['ok']}")
+            print(f"  {res['detail']}")
+            return 0
+
+        if args.action == "recover":
+            done = task_runner.recover_stale(store, args.older_than)
+            if not done:
+                print(f"没有 running 超过 {args.older_than}s 的中断记录")
+                return 0
+            for d in done:
+                print(f"call#{d['call_id']} -> failed  event#{d['event_id']}")
+                print(f"  {d['detail']}")
+            return 0
+
+        if not args.call:
+            print("calls 需要 --call <call#>")
+            return 2
+        info = task_runner.trace_call(store, args.call)
+        if not info:
+            print(f"call#{args.call} 不存在")
+            return 2
+        call = info["call"]
+        print(f"call#{call['id']}  tool={call['tool']}  status={call['status']} "
+              f"ok={call['ok']}")
+        print(f"  run#{call['run_id']}  node#{call['node_id']}")
+        if info["run"]:
+            print(f"  run.query: {info['run']['query']}")
+        if info["node"]:
+            print(f"  node.title: {info['node']['title']}")
+        print(f"  事件 {len(info['events'])} 条:")
+        for ev in info["events"]:
+            print(f"    event#{ev['id']} kind={ev['kind']} scope={ev['scope']} "
+                  f"call#{ev['call_id']} {ev['detail']}")
+        return 0
+    finally:
+        store.close()
+
+
 def cmd_check(args) -> int:
     db = Path(args.db)
     if not db.exists():
@@ -2024,6 +2090,8 @@ def cmd_check(args) -> int:
     done = store.conn.execute(
         "SELECT COUNT(*) c FROM tool_calls WHERE status IN ('success','failed')").fetchone()['c']
     print(f"  其中待外部执行: {pend}  已回填: {done}")
+    print("  工具状态机: pending/running/success/failed 已实现；"
+          "denied/expired 未实现（越界请求直接拒绝，不入库）")
     scopes = {r["s"]: r["c"] for r in store.conn.execute(
         "SELECT feedback_scope s, COUNT(*) c FROM runs WHERE fed=1 GROUP BY s").fetchall()}
     print(f"反馈溯源: {scopes or '无已反馈运行'}")
@@ -2531,7 +2599,23 @@ def build_parser() -> argparse.ArgumentParser:
                     help="从这次运行的路径里点中一个节点(一次点击信号，写 pick)")
     sh.set_defaults(func=cmd_show)
 
-    sub.add_parser("check", help="schema 版本与完整性自查").set_defaults(func=cmd_check)
+    tk = sub.add_parser("task", help="业务执行入口：真实只读任务走完整状态机")
+    tk.add_argument("action", choices=["read", "recover", "calls"])
+    tk.add_argument("--file", default="", help="要读的绝对路径")
+    tk.add_argument("--node", type=int, default=1, help="登记用的节点 id")
+    tk.add_argument("--max-bytes", type=int, default=1024 * 1024)
+    tk.add_argument("--allow-root", action="append", default=None,
+                    help="额外允许的读取根，可重复；默认只有库同级 沙箱")
+    tk.add_argument("--older-than", type=int, default=300)
+    tk.add_argument("--call", type=int, default=0)
+    tk.add_argument("--db", default=argparse.SUPPRESS,
+                    help="库路径（也可写在子命令之前）")
+    tk.set_defaults(func=cmd_task)
+
+    chk = sub.add_parser("check", help="schema 版本与完整性自查")
+    chk.add_argument("--db", default=argparse.SUPPRESS,
+                     help="库路径（也可写在子命令之前）")
+    chk.set_defaults(func=cmd_check)
 
     b = sub.add_parser("backup", help="备份当前库（校验通过才算成功）")
     b.add_argument("--out", default="")

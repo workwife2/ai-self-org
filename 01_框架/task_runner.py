@@ -1,0 +1,186 @@
+# -*- coding: utf-8 -*-
+"""P1-03B：真实业务执行入口。
+
+和 test_* 里的契约测试不同，这条链路由 CLI 的 `task` 子命令驱动，
+本身就是业务代码：它调用 Store 的三段状态机
+pending -> running -> settled，把一次真实的只读文件读取留成事件。
+
+安全边界（硬编码，不靠调用方自觉）：
+- 目标必须是绝对路径，且 resolve() 后落在允许根内；
+- 默认只允许库同级的 沙箱 目录，别的目录要显式 --allow-root；
+- 不读个人目录、不联网、不写源码，单次只读一个文件；
+- 事件 detail 只写字节数、行数、sha256 前 12 位，不写正文。
+
+状态机未实现的态：denied / expired。越界请求是直接拒绝、不入库，
+不用这两个态冒充"被拒绝"。这一点在 check 输出里也要如实标注。
+"""
+from __future__ import annotations
+
+import hashlib
+import os
+import time
+from pathlib import Path
+from typing import Iterable, Optional
+
+TOOL_NAME = "safe_read_file"
+DEFAULT_MAX_BYTES = 1 << 20
+DEFAULT_STALE_SECONDS = 300
+
+
+class TaskRejected(Exception):
+    """请求本身不合法或目标不满足读取条件。"""
+
+
+def default_roots(db_path: os.PathLike | str) -> list[Path]:
+    """库同级 沙箱 目录：工作库在哪，允许根就在哪，不跨库共享。"""
+    return [Path(db_path).resolve().parent / "沙箱"]
+
+
+def resolve_target(raw: str, roots: Iterable[os.PathLike | str]) -> Path:
+    """解析目标并做越界检查。
+
+    判定用 resolve() 后的真实路径，`..` 与符号链接都会被展开，
+    所以 `沙箱/../..` 这类写法绕不过去。
+    """
+    if not raw:
+        raise TaskRejected("缺少 --file")
+    p = Path(raw).expanduser()
+    if not p.is_absolute():
+        raise TaskRejected(f"必须是绝对路径：{raw}")
+    try:
+        real = p.resolve(strict=False)
+    except OSError as exc:
+        raise TaskRejected(f"路径无法解析：{raw}（{exc}）") from exc
+
+    roots_real = []
+    for root in roots:
+        try:
+            roots_real.append(Path(root).expanduser().resolve(strict=False))
+        except OSError:
+            continue
+    for root in roots_real:
+        if real == root or root in real.parents:
+            return real
+    allowed = "、".join(str(r) for r in roots_real) or "（无）"
+    raise TaskRejected(f"路径越界，只允许读 {allowed}；请求的是 {real}")
+
+
+def _describe_os_error(exc: OSError, path: Path) -> str:
+    if isinstance(exc, FileNotFoundError):
+        return f"文件不存在：{path}"
+    if isinstance(exc, IsADirectoryError):
+        return f"目标是目录不是文件：{path}"
+    if isinstance(exc, PermissionError):
+        return f"无权限读取：{path}"
+    return f"{type(exc).__name__}：{exc}"
+
+
+def _read_text(path: Path, max_bytes: int) -> tuple[str, dict]:
+    """安全只读：先判空与超限，再按 UTF-8 严格解码。
+
+    超限不截断读取——截断会让"读到了"这句话变假，直接判失败。
+    编码错误同样不 replace，避免把坏字节当成正文写进事件。
+    """
+    if path.is_dir():
+        raise TaskRejected(f"目标是目录不是文件：{path}")
+    size = path.stat().st_size
+    if size == 0:
+        raise TaskRejected("空文件（0 字节），按契约判失败：没有可读内容")
+    if size > max_bytes:
+        raise TaskRejected(
+            f"文件 {size} 字节超过上限 {max_bytes} 字节，拒绝整读")
+    data = path.read_bytes()
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise TaskRejected(
+            f"不是 UTF-8 编码（{exc.reason} @ byte {exc.start}）") from exc
+    lines = text.count("\n") + (0 if text.endswith("\n") or not text else 1)
+    return text, {"bytes": len(data), "lines": lines, "chars": len(text)}
+
+
+def read_task(store, target: Path, *, node_id: int,
+              max_bytes: int = DEFAULT_MAX_BYTES) -> dict:
+    """跑一次真实的只读任务，返回可回溯的执行结果。
+
+    目标不合法（越界/相对路径/节点不存在）直接抛 TaskRejected，
+    库一行都不写；目标合法但读不成（不存在/无权限/空/超限/编码）
+    照常进状态机，落一条 failed 事件。
+    """
+    if not store.get_node(node_id):
+        raise TaskRejected(f"node#{node_id} 不存在，不能登记工具调用")
+
+    run_id = store.log_run(
+        query=f"只读任务：{target.name}",
+        path=[node_id],
+        scores=[],
+        candidates=0,
+        epsilon=0.0,
+        cold=1,
+    )
+    call_id = store.log_tool_call(
+        run_id, node_id, TOOL_NAME, False,
+        f"待执行：读取 {target}", status="pending")
+    store.start_tool_call(call_id)
+
+    base = {"run_id": run_id, "call_id": call_id, "node_id": node_id,
+            "target": str(target)}
+    try:
+        _text, facts = _read_text(target, max_bytes)
+    except TaskRejected as exc:
+        detail = f"读取失败：{exc}"
+        settled = store.settle_tool_call(call_id, 0, detail)
+        return {**base, "ok": 0, "detail": settled["detail"],
+                "event_id": settled["event_id"]}
+    except OSError as exc:
+        detail = f"读取失败：{_describe_os_error(exc, target)}"
+        settled = store.settle_tool_call(call_id, 0, detail)
+        return {**base, "ok": 0, "detail": settled["detail"],
+                "event_id": settled["event_id"]}
+
+    digest = hashlib.sha256(_text.encode("utf-8")).hexdigest()[:12]
+    detail = (f"读取成功：{target.name} {facts['bytes']} 字节 "
+              f"{facts['lines']} 行 sha256={digest}")
+    settled = store.settle_tool_call(call_id, 1, detail)
+    return {**base, "ok": 1, "detail": settled["detail"],
+            "event_id": settled["event_id"]}
+
+
+def recover_stale(store, older_than: int = DEFAULT_STALE_SECONDS) -> list:
+    """收口执行中断：running 超过阈值还没回填的，按真实失败记一条。
+
+    不伪造成功，也不删掉那条 call——它留着，能看出这次执行断在哪里。
+    """
+    cutoff = time.time() - max(1, int(older_than))
+    rows = [dict(r) for r in store.conn.execute(
+        "SELECT * FROM tool_calls WHERE status='running' AND created_at < ?"
+        " ORDER BY id", (cutoff,)).fetchall()]
+    done = []
+    for row in rows:
+        detail = (f"执行中断：running 超过 {int(older_than)}s 无回填，"
+                  f"按失败收口（tool={row['tool']}）")
+        settled = store.settle_tool_call(row["id"], 0, detail)
+        done.append({"call_id": row["id"], "run_id": row["run_id"],
+                     "node_id": row["node_id"], "event_id": settled["event_id"],
+                     "detail": settled["detail"]})
+    return done
+
+
+def trace_call(store, call_id: int) -> Optional[dict]:
+    """把一条 call 回溯到 run / node / 事件，用于验收取证。"""
+    row = store.conn.execute(
+        "SELECT * FROM tool_calls WHERE id=?", (call_id,)).fetchone()
+    if not row:
+        return None
+    call = dict(row)
+    events = [dict(r) for r in store.conn.execute(
+        "SELECT id, kind, scope, detail, run_id, node_id, call_id"
+        " FROM events WHERE call_id=? ORDER BY id", (call_id,)).fetchall()]
+    run = store.get_run(call["run_id"]) if call["run_id"] else None
+    node = store.get_node(call["node_id"])
+    return {
+        "call": call,
+        "events": events,
+        "run": {"id": run["id"], "query": run["query"]} if run else None,
+        "node": {"id": node["id"], "title": node["title"]} if node else None,
+    }
