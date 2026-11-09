@@ -23,6 +23,7 @@
 | P1-03 | 业务真实调用点与独立工作库 | 完成 | `04_证据/P1-03_真实事件证据.md` |
 | P1-03·补 | 门禁解析守卫进套件（独立提交 `ba19385`） | 完成 | `01_框架/test_gate_judge.py`（29 项） |
 | P1-04 | MCP 本地接入与权限边界 | 完成 | `04_证据/P1-04_MCP接入.md` |
+| P1-05 | MCP 使用真实脱敏数据闭环 | 完成 | `04_证据/P1-05_真实本地数据闭环.md` |
 
 门禁现状：15 个套件、**401 项**全部通过、0 失败、0 跳过、0 解析失败、`schema_version=7`、`integrity_check=ok`、退出码 0；工作树干净时 `[结论] PASS`。本次补回了此前未登记进套件清单的 `test_tool_status.py`，并新增 `denied/expired`、MCP 请求入口与来源测试。
 
@@ -61,6 +62,7 @@ py tools\check_all.py
 - MCP 默认只读；`record_feedback` 和沙箱文件读取必须显式授权；
 - MCP 已支持 `knowledge_route/read/feedback/task_read_file/get_run/health`；
 - MCP stdout 只输出协议消息，日志走 stderr。
+- 已从 `clean_sample.db` 复制真实工作库并跑通路由、正文读取、反馈、真实文件工具和事件回溯。
 
 ## 下一步
 
