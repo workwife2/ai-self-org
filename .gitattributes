@@ -1,17 +1,33 @@
-# 统一为 LF 入库，消除 Windows 检出造成的 CRLF 假差异。
-# core.autocrlf=true 只影响检出，仓库内 blob 一律 LF。
+# 统一换行：源码/文档/数据一律 LF，检出即 LF（不随 core.autocrlf 漂移）
+# 依据 Git 官方 gitattributes(5)：text 决定是否做换行归一化，eol 决定工作区检出的换行。
 * text=auto eol=lf
 
 *.py    text eol=lf
 *.md    text eol=lf
 *.json  text eol=lf
 *.txt   text eol=lf
+*.sql   text eol=lf
+*.yml   text eol=lf
+*.yaml  text eol=lf
 *.toml  text eol=lf
 *.cfg   text eol=lf
+*.ini   text eol=lf
+*.gitattributes text eol=lf
+*.gitignore     text eol=lf
 
-# 二进制，禁止任何换行转换
+# Windows 批处理必须是 CRLF，否则 cmd.exe 解析异常
+*.bat   text eol=crlf
+*.cmd   text eol=crlf
+*.ps1   text eol=crlf
+
+# 二进制：不做任何换行或文本转换（SQLite 库按字节原样存取）
 *.db    binary
+*.db-wal binary
+*.db-shm binary
 *.sqlite binary
 *.png   binary
 *.jpg   binary
+*.jpeg  binary
+*.gif   binary
 *.zip   binary
+*.pyc   binary
