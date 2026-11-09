@@ -16,7 +16,14 @@ if not (FW / "mcp_server.py").exists():
 if str(FW) not in sys.path:
     sys.path.insert(0, str(FW))
 
-from mcp import Client, StdioServerParameters
+try:
+    from mcp import Client, StdioServerParameters
+except ModuleNotFoundError:
+    print(
+        "MCP SDK 未安装。请使用 .venv-mcp 并执行："
+        "python -m pip install -r requirements-mcp.lock.txt"
+    )
+    raise SystemExit(2)
 import pheromone_engine as pe
 import test_fixtures as fx
 

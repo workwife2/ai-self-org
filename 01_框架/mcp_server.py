@@ -20,8 +20,16 @@ if str(HERE) not in sys.path:
 import pheromone_engine as pe
 import task_runner as tr
 
-from mcp.server.mcpserver import MCPServer
-from mcp.server.mcpserver.exceptions import ToolError
+try:
+    from mcp.server.mcpserver import MCPServer
+    from mcp.server.mcpserver.exceptions import ToolError
+except ModuleNotFoundError as exc:
+    print(
+        "MCP SDK 未安装。请使用独立虚拟环境执行："
+        "python -m pip install -r requirements-mcp.lock.txt",
+        file=sys.stderr,
+    )
+    raise SystemExit(2) from exc
 
 try:
     sys.stderr.reconfigure(encoding="utf-8")
