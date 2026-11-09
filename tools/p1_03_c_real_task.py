@@ -77,6 +77,8 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--work-dir", default="",
                     help="独立工作库放在哪；默认系统临时目录下 p1_03_work")
+    ap.add_argument("--write-evidence", action="store_true",
+                    help="把证据写进 04_证据（会改工作树；默认只打印）")
     args = ap.parse_args()
 
     work = Path(args.work_dir) if args.work_dir else Path(tempfile.mkdtemp(prefix="p1_03_work_"))
@@ -215,9 +217,12 @@ def main() -> int:
         "- `denied` / `expired` 两个态仍未实现；越界请求是直接拒绝、不入库。",
         "",
     ]
-    EVIDENCE.parent.mkdir(parents=True, exist_ok=True)
-    EVIDENCE.write_text("\n".join(lines), encoding="utf-8")
-    print(f"\n证据: {EVIDENCE}")
+    if args.write_evidence:
+        EVIDENCE.parent.mkdir(parents=True, exist_ok=True)
+        EVIDENCE.write_text("\n".join(lines), encoding="utf-8")
+        print(f"\n证据: {EVIDENCE}")
+    else:
+        print("\n（默认只打印，不写证据文件；要落盘到 04_证据 就加 --write-evidence）")
 
     print(f"\n通过 {len(PASS)} 项 / 失败 {len(FAIL)} 项")
     if FAIL:
