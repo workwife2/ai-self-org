@@ -557,6 +557,20 @@ class Store:
         )
         self.conn.commit()
 
+    def start_tool_call(self, call_id: int) -> dict:
+        """pending -> running：真跑之前先落标记，执行中与未开始才分得开。"""
+        row = self.conn.execute(
+            "SELECT * FROM tool_calls WHERE id=?", (call_id,)).fetchone()
+        if not row:
+            raise LookupError(f"call#{call_id} 不存在")
+        if row["status"] != "pending":
+            raise ValueError(f"不能开始（当前: {row['status']}）")
+        self.conn.execute(
+            "UPDATE tool_calls SET status='running' WHERE id=?", (call_id,))
+        self.conn.commit()
+        return dict(self.conn.execute(
+            "SELECT * FROM tool_calls WHERE id=?", (call_id,)).fetchone())
+
     def settle_tool_call(self, call_id: int, ok: int, detail: str) -> dict:
         """回填工具结果与写事件同事务：任一步失败，两者都不落库。
 
@@ -567,8 +581,8 @@ class Store:
             "SELECT * FROM tool_calls WHERE id=?", (call_id,)).fetchone()
         if not row:
             raise LookupError(f"call#{call_id} 不存在")
-        if row["status"] != "pending":
-            raise ValueError(f"不是待执行状态（当前: {row['status']}）")
+        if row["status"] not in ("pending", "running"):
+            raise ValueError(f"不是待执行或执行中状态（当前: {row['status']}）")
         text = detail.strip()[:400]
         flag = 1 if ok else 0
         new_status = "success" if ok else "failed"
@@ -1932,6 +1946,28 @@ def cmd_pending(args) -> int:
     return 0
 
 
+def cmd_start(args) -> int:
+    """把一条待执行工具标成 running：真跑之前先落标记。
+
+    退出码 0 = 标记成功；2 = 不存在或状态不允许（不是 pending）。
+    """
+    store = Store(args.db)
+    try:
+        row = store.start_tool_call(args.call)
+    except LookupError as e:
+        print(str(e))
+        store.close()
+        return 2
+    except ValueError as e:
+        print(f"call#{args.call} {e}")
+        store.close()
+        return 2
+    print(f"已标记 call#{args.call} running: tool={row['tool']} "
+          f"run#{row['run_id']} node#{row['node_id']}")
+    store.close()
+    return 0
+
+
 def cmd_settle(args) -> int:
     """退出码只表示“这次回填动作成不成”，不表示工具本身成不成。
 
@@ -2475,6 +2511,10 @@ def build_parser() -> argparse.ArgumentParser:
     pd = sub.add_parser("pending", help="列出待 ALITA 本体执行的外部工具")
     pd.add_argument("--run", type=int, default=0)
     pd.set_defaults(func=cmd_pending)
+
+    st = sub.add_parser("start", help="真跑之前把待执行工具标成 running")
+    st.add_argument("--call", type=int, required=True, help="tool_calls 行号（pending 里看到的 call#N）")
+    st.set_defaults(func=cmd_start)
 
     st = sub.add_parser("settle", help="外部工具真跑完后回填结果")
     st.add_argument("--call", type=int, required=True, help="tool_calls 行号（pending 里看到的 call#N）")
