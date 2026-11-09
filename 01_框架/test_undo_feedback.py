@@ -12,6 +12,11 @@ import json
 import os
 import subprocess
 import sys
+try:
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+except Exception:
+    pass
+
 import tempfile
 from unittest import mock
 

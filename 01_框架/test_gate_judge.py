@@ -14,6 +14,11 @@ import subprocess
 import sys
 import tempfile
 
+try:
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+except Exception:
+    pass
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOOLS = os.path.join(os.path.dirname(HERE), "tools")
 GATE = os.path.join(TOOLS, "check_all.py")
@@ -42,9 +47,12 @@ def probe(body):
         p = os.path.join(tmp, "double.py")
         with open(p, "w", encoding="utf-8") as f:
             f.write(body)
+        env = dict(os.environ)
+        env["PYTHONIOENCODING"] = "utf-8"
+        env["PYTHONUTF8"] = "1"
         r = subprocess.run([sys.executable, GATE, "--probe", p], cwd=TOOLS,
                            capture_output=True, text=True, encoding="utf-8",
-                           errors="replace")
+                           errors="replace", env=env)
         return r.returncode, (r.stdout or "") + (r.stderr or "")
 
 

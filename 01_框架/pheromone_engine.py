@@ -1966,6 +1966,10 @@ def cmd_settle(args) -> int:
 
 
 def cmd_check(args) -> int:
+    db = Path(args.db)
+    if not db.exists():
+        print(f"库不存在: {db}")
+        return 2
     store = Store(args.db)
     ver = store.schema_version()
     ok = store.integrity_check()

@@ -5,4 +5,6 @@ __pycache__/
 01_框架/pheromone.db
 01_框架/demo.db
 05_运行数据/*.bak.db
+05_运行数据/*.pre-schema*.db
+tools/_add_reconfigure.py
 *.tmp

@@ -4,6 +4,7 @@
 退出码: 0 = 全部通过；1 = 有失败；2 = 环境或文件缺失
 """
 import json
+import os
 import platform
 import re
 import sqlite3
@@ -12,6 +13,11 @@ import sys
 import tempfile
 import time
 from pathlib import Path
+
+try:
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+except Exception:
+    pass
 
 ROOT = Path(__file__).resolve().parent.parent
 FW = ROOT / "01_框架"
@@ -32,9 +38,13 @@ CHECK_KEYS = ["schema_version", "integrity_check", "节点", "边", "运行记�
 
 
 def run(args, cwd, timeout=600):
+    env = dict(os.environ)
+    env["PYTHONIOENCODING"] = "utf-8"
+    env["PYTHONUTF8"] = "1"
     t0 = time.time()
     p = subprocess.run([sys.executable] + args, cwd=str(cwd), timeout=timeout,
-                       capture_output=True, text=True, encoding="utf-8", errors="replace")
+                       capture_output=True, text=True, encoding="utf-8", errors="replace",
+                       env=env)
     return p.returncode, (p.stdout or "") + (p.stderr or ""), round(time.time() - t0, 2)
 
 
@@ -115,8 +125,12 @@ def main():
         return 2
 
     # 门禁自己不许往仓库里建库：check 固定跑在一次性临时库上
+    sys.path.insert(0, str(FW))
+    import pheromone_engine as pe
     with tempfile.TemporaryDirectory(prefix="gate-check-") as tmp:
         gate_db = Path(tmp) / "gate_check.db"
+        factory = pe.Store(gate_db)
+        factory.close()
         code, out, sec = run([str(ENGINE), "--db", str(gate_db), "check"], FW)
     ck = parse_check(out)
     report["checks"].append({"cmd": "pheromone_engine.py check", "exit": code,

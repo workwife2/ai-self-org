@@ -7,6 +7,11 @@ import hashlib
 import os
 import shutil
 import sys
+try:
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+except Exception:
+    pass
+
 import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))

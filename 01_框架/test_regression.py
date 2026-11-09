@@ -10,6 +10,11 @@ import shutil
 import sqlite3
 import subprocess
 import sys
+try:
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+except Exception:
+    pass
+
 import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
