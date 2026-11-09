@@ -9,6 +9,7 @@ import re
 import sqlite3
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -20,7 +21,7 @@ SUITES = ["test_txn.py", "test_draft.py", "test_regression.py",
           "test_route_status.py", "test_undo_feedback.py",
           "test_feedback_auto_contract.py", "test_settle_event_contract.py"]
 EXPECTED = {"test_txn.py": 14, "test_draft.py": 19, "test_regression.py": 38,
-            "test_cli_contract.py": 19, "test_from_pick.py": 27,
+            "test_cli_contract.py": 20, "test_from_pick.py": 27,
             "test_feedback_contract.py": 46, "test_route_status.py": 24,
             "test_undo_feedback.py": 31, "test_feedback_auto_contract.py": 17,
             "test_settle_event_contract.py": 18}
@@ -48,13 +49,15 @@ def parse_check(out):
 def count(out):
     p = len([l for l in out.splitlines() if l.strip().startswith("PASS")])
     f = len([l for l in out.splitlines() if l.strip().startswith("FAIL")])
+    s = [l.strip() for l in out.splitlines()
+         if l.strip().startswith("SKIP") or l.strip().startswith("跳过")]
     m = re.search(r"通过\s*[:：]?\s*(\d+)", out)
     n = re.search(r"失败\s*[:：]?\s*(\d+)", out)
     if p == 0 and m:
         p = int(m.group(1))
     if f == 0 and n:
         f = int(n.group(1))
-    return p, f
+    return p, f, s
 
 
 def main():
@@ -64,7 +67,10 @@ def main():
         print(f"missing: {ENGINE}")
         return 2
 
-    code, out, sec = run([str(ENGINE), "check"], FW)
+    # 门禁自己不许往仓库里建库：check 固定跑在一次性临时库上
+    with tempfile.TemporaryDirectory(prefix="gate-check-") as tmp:
+        gate_db = Path(tmp) / "gate_check.db"
+        code, out, sec = run([str(ENGINE), "--db", str(gate_db), "check"], FW)
     ck = parse_check(out)
     report["checks"].append({"cmd": "pheromone_engine.py check", "exit": code,
                              "seconds": sec, "values": ck})
@@ -72,46 +78,65 @@ def main():
     for k in CHECK_KEYS:
         print(f"  {k}: {ck.get(k, '(未输出)')}")
 
-    total_pass = total_fail = 0
+    total_pass = total_fail = total_skip = 0
     for name in SUITES:
         f = FW / name
         if not f.exists():
             print(f"missing suite: {f}")
             return 2
         code, out, sec = run([str(f)], FW)
-        p, fl = count(out)
+        p, fl, sk = count(out)
         total_pass += p
         total_fail += fl
+        total_skip += len(sk)
         exp = EXPECTED[name]
-        flag = "OK" if (code == 0 and fl == 0 and p == exp) else "MISMATCH"
+        # 跳过不是通过：有跳过就判 MISMATCH，并把原因单独列出来
+        if sk:
+            flag = "SKIPPED"
+        elif code == 0 and fl == 0 and p == exp:
+            flag = "OK"
+        else:
+            flag = "MISMATCH"
         report["suites"].append({"suite": name, "exit": code, "pass": p, "fail": fl,
+                                 "skipped": len(sk), "skip_reasons": sk,
                                  "expected": exp, "seconds": sec, "status": flag})
-        print(f"[{name}] exit={code} pass={p} fail={fl} expected={exp} {sec}s -> {flag}")
-        if flag != "OK":
+        print(f"[{name}] exit={code} pass={p} fail={fl} skip={len(sk)} expected={exp} {sec}s -> {flag}")
+        for line in sk[:10]:
+            print(f"  {line}")
+        if flag == "MISMATCH":
             tail = "\n".join([l for l in out.splitlines() if l.strip().startswith("FAIL")][:10])
             if tail:
                 print("  " + tail.replace("\n", "\n  "))
 
-    tree = subprocess.run(["git", "status", "--porcelain", "--untracked-files=all"],
+    # 仓库可能落在可移动盘上，git 会判 dubious ownership。只给这一次调用放行，
+    # 不改全局配置。读不到状态就判门禁失败，绝不当成「干净」——看不见的判据比红灯更危险。
+    tree = subprocess.run(["git", "-c", f"safe.directory={ROOT.as_posix()}",
+                           "status", "--porcelain", "--untracked-files=all"],
                           cwd=str(ROOT), capture_output=True, text=True,
                           encoding="utf-8", errors="replace")
-    dirty = [l.strip() for l in (tree.stdout or "").splitlines() if l.strip()] \
-        if tree.returncode == 0 else []
+    git_ok = tree.returncode == 0
+    dirty = [l.strip() for l in (tree.stdout or "").splitlines() if l.strip()] if git_ok else []
     report["worktree_dirty"] = dirty
-    if tree.returncode == 0:
-        print(f"[worktree] {'clean' if not dirty else 'DIRTY: ' + ' | '.join(dirty)}")
+    report["worktree_checked"] = git_ok
+    if not git_ok:
+        why = ((tree.stderr or "").strip().splitlines() or ["未知原因"])[0]
+        print(f"[worktree] 读不到 git 状态 -> FAIL：{why}")
     else:
-        print("[worktree] git 不可用，本项跳过")
+        print(f"[worktree] {'clean' if not dirty else 'DIRTY: ' + ' | '.join(dirty)}")
 
     report["total_pass"] = total_pass
     report["total_fail"] = total_fail
+    report["total_skip"] = total_skip
     report["expected_total"] = sum(EXPECTED.values())
-    ok = (total_fail == 0 and all(s["exit"] == 0 for s in report["suites"])
+    # 跳过单独计，永远不进 total_pass；有跳过就不是 PASS
+    ok = (total_fail == 0 and total_skip == 0
+          and all(s["exit"] == 0 for s in report["suites"])
           and all(s["status"] == "OK" for s in report["suites"])
           and report["checks"][0]["exit"] == 0 and ck.get("integrity_check") == "ok"
-          and not dirty)
+          and git_ok and not dirty)
     report["verdict"] = "PASS" if ok else "FAIL"
-    print(f"[合计] 通过 {total_pass} / 期望 {report['expected_total']} / 失败 {total_fail}")
+    print(f"[合计] 通过 {total_pass} / 期望 {report['expected_total']} "
+          f"/ 失败 {total_fail} / 跳过 {total_skip}")
     print(f"[结论] {report['verdict']}")
 
     if "--json" in sys.argv:
