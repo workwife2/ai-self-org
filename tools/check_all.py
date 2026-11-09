@@ -34,6 +34,25 @@ EXPECTED = {"test_txn.py": 14, "test_draft.py": 19, "test_regression.py": 38,
             "test_undo_feedback.py": 31, "test_feedback_auto_contract.py": 17,
             "test_settle_event_contract.py": 18, "test_autolog_e2e.py": 39,
             "test_gate_judge.py": 23, "test_real_result_chain.py": 17}
+def purge_pycache():
+    # 测试运行会留 __pycache__，不清掉就会变成敏感项扫描的假命中
+    removed = 0
+    for d in ROOT.rglob("__pycache__"):
+        if not d.is_dir():
+            continue
+        for f in d.iterdir():
+            try:
+                f.unlink()
+            except OSError:
+                pass
+        try:
+            d.rmdir()
+            removed += 1
+        except OSError:
+            pass
+    return removed
+
+
 CHECK_KEYS = ["schema_version", "integrity_check", "节点", "边", "运行记录",
               "工具调用", "其中待外部执行", "已回填", "反馈溯源", "大小"]
 
@@ -215,6 +234,9 @@ def main():
         print(f"[结论] SKIPPED —— 有 {total_skip} 项跳过，跳过不算通过")
     else:
         print(f"[结论] {verdict}")
+
+    purged = purge_pycache()
+    print(f"[hygiene] __pycache__ 已清理 {purged} 处")
 
     if "--json" in sys.argv:
         dest = Path(sys.argv[sys.argv.index("--json") + 1]).resolve()
