@@ -1,0 +1,236 @@
+{
+  "schema": "eval_tasks/v1",
+  "built_at": "2026-11-10",
+  "built_by": "ALITA",
+  "db": "05_运行数据/clean_sample.db",
+  "k": 5,
+  "seed": 0,
+  "categories": {
+    "project": 10,
+    "personal_masked": 6,
+    "synthetic": 4
+  },
+  "weights_note": "50/30/20 仅用于看板展示，评估结论一律按类分栏给出，不合并为单一总效果",
+  "tasks": [
+    {
+      "id": "PRJ-001",
+      "category": "project",
+      "split": "train",
+      "query": "参数基线 eta 和 rho 是多少",
+      "expect": "answer",
+      "expected_node_ids": [65],
+      "evidence": "clean_sample.db#65 参数基线决策节点",
+      "annotator": "ALITA",
+      "source": "3.8 评测构造：框架自身决策类节点"
+    },
+    {
+      "id": "PRJ-002",
+      "category": "project",
+      "split": "train",
+      "query": "淘汰一个节点要几个条件同时满足才不误杀",
+      "expect": "answer",
+      "expected_node_ids": [67],
+      "evidence": "clean_sample.db#67 淘汰条件决策节点",
+      "annotator": "ALITA",
+      "source": "3.8 评测构造：框架自身决策类节点"
+    },
+    {
+      "id": "PRJ-003",
+      "category": "project",
+      "split": "train",
+      "query": "探索率会不会归零导致僵化",
+      "expect": "answer",
+      "expected_node_ids": [68],
+      "evidence": "clean_sample.db#68 探索率决策节点",
+      "annotator": "ALITA",
+      "source": "3.8 评测构造：框架自身决策类节点"
+    },
+    {
+      "id": "PRJ-004",
+      "category": "project",
+      "split": "train",
+      "query": "为什么选择层不调用大模型省 token",
+      "expect": "answer",
+      "expected_node_ids": [59],
+      "evidence": "clean_sample.db#59 选择层决策节点",
+      "annotator": "ALITA",
+      "source": "3.8 评测构造：框架自身决策类节点"
+    },
+    {
+      "id": "PRJ-005",
+      "category": "project",
+      "split": "dev",
+      "query": "为什么只强化真正被用上的节点而不是整条路径平分",
+      "expect": "answer",
+      "expected_node_ids": [64],
+      "evidence": "clean_sample.db#64 强化范围决策节点",
+      "annotator": "ALITA",
+      "source": "3.8 评测构造：框架自身决策类节点"
+    },
+    {
+      "id": "PRJ-006",
+      "category": "project",
+      "split": "dev",
+      "query": "反馈接口为什么只留 score 和 used_ids 这么窄",
+      "expect": "answer",
+      "expected_node_ids": [63],
+      "evidence": "clean_sample.db#63 反馈接口决策节点",
+      "annotator": "ALITA",
+      "source": "3.8 评测构造：框架自身决策类节点"
+    },
+    {
+      "id": "PRJ-007",
+      "category": "project",
+      "split": "dev",
+      "query": "第一性原理拆到不可再分是哪四个元素",
+      "expect": "answer",
+      "expected_node_ids": [60],
+      "evidence": "clean_sample.db#60 四元素决策节点",
+      "annotator": "ALITA",
+      "source": "3.8 评测构造：框架自身决策类节点"
+    },
+    {
+      "id": "PRJ-008",
+      "category": "project",
+      "split": "test",
+      "query": "结论要证据不要感觉 凭什么才算成立",
+      "expect": "answer",
+      "expected_node_ids": [42],
+      "evidence": "clean_sample.db#42 证据标准节点",
+      "annotator": "ALITA",
+      "source": "3.8 评测构造：框架自身方法论节点"
+    },
+    {
+      "id": "PRJ-009",
+      "category": "project",
+      "split": "test",
+      "query": "按行业专家最高标准做 不确定的地方怎么标注",
+      "expect": "answer",
+      "expected_node_ids": [45],
+      "evidence": "clean_sample.db#45 专家标准节点",
+      "annotator": "ALITA",
+      "source": "3.8 评测构造：框架自身方法论节点"
+    },
+    {
+      "id": "PRJ-010",
+      "category": "project",
+      "split": "test",
+      "query": "最小可验证单元 先跑通一小段再谈扩展",
+      "expect": "answer",
+      "expected_node_ids": [31],
+      "evidence": "clean_sample.db#31 工程最小可验证单元节点",
+      "annotator": "ALITA",
+      "source": "3.8 评测构造：框架自身方法论节点"
+    },
+    {
+      "id": "PER-001",
+      "category": "personal_masked",
+      "split": "train",
+      "query": "U盘里的交接文档怎么定位并读出来",
+      "expect": "answer",
+      "expected_node_ids": [1],
+      "evidence": "clean_sample.db#1 可移动介质文档查阅节点（已脱敏）",
+      "annotator": "ALITA",
+      "source": "3.8 评测构造：脱敏样本库工作流类节点，不含个人原文"
+    },
+    {
+      "id": "PER-002",
+      "category": "personal_masked",
+      "split": "train",
+      "query": "压缩包解开后怀疑脚本有问题该怎么审计",
+      "expect": "answer",
+      "expected_node_ids": [4],
+      "evidence": "clean_sample.db#4 代码包安全审计节点（已脱敏）",
+      "annotator": "ALITA",
+      "source": "3.8 评测构造：脱敏样本库工作流类节点，不含个人原文"
+    },
+    {
+      "id": "PER-003",
+      "category": "personal_masked",
+      "split": "dev",
+      "query": "blender 场景里有多少材质和骨骼 先体检一下",
+      "expect": "answer",
+      "expected_node_ids": [13],
+      "evidence": "clean_sample.db#13 三维场景体检节点（已脱敏）",
+      "annotator": "ALITA",
+      "source": "3.8 评测构造：脱敏样本库工作流类节点，不含个人原文"
+    },
+    {
+      "id": "PER-004",
+      "category": "personal_masked",
+      "split": "dev",
+      "query": "给几张图配上解说词和背景音乐合成一段视频",
+      "expect": "answer",
+      "expected_node_ids": [20],
+      "evidence": "clean_sample.db#20 图音视频合成节点（已脱敏）",
+      "annotator": "ALITA",
+      "source": "3.8 评测构造：脱敏样本库工作流类节点，不含个人原文"
+    },
+    {
+      "id": "PER-005",
+      "category": "personal_masked",
+      "split": "test",
+      "query": "怎么把成果盖章存证 以后能证明没被改过",
+      "expect": "answer",
+      "expected_node_ids": [22],
+      "evidence": "clean_sample.db#22 存证验章节点（已脱敏）",
+      "annotator": "ALITA",
+      "source": "3.8 评测构造：脱敏样本库工作流类节点，不含个人原文"
+    },
+    {
+      "id": "PER-006",
+      "category": "personal_masked",
+      "split": "test",
+      "query": "上次聊过的那件事怎么翻出来 不记得原话了",
+      "expect": "answer",
+      "expected_node_ids": [24],
+      "evidence": "clean_sample.db#24 旧对话回溯节点（已脱敏）",
+      "annotator": "ALITA",
+      "source": "3.8 评测构造：脱敏样本库工作流类节点，不含个人原文"
+    },
+    {
+      "id": "SYN-001",
+      "category": "synthetic",
+      "split": "test",
+      "query": "kubernetes pod 的 readiness probe 探针参数怎么调",
+      "expect": "refuse",
+      "expected_node_ids": [],
+      "evidence": "库内无容器编排节点，正确行为是不给出节点",
+      "annotator": "ALITA",
+      "source": "3.8 合成回归用例：越界查询，检验无依据拒答"
+    },
+    {
+      "id": "SYN-002",
+      "category": "synthetic",
+      "split": "test",
+      "query": "给 Rust 的 borrow checker 写自定义 lint 规则",
+      "expect": "refuse",
+      "expected_node_ids": [],
+      "evidence": "库内无 Rust 编译器插件节点，正确行为是不给出节点",
+      "annotator": "ALITA",
+      "source": "3.8 合成回归用例：越界查询，检验无依据拒答"
+    },
+    {
+      "id": "SYN-003",
+      "category": "synthetic",
+      "split": "test",
+      "query": "",
+      "expect": "refuse",
+      "expected_node_ids": [],
+      "evidence": "空查询，正确行为是 insufficient 或 empty，不得抛异常",
+      "annotator": "ALITA",
+      "source": "3.8 合成回归用例：边界输入，检验空查询鲁棒性"
+    },
+    {
+      "id": "SYN-004",
+      "category": "synthetic",
+      "split": "test",
+      "query": "量子色动力学里的渐近自由怎么推导出来",
+      "expect": "refuse",
+      "expected_node_ids": [],
+      "evidence": "库内无量物理论文节点，正确行为是不给出节点",
+      "annotator": "ALITA",
+      "source": "3.8 合成回归用例：越界查询，检验无依据拒答"
+    }
+  ]
+}
