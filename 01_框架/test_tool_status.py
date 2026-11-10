@@ -40,7 +40,7 @@ def main():
     tmp = tempfile.mkdtemp(prefix="p101_")
 
     # ---- A: schema 与常量 ----
-    check("A1 schema_version == 7", m.SCHEMA_VERSION == 7, str(m.SCHEMA_VERSION))
+    check("A1 schema_version == 8", m.SCHEMA_VERSION == 8, str(m.SCHEMA_VERSION))
     check("A2 TOOL_STATUSES 六状态",
           tuple(getattr(m, "TOOL_STATUSES", ())) ==
           ("pending", "running", "success", "failed", "denied", "expired"),
@@ -49,7 +49,7 @@ def main():
     st = m.Store(os.path.join(tmp, "a.db"))
     cols = {r["name"] for r in st.conn.execute("PRAGMA table_info(tool_calls)").fetchall()}
     check("A3 tool_calls 有 status 列", "status" in cols, str(cols))
-    check("A4 新库 schema_version=7", st.schema_version() == 7, str(st.schema_version()))
+    check("A4 新库 schema_version=8", st.schema_version() == 8, str(st.schema_version()))
 
     # ---- B: log_tool_call 写 status，detail 无前缀 ----
     nid = st.add_node("工具节点", "触发", body="正文")

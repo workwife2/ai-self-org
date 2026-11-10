@@ -58,7 +58,7 @@ def spec_of(tasks, db):
     counts = {}
     for t in tasks:
         counts[t["category"]] = counts.get(t["category"], 0) + 1
-    return {"schema": ev.SCHEMA, "db": str(db), "k": 5, "seed": 0,
+    return {"schema": "eval_tasks/v1", "db": str(db), "k": 5, "seed": 0,
             "categories": counts, "tasks": tasks}
 
 
@@ -202,6 +202,82 @@ def main():
         with contextlib.redirect_stdout(buf):
             code_bad = ev.main(["--tasks", str(bad)])
         check("C2 非法清单退出码 1", code_bad == 1, f"exit={code_bad}")
+
+        # --- P1-07：v2 契约、泄漏判定、best_similarity、稳健性单列 ---
+        v2 = dict(spec)
+        v2["schema"] = "eval_tasks/v2"
+        v2["tasks"] = [dict(t, kind="robustness" if not t["query"].strip() else "core")
+                       for t in base]
+        check("G1 v2 清单显式标 kind 后校验通过",
+              ev.validate(v2, node_ids) == [], ev.validate(v2, node_ids))
+
+        no_kind = dict(spec, schema="eval_tasks/v2")
+        no_kind["tasks"] = [dict(t) for t in base]
+        g2 = ev.validate(no_kind, node_ids)
+        check("G2 v2 缺 kind 被拒", any("kind" in x for x in g2), g2)
+
+        bad_empty = dict(v2)
+        bad_empty["tasks"] = [dict(t, kind="core") for t in v2["tasks"]]
+        g3 = ev.validate(bad_empty, node_ids)
+        check("G3 v2 空查询未标 robustness 被拒",
+              any("robustness" in x for x in g3), g3)
+
+        rob_ans = dict(v2)
+        rob_ans["tasks"] = [dict(t, kind="robustness", expect="answer",
+                                 expected_node_ids=[ids[0]]) if not t["query"].strip() else t
+                            for t in v2["tasks"]]
+        g4 = ev.validate(rob_ans, node_ids)
+        check("G4 robustness 的 expect 必须是 refuse",
+              any("robustness" in x for x in g4), g4)
+
+        docs = {i: f"夹具节点 {i}" for i in ids}
+        mk = lambda q: {"schema": "eval_tasks/v2", "tasks": [
+            {"id": "LK-1", "category": "project", "split": "train", "kind": "core",
+             "query": q, "expect": "answer", "expected_node_ids": [ids[2]],
+             "evidence": "x", "annotator": "A", "source": "s"}]}
+        g5 = ev.check_leakage(mk(f"夹具节点 {ids[2]}"), docs)
+        check("G5 照节点标题抄的题面判超标",
+              bool(g5) and g5[0]["verdict"] == "超标", g5)
+        g6 = ev.check_leakage(mk("完全无关的一句话 zzz"), docs)
+        check("G6 无关题面判达标", bool(g6) and g6[0]["verdict"] == "达标", g6)
+        check("G7 泄漏阈值常量 0.20 / 0.25",
+              (ev.LEAK_TARGET, ev.LEAK_HARD) == (0.20, 0.25),
+              (ev.LEAK_TARGET, ev.LEAK_HARD))
+
+        st2 = m.Store(str(db))
+        try:
+            eng = m.Engine(st2, seed=0)
+            r = eng.route("夹具节点 3：单元测试")
+            row = st2.conn.execute("SELECT best_similarity FROM runs WHERE id=?",
+                                   (r.run_id,)).fetchone()
+            check("G8 runs 落库的 best_similarity 与 RouteResult 一致",
+                  row is not None and abs(float(row[0]) - r.best_similarity) < 1e-9,
+                  (row[0] if row else None, r.best_similarity))
+            check("G9 params 默认 refuse_floor=0.0",
+                  float(st2.params().get("refuse_floor")) == 0.0,
+                  st2.params().get("refuse_floor"))
+            r_oob = eng.route("zzz 一点都不相关的越界查询 qqq")
+            check("G10 默认阈值下判定与旧规则一致：仅当 best<=0.0 才判 insufficient",
+                  (r_oob.status == "insufficient") == (r_oob.best_similarity <= 0.0),
+                  (r_oob.status, r_oob.best_similarity))
+            check("G10b 命中路径的 best_similarity 为正数",
+                  r.status == "matched" and r.best_similarity > 0.0,
+                  (r.status, r.best_similarity))
+        finally:
+            st2.close()
+
+        w = td / "w"
+        w.mkdir(exist_ok=True)
+        v2res = dict(v2, db=str(db))
+        out2 = ev.evaluate(v2res, td, w)
+        sm2 = ev.summarize(out2)
+        ra = sm2["synthetic"]["strategies"]["route"]
+        check("G11 robustness 单列计数", ra["n_robustness"] == 1, ra["n_robustness"])
+        check("G12 拒答准确率分母不含 robustness", ra["n_refuse"] == 1, ra["n_refuse"])
+        md2 = ev.compare_results(out2, out2)
+        check("G13 并列报告含三类分栏与泄漏行",
+              all(k in md2 for k in ("项目任务", "脱敏个人任务", "合成任务", "泄漏达标")),
+              md2[:60])
 
         print(f"\n通过 {len(PASS)} 项 / 失败 {len(FAIL)} 项")
         if FAIL:

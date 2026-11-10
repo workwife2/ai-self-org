@@ -38,7 +38,11 @@ if str(FW) not in sys.path:
 
 import pheromone_engine as m  # noqa: E402
 
-SCHEMA = "eval_tasks/v1"
+SCHEMAS = ("eval_tasks/v1", "eval_tasks/v2")
+SCHEMA = SCHEMAS[-1]
+KINDS = ("core", "robustness")
+LEAK_TARGET = 0.20
+LEAK_HARD = 0.25
 CATEGORIES = ("project", "personal_masked", "synthetic")
 CATEGORY_CN = {"project": "项目任务", "personal_masked": "脱敏个人任务", "synthetic": "合成任务"}
 SPLITS = ("train", "dev", "test")
@@ -55,8 +59,9 @@ def load_spec(path: Path) -> dict:
 def validate(spec: dict, node_ids: set | None = None) -> list[str]:
     """校验任务清单。返回错误列表，空列表才算通过。每条错误带任务 id 与字段名。"""
     errs: list[str] = []
-    if spec.get("schema") != SCHEMA:
-        errs.append(f"spec.schema 必须是 {SCHEMA}，实际 {spec.get('schema')!r}")
+    sch = spec.get("schema")
+    if sch not in SCHEMAS:
+        errs.append(f"spec.schema 必须是 {SCHEMAS} 之一，实际 {sch!r}")
     tasks = spec.get("tasks")
     if not isinstance(tasks, list):
         return errs + ["spec.tasks 必须是数组"]
@@ -92,6 +97,17 @@ def validate(spec: dict, node_ids: set | None = None) -> list[str]:
             errs.append(f"{tag}: expect={ex!r} 不在 {EXPECTS}")
         if "query" in t and not isinstance(t.get("query"), str):
             errs.append(f"{tag}: query 必须是字符串（空串合法）")
+
+        kind = t.get("kind")
+        if sch == "eval_tasks/v2" and "kind" not in t:
+            errs.append(f"{tag}: v2 清单每条必须显式标 kind（{KINDS}）")
+        if kind is not None and kind not in KINDS:
+            errs.append(f"{tag}: kind={kind!r} 不在 {KINDS}")
+        if (sch == "eval_tasks/v2" and isinstance(t.get("query"), str)
+                and not t["query"].strip() and kind != "robustness"):
+            errs.append(f"{tag}: 空查询必须标 kind=robustness，不得计入拒答准确率")
+        if kind == "robustness" and ex != "refuse":
+            errs.append(f"{tag}: kind=robustness 的 expect 必须是 refuse")
 
         ids = t.get("expected_node_ids")
         if not isinstance(ids, list) or any(not isinstance(x, int) for x in ids):
@@ -141,6 +157,23 @@ def _overlap(a: str, b: str) -> float:
     if not ga or not gb:
         return 0.0
     return len(ga & gb) / len(ga | gb)
+
+
+def check_leakage(spec: dict, docs: dict) -> list[dict]:
+    """逐条算 query 与金标节点（标题+触发词）的二阶重合度，给达标判定。
+
+    达标 < LEAK_TARGET；>= LEAK_HARD 判超标。指标只能暴露泄漏，不能消除泄漏：
+    题面必须照真实使用者会问的话写，不能照节点标题反向造句。
+    """
+    rows = []
+    for t in spec.get("tasks", []):
+        if t.get("expect") != "answer" or not t.get("expected_node_ids"):
+            continue
+        gold = " ".join(docs[i] for i in t["expected_node_ids"] if i in docs)
+        ov = round(_overlap(t["query"], gold), 4)
+        verdict = "达标" if ov < LEAK_TARGET else ("超标" if ov >= LEAK_HARD else "未达目标")
+        rows.append({"id": t["id"], "overlap": ov, "verdict": verdict})
+    return rows
 
 
 def history_top(snapshot, query: str, k: int, threshold: float = 0.5) -> dict:
@@ -233,13 +266,15 @@ def evaluate(spec: dict, root: Path, workdir: Path) -> dict:
                 "category": t["category"],
                 "split": t["split"],
                 "expect": t["expect"],
+                "kind": t.get("kind", "core"),
                 "query": q,
                 "expected_node_ids": t["expected_node_ids"],
                 "query_gold_overlap": leak,
                 "lexical": {"top": top_l, "status": status_l, "ms": round(ms_l, 3)},
                 "route": {"top": [n["id"] for n in res.nodes], "status": res.status,
                           "ms": round(ms_r, 3), "run_id": res.run_id,
-                          "cold": res.cold, "candidates": res.candidates},
+                          "cold": res.cold, "candidates": res.candidates,
+                          "best_similarity": round(float(res.best_similarity), 4)},
                 "history": hist,
             }
             for strat in ("lexical", "route", "history"):
@@ -247,10 +282,12 @@ def evaluate(spec: dict, root: Path, workdir: Path) -> dict:
             rows.append(row)
 
         return {
-            "schema": SCHEMA,
+            "schema": spec.get("schema", SCHEMA),
             "source_db": str(spec["db"]),
             "k": k,
             "seed": int(spec.get("seed", 0)),
+            "leak_target": LEAK_TARGET,
+            "leak_hard": LEAK_HARD,
             "node_count": len(nodes),
             "run_count_before": 0,
             "tasks": rows,
@@ -266,7 +303,9 @@ def summarize(result: dict) -> dict:
         subset = [r for r in result["tasks"] if r["category"] == cat]
         out[cat] = {"n": len(subset), "strategies": {}}
         for strat in ("lexical", "route", "history"):
-            sup = [r for r in subset if r[strat]["status"] != "unknown"]
+            sup_all = [r for r in subset if r[strat]["status"] != "unknown"]
+            rob = [r for r in sup_all if r.get("kind") == "robustness"]
+            sup = [r for r in sup_all if r.get("kind") != "robustness"]
             ans = [r for r in sup if r["expect"] == "answer"]
             ref = [r for r in sup if r["expect"] == "refuse"]
             unf = [r for r in subset if r[strat]["status"] == "unknown"]
@@ -278,6 +317,8 @@ def summarize(result: dict) -> dict:
                 "unsupported_reason": unf[0][strat].get("reason", "") if unf else "",
                 "n_answer": len(ans),
                 "n_refuse": len(ref),
+                "n_robustness": len(rob),
+                "robustness_pass": sum(1 for r in rob if r[strat]["judge"]["success"]),
                 "recall_at_k": round(sum(rec) / len(rec), 4) if rec else None,
                 "success_rate": round(sum(r[strat]["judge"]["success"] for r in sup) / len(sup), 4) if sup else None,
                 "body_open_rate": round(sum(r[strat]["judge"]["body_open"] for r in sup) / len(sup), 4) if sup else None,
@@ -340,13 +381,13 @@ def render_md(result: dict, summary: dict) -> str:
         L.append("")
     L.append("## 三、逐条明细")
     L.append("")
-    L.append("| 任务 | 类别 | split | 期望 | lexical top | route top | route 状态 | 成功 |")
-    L.append("|---|---|---|---|---|---|---|---|")
+    L.append("| 任务 | 类别 | split | 期望 | lexical top | route top | route 状态 | 相似度上限 | 成功 |")
+    L.append("|---|---|---|---|---|---|---|---|---|")
     for r in result["tasks"]:
         ok = r["route"]["judge"]["success"]
         L.append(f"| {r['id']} | {r['category']} | {r['split']} | {r['expect']} | "
                  f"{r['lexical']['top']} | {r['route']['top']} | {r['route']['status']} | "
-                 f"{'是' if ok else '否'} |")
+                 f"{r['route'].get('best_similarity')} | {'是' if ok else '否'} |")
     L.append("")
     fails = [r for r in result["tasks"] if not r["route"]["judge"]["success"]]
     L.append(f"## 四、失败案例（{len(fails)} 条，全部保留）")
@@ -360,30 +401,94 @@ def render_md(result: dict, summary: dict) -> str:
                      f"状态 {r['route']['status']}")
     L.append("")
     leaks = [r for r in result["tasks"] if r.get("query_gold_overlap") is not None]
-    high = [r for r in leaks if r["query_gold_overlap"] >= 0.25]
-    L.append(f"## 五、题目泄漏自查（{len(high)} / {len(leaks)} 条超阈值 0.25）")
+    tgt = float(result.get("leak_target", LEAK_TARGET))
+    hard = float(result.get("leak_hard", LEAK_HARD))
+    over_hard = [r for r in leaks if r["query_gold_overlap"] >= hard]
+    ok_cnt = sum(1 for r in leaks if r["query_gold_overlap"] < tgt)
+    L.append(f"## 五、题目泄漏自查（达标 {ok_cnt}/{len(leaks)}，目标 <{tgt:.2f}，硬门槛 <{hard:.2f}）")
     L.append("")
     L.append("查询与金标节点（标题+触发词）的字符二元组 Jaccard。查询若是照节点标题反向写的，")
     L.append("分数就高，此时的命中率只证明管线通，不证明检索能力。")
     L.append("")
     if leaks:
-        L.append("| 任务 | 类别 | 重合度 |")
-        L.append("|---|---|---|")
+        L.append("| 任务 | 类别 | 重合度 | 判定 |")
+        L.append("|---|---|---|---|")
         for r in sorted(leaks, key=lambda x: -x["query_gold_overlap"]):
-            L.append(f"| {r['id']} | {r['category']} | {r['query_gold_overlap']:.4f} |")
+            ov = r["query_gold_overlap"]
+            verdict = "达标" if ov < tgt else ("超标" if ov >= hard else "未达目标")
+            L.append(f"| {r['id']} | {r['category']} | {ov:.4f} | {verdict} |")
     L.append("")
-    L.append("## 六、已知边界")
+    rob = [r for r in result["tasks"] if r.get("kind") == "robustness"]
+    L.append("## 六、稳健性与相似度分布")
     L.append("")
-    L.append(f"- {len(high)}/{len(leaks)} 条 answer 任务与金标节点重合度 ≥0.25，题目由节点标题反向构造，"
-             "命中率含泄漏成分，不能当作检索能力结论；")
+    if rob:
+        for r in rob:
+            L.append(f"- 空查询 {r['id']}：route 状态 {r['route']['status']}，"
+                     f"{'通过' if r['route']['judge']['success'] else '未通过'}；"
+                     "单列计数，不计入拒答准确率（空查询相似度恒为 0，计入会抬高指标）。")
+    else:
+        L.append("- 本轮无空查询条目。")
+    L.append("")
+    for grp in ("answer", "refuse"):
+        vals = sorted(r["route"]["best_similarity"] for r in result["tasks"]
+                      if r["expect"] == grp and r.get("kind") != "robustness"
+                      and r["route"].get("best_similarity") is not None)
+        if vals:
+            mid = vals[len(vals) // 2]
+            L.append(f"- best_similarity（{grp} 组 {len(vals)} 条）：min {vals[0]:.4f} / "
+                     f"中位 {mid:.4f} / max {vals[-1]:.4f}")
+    L.append("- 该字段为本轮新增的可观测项：拒答阈值应当按真实分布定，不能拍脑袋设。")
+    L.append("")
+    L.append("## 七、已知边界")
+    L.append("")
+    L.append(f"- answer 题面重合度达标 {ok_cnt}/{len(leaks)}，超硬门槛 {len(over_hard)} 条；"
+             "重合度达标只说明题面不是照节点标题抄的，不证明检索能力更强；")
     L.append("- 20 条任务不足以支撑统计显著性，只能作为管线可用性的证据；")
     L.append("- 期望标签由执行者自标，未经第二人复核，存在标注者偏差；")
     L.append("- 工具成功率与人工修正次数无数据源，本轮为 unknown；")
-    L.append("- 合成类含 1 条空查询：空查询相似度恒为 0，必然判 `insufficient` 并判对，"
-             "是恒对项；把它计入拒答准确率会抬高该指标，真实拒答能力应按越界查询条数另算；")
-    L.append("- 拒答判据为 `best <= 0.0`，字符二元组检索在中文上几乎永不触发，"
-             "现状是没有拒答能力，而不是阈值偏松；")
+    L.append("- 空查询单列计数，不进拒答准确率；拒绝越界查询的能力另按越界条数算；")
+    L.append("- 拒答判据是 `best <= refuse_floor`，默认 0.0 与旧行为一致；"
+             "字符二元组检索在中文上几乎不会降到 0，所以默认配置下仍无拒答能力；")
     L.append("- `history` 策略用评测开始前的 runs 快照，快照为 0 行时判 unknown 而非 0 分。")
+    L.append("")
+    return "\n".join(L)
+
+
+def compare_results(a: dict, b: dict) -> str:
+    """两份评测结果并列对比：同一口径、按类别分栏，不合并成单一总效果。
+
+    只比能比的三项：route 成功率、拒答准确率、题面泄漏重合度。
+    耗时受机器状态影响，不进结论。
+    """
+    sa, sb = summarize(a), summarize(b)
+    L = ["# 评测清单并列对比", ""]
+    L.append(f"> A：`{a.get('schema')}`，{len(a['tasks'])} 条，k={a.get('k')}")
+    L.append(f"> B：`{b.get('schema')}`，{len(b['tasks'])} 条，k={b.get('k')}")
+    L.append("> 两份结果同源库同一 k，差异只来自题面；不做平均，不算总分。")
+    L.append("")
+    L.append("| 类别 | A 条数 | B 条数 | A route 成功率 | B route 成功率 | "
+             "A 拒答准确率 | B 拒答准确率 |")
+    L.append("|---|---|---|---|---|---|---|")
+    for cat in CATEGORIES:
+        ra, rb = sa[cat]["strategies"]["route"], sb[cat]["strategies"]["route"]
+        L.append(f"| {CATEGORY_CN[cat]} | {sa[cat]['n']} | {sb[cat]['n']} | "
+                 f"{_fmt(ra['success_rate'])} | {_fmt(rb['success_rate'])} | "
+                 f"{_fmt(ra['refuse_accuracy'])} | {_fmt(rb['refuse_accuracy'])} |")
+    L.append("")
+    L.append("| 清单 | answer 条数 | 泄漏达标 | 超硬门槛 | 最大重合度 | 均值 |")
+    L.append("|---|---|---|---|---|---|")
+    for name, res in (("A", a), ("B", b)):
+        ovs = [r["query_gold_overlap"] for r in res["tasks"]
+               if r.get("query_gold_overlap") is not None]
+        ok_n = sum(1 for v in ovs if v < LEAK_TARGET)
+        over = sum(1 for v in ovs if v >= LEAK_HARD)
+        mean = round(sum(ovs) / len(ovs), 4) if ovs else 0.0
+        L.append(f"| {name} | {len(ovs)} | {ok_n}/{len(ovs)} | {over} | "
+                 f"{max(ovs, default=0.0):.4f} | {mean:.4f} |")
+    L.append("")
+    for name, res in (("A", a), ("B", b)):
+        fails = [r["id"] for r in res["tasks"] if not r["route"]["judge"]["success"]]
+        L.append(f"- {name} route 未达标 {len(fails)} 条：{('、'.join(fails) if fails else '无')}")
     L.append("")
     return "\n".join(L)
 
@@ -394,7 +499,22 @@ def main(argv=None) -> int:
     ap.add_argument("--validate-only", action="store_true")
     ap.add_argument("--out-json", default="")
     ap.add_argument("--out-md", default="")
+    ap.add_argument("--compare", nargs=2, default=None, metavar=("A_JSON", "B_JSON"))
+    ap.add_argument("--allow-leak", action="store_true",
+                    help="历史清单复现用：允许在题面泄漏超门槛时继续评测，结果必须标注含泄漏")
     args = ap.parse_args(argv)
+
+    if args.compare:
+        a = json.loads(Path(args.compare[0]).read_text(encoding="utf-8"))
+        b = json.loads(Path(args.compare[1]).read_text(encoding="utf-8"))
+        md = compare_results(a, b)
+        if args.out_md:
+            p = Path(args.out_md)
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text(md, encoding="utf-8")
+            print(f"report-md: {p}")
+        print("[compare] 并列对比已生成，不合并总效果")
+        return 0
 
     tp = Path(args.tasks)
     if not tp.exists():
@@ -409,7 +529,9 @@ def main(argv=None) -> int:
             return 2
         st = m.Store(str(src))
         try:
-            node_ids = {n["id"] for n in st.active_nodes()}
+            act = st.active_nodes()
+            node_ids = {n["id"] for n in act}
+            docs = {n["id"]: f'{n["title"]} {n["trigger"]}' for n in act}
         finally:
             st.close()
         errs = validate(spec, node_ids)
@@ -421,6 +543,18 @@ def main(argv=None) -> int:
     counts = {c: sum(1 for t in spec["tasks"] if t["category"] == c) for c in CATEGORIES}
     print(f"[validate] OK 共 {len(spec['tasks'])} 条 → "
           + " / ".join(f"{c}={counts[c]}" for c in CATEGORIES))
+    leak_rows = check_leakage(spec, docs)
+    over = [x for x in leak_rows if x["overlap"] >= LEAK_HARD]
+    ok_n = sum(1 for x in leak_rows if x["overlap"] < LEAK_TARGET)
+    top = max((x["overlap"] for x in leak_rows), default=0.0)
+    print(f"[leak] 达标 {ok_n}/{len(leak_rows)}  超硬门槛 {len(over)}  最大值 {top:.4f}")
+    if over:
+        for x in over:
+            print(f"  - {x['id']} 重合度 {x['overlap']:.4f} ≥ {LEAK_HARD}")
+        if not args.allow_leak:
+            print("[leak] FAIL 题面照节点标题反向构造，先把题面改掉再评测")
+            return 1
+        print("[leak] 警告：按 --allow-leak 继续，本条结果含泄漏，不得当作能力基线")
     if args.validate_only:
         return 0
 

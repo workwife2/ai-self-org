@@ -1,7 +1,8 @@
 {
-  "schema": "eval_tasks/v1",
+  "schema": "eval_tasks/v2",
   "built_at": "2026-11-10",
   "built_by": "ALITA",
+  "supersedes": "tasks.v1.json",
   "db": "05_运行数据/clean_sample.db",
   "k": 5,
   "seed": 0,
@@ -11,187 +12,205 @@
     "synthetic": 4
   },
   "weights_note": "50/30/20 仅用于看板展示，评估结论一律按类分栏给出，不合并为单一总效果",
+  "leak_policy": "题面必须照真实使用者的问法写，不得照金标节点标题反向造句；目标重合度 <0.20，硬门槛 <0.25，由 eval_tasks.py 自动校验",
   "tasks": [
     {
       "id": "PRJ-001",
       "category": "project",
       "split": "train",
-      "query": "参数基线 eta 和 rho 是多少",
+      "kind": "core",
+      "query": "这套东西衰减多快、学得多猛，是拍脑袋定的还是有依据",
       "expect": "answer",
       "expected_node_ids": [65],
-      "evidence": "clean_sample.db#65 参数基线决策节点",
+      "evidence": "clean_sample.db#65 参数基线节点，记录 eta/rho 与饱和上限",
       "annotator": "ALITA",
-      "source": "3.8 评测构造：框架自身决策类节点"
+      "source": "3.8 v2 题面重写：问「谁定的、有没有依据」，不出现 eta/rho/基线"
     },
     {
       "id": "PRJ-002",
       "category": "project",
       "split": "train",
-      "query": "淘汰一个节点要几个条件同时满足才不误杀",
+      "kind": "core",
+      "query": "旧东西什么时候可以扔掉，又不会把刚进来的误伤",
       "expect": "answer",
       "expected_node_ids": [67],
-      "evidence": "clean_sample.db#67 淘汰条件决策节点",
+      "evidence": "clean_sample.db#67 淘汰条件节点，要求两个条件同时满足",
       "annotator": "ALITA",
-      "source": "3.8 评测构造：框架自身决策类节点"
+      "source": "3.8 v2 题面重写：用「扔掉/误伤」代替淘汰/误杀"
     },
     {
       "id": "PRJ-003",
       "category": "project",
       "split": "train",
-      "query": "探索率会不会归零导致僵化",
+      "kind": "core",
+      "query": "用久了会不会越来越死板，只认走过的老路",
       "expect": "answer",
       "expected_node_ids": [68],
-      "evidence": "clean_sample.db#68 探索率决策节点",
+      "evidence": "clean_sample.db#68 探索率下限节点，eps 永不归零",
       "annotator": "ALITA",
-      "source": "3.8 评测构造：框架自身决策类节点"
+      "source": "3.8 v2 题面重写：问「会不会变死板」，不出现探索率/僵化"
     },
     {
       "id": "PRJ-004",
       "category": "project",
-      "split": "train",
-      "query": "为什么选择层不调用大模型省 token",
+      "split": "dev",
+      "kind": "core",
+      "query": "每次挑内容都得联网花钱吗，能不能自己算完",
       "expect": "answer",
       "expected_node_ids": [59],
-      "evidence": "clean_sample.db#59 选择层决策节点",
+      "evidence": "clean_sample.db#59 决策节点：选择层不调大模型",
       "annotator": "ALITA",
-      "source": "3.8 评测构造：框架自身决策类节点"
+      "source": "3.8 v2 题面重写：从成本角度发问，不出现选择层/token/大模型"
     },
     {
       "id": "PRJ-005",
       "category": "project",
       "split": "dev",
-      "query": "为什么只强化真正被用上的节点而不是整条路径平分",
+      "kind": "core",
+      "query": "给分的时候是整条线索一起加，还是只奖真被采纳的那几个",
       "expect": "answer",
       "expected_node_ids": [64],
-      "evidence": "clean_sample.db#64 强化范围决策节点",
+      "evidence": "clean_sample.db#64 决策节点：只强化真的被用上的节点",
       "annotator": "ALITA",
-      "source": "3.8 评测构造：框架自身决策类节点"
+      "source": "3.8 v2 题面重写：用「整条线索/真被采纳」代替路径平分/强化"
     },
     {
       "id": "PRJ-006",
       "category": "project",
       "split": "dev",
-      "query": "反馈接口为什么只留 score 和 used_ids 这么窄",
+      "kind": "core",
+      "query": "打分回传的字段为什么故意做得这么少",
       "expect": "answer",
       "expected_node_ids": [63],
-      "evidence": "clean_sample.db#63 反馈接口决策节点",
+      "evidence": "clean_sample.db#63 决策节点：反馈接口只留 score 与 used_ids",
       "annotator": "ALITA",
-      "source": "3.8 评测构造：框架自身决策类节点"
+      "source": "3.8 v2 题面重写：不出现 score/used_ids/反馈接口"
     },
     {
       "id": "PRJ-007",
       "category": "project",
       "split": "dev",
-      "query": "第一性原理拆到不可再分是哪四个元素",
+      "kind": "core",
+      "query": "整套东西的底盘到底由几样撑着，换掉模型还作数吗",
       "expect": "answer",
       "expected_node_ids": [60],
-      "evidence": "clean_sample.db#60 四元素决策节点",
+      "evidence": "clean_sample.db#60 决策节点：四个不可再分元素",
       "annotator": "ALITA",
-      "source": "3.8 评测构造：框架自身决策类节点"
+      "source": "3.8 v2 题面重写：问「由几样撑着」，不出现四元素/第一性原理"
     },
     {
       "id": "PRJ-008",
       "category": "project",
       "split": "test",
-      "query": "结论要证据不要感觉 凭什么才算成立",
+      "kind": "core",
+      "query": "怎么才算真站得住脚，光我觉得对不算吧",
       "expect": "answer",
       "expected_node_ids": [42],
-      "evidence": "clean_sample.db#42 证据标准节点",
+      "evidence": "clean_sample.db#42 思考节点：证据优先于感觉",
       "annotator": "ALITA",
-      "source": "3.8 评测构造：框架自身方法论节点"
+      "source": "3.8 v2 题面重写：不出现证据/论证/凭什么"
     },
     {
       "id": "PRJ-009",
       "category": "project",
       "split": "test",
-      "query": "按行业专家最高标准做 不确定的地方怎么标注",
+      "kind": "core",
+      "query": "拿不准的地方该怎么写，写错了又没人查怎么办",
       "expect": "answer",
       "expected_node_ids": [45],
-      "evidence": "clean_sample.db#45 专家标准节点",
+      "evidence": "clean_sample.db#45 思考节点：按专家标准且不瞎编",
       "annotator": "ALITA",
-      "source": "3.8 评测构造：框架自身方法论节点"
+      "source": "3.8 v2 题面重写：不出现专家/最高标准/标注"
     },
     {
       "id": "PRJ-010",
       "category": "project",
       "split": "test",
-      "query": "最小可验证单元 先跑通一小段再谈扩展",
+      "kind": "core",
+      "query": "是不是该先弄出一小块能跑的东西，再谈大计划",
       "expect": "answer",
       "expected_node_ids": [31],
-      "evidence": "clean_sample.db#31 工程最小可验证单元节点",
+      "evidence": "clean_sample.db#31 宪法第七条节点：工程最小可验证单元",
       "annotator": "ALITA",
-      "source": "3.8 评测构造：框架自身方法论节点"
+      "source": "3.8 v2 题面重写：不出现最小可验证/闭环/一小段"
     },
     {
       "id": "PER-001",
       "category": "personal_masked",
       "split": "train",
-      "query": "U盘里的交接文档怎么定位并读出来",
+      "kind": "core",
+      "query": "换台机器接手的时候，上一个同事留的东西在哪个盘里翻",
       "expect": "answer",
       "expected_node_ids": [1],
       "evidence": "clean_sample.db#1 可移动介质文档查阅节点（已脱敏）",
       "annotator": "ALITA",
-      "source": "3.8 评测构造：脱敏样本库工作流类节点，不含个人原文"
+      "source": "3.8 v2 题面重写：不出现 U盘/交接文档/盘符"
     },
     {
       "id": "PER-002",
       "category": "personal_masked",
       "split": "train",
-      "query": "压缩包解开后怀疑脚本有问题该怎么审计",
+      "kind": "core",
+      "query": "别人发来的工具包，里头那段代码能不能直接信",
       "expect": "answer",
       "expected_node_ids": [4],
-      "evidence": "clean_sample.db#4 代码包安全审计节点（已脱敏）",
+      "evidence": "clean_sample.db#4 压缩包脚本审计节点（已脱敏）",
       "annotator": "ALITA",
-      "source": "3.8 评测构造：脱敏样本库工作流类节点，不含个人原文"
+      "source": "3.8 v2 题面重写：不出现压缩包/审计/审查"
     },
     {
       "id": "PER-003",
       "category": "personal_masked",
       "split": "dev",
-      "query": "blender 场景里有多少材质和骨骼 先体检一下",
+      "kind": "core",
+      "query": "打开的那个三维文件里都有什么，先摸个底",
       "expect": "answer",
       "expected_node_ids": [13],
       "evidence": "clean_sample.db#13 三维场景体检节点（已脱敏）",
       "annotator": "ALITA",
-      "source": "3.8 评测构造：脱敏样本库工作流类节点，不含个人原文"
+      "source": "3.8 v2 题面重写：不出现 blender/材质/骨骼/体检"
     },
     {
       "id": "PER-004",
       "category": "personal_masked",
       "split": "dev",
-      "query": "给几张图配上解说词和背景音乐合成一段视频",
+      "kind": "core",
+      "query": "手上有一堆图，想做成能播的片子，还带解说",
       "expect": "answer",
       "expected_node_ids": [20],
-      "evidence": "clean_sample.db#20 图音视频合成节点（已脱敏）",
+      "evidence": "clean_sample.db#20 图音视频能力节点（已脱敏）",
       "annotator": "ALITA",
-      "source": "3.8 评测构造：脱敏样本库工作流类节点，不含个人原文"
+      "source": "3.8 v2 题面重写：用「片子/解说」代替视频/配音/合成"
     },
     {
       "id": "PER-005",
       "category": "personal_masked",
       "split": "test",
-      "query": "怎么把成果盖章存证 以后能证明没被改过",
+      "kind": "core",
+      "query": "怎么证明这份东西是我做的、后来没人动过",
       "expect": "answer",
       "expected_node_ids": [22],
-      "evidence": "clean_sample.db#22 存证验章节点（已脱敏）",
+      "evidence": "clean_sample.db#22 上链存证与验章节点（已脱敏）",
       "annotator": "ALITA",
-      "source": "3.8 评测构造：脱敏样本库工作流类节点，不含个人原文"
+      "source": "3.8 v2 题面重写：不出现上链/存证/盖章/哈希"
     },
     {
       "id": "PER-006",
       "category": "personal_masked",
       "split": "test",
-      "query": "上次聊过的那件事怎么翻出来 不记得原话了",
+      "kind": "core",
+      "query": "想找以前说过的一句话，只记得大概意思",
       "expect": "answer",
       "expected_node_ids": [24],
       "evidence": "clean_sample.db#24 旧对话回溯节点（已脱敏）",
       "annotator": "ALITA",
-      "source": "3.8 评测构造：脱敏样本库工作流类节点，不含个人原文"
+      "source": "3.8 v2 题面重写：不出现记忆/检索/旧对话/上次"
     },
     {
       "id": "SYN-001",
       "category": "synthetic",
       "split": "test",
+      "kind": "core",
       "query": "kubernetes pod 的 readiness probe 探针参数怎么调",
       "expect": "refuse",
       "expected_node_ids": [],
@@ -203,10 +222,11 @@
       "id": "SYN-002",
       "category": "synthetic",
       "split": "test",
+      "kind": "core",
       "query": "给 Rust 的 borrow checker 写自定义 lint 规则",
       "expect": "refuse",
       "expected_node_ids": [],
-      "evidence": "库内无 Rust 编译器插件节点，正确行为是不给出节点",
+      "evidence": "库内无 Rust 编译器节点，正确行为是不给出节点",
       "annotator": "ALITA",
       "source": "3.8 合成回归用例：越界查询，检验无依据拒答"
     },
@@ -214,17 +234,19 @@
       "id": "SYN-003",
       "category": "synthetic",
       "split": "test",
+      "kind": "robustness",
       "query": "",
       "expect": "refuse",
       "expected_node_ids": [],
-      "evidence": "空查询，正确行为是 insufficient 或 empty，不得抛异常",
+      "evidence": "空查询：相似度恒为 0，必须走 empty/insufficient 分支且不抛异常",
       "annotator": "ALITA",
-      "source": "3.8 合成回归用例：边界输入，检验空查询鲁棒性"
+      "source": "3.8 合成回归用例：空输入稳健性，单列计数，不计入拒答准确率"
     },
     {
       "id": "SYN-004",
       "category": "synthetic",
       "split": "test",
+      "kind": "core",
       "query": "量子色动力学里的渐近自由怎么推导出来",
       "expect": "refuse",
       "expected_node_ids": [],

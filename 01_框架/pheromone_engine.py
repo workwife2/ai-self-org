@@ -86,6 +86,7 @@ CREATE TABLE IF NOT EXISTS runs (
     feedback_scope TEXT NOT NULL DEFAULT '',
     evidence TEXT NOT NULL DEFAULT '[]',
     pool TEXT NOT NULL DEFAULT '[]',
+    best_similarity REAL NOT NULL DEFAULT 0.0,
     created_at REAL NOT NULL
 );
 CREATE TABLE IF NOT EXISTS tool_calls (
@@ -155,7 +156,7 @@ CREATE INDEX IF NOT EXISTS idx_events_run ON events(run_id);
 CREATE INDEX IF NOT EXISTS idx_events_scope ON events(scope);
 """
 
-SCHEMA_VERSION = 7
+SCHEMA_VERSION = 8
 
 # 旧库升级：(表, 列, 列定义)
 MIGRATIONS = [
@@ -166,6 +167,7 @@ MIGRATIONS = [
     ("runs", "feedback_scope", "TEXT NOT NULL DEFAULT ''"),
     ("runs", "evidence", "TEXT NOT NULL DEFAULT '[]'"),
     ("runs", "pool", "TEXT NOT NULL DEFAULT '[]'"),
+    ("runs", "best_similarity", "REAL NOT NULL DEFAULT 0.0"),
     ("events", "call_id", "INTEGER"),
     ("tool_calls", "status", "TEXT NOT NULL DEFAULT 'pending'"),
 ]
@@ -192,6 +194,7 @@ DEFAULT_PARAMS = {
     "cold_start": 0.30,
     "neg_factor": 1.6,
     "new_node_ratio": 0.8,
+    "refuse_floor": 0.0,
 }
 
 
@@ -260,6 +263,7 @@ class RouteResult:
     cold: bool
     candidates: int
     status: str = "matched"   # matched / insufficient / empty
+    best_similarity: float = 0.0   # 本次查询在节点池中的最高文本相似度
 
 
 class Store:
@@ -526,13 +530,13 @@ class Store:
 
     def log_run(self, query: str, path: list, scores: list, candidates: int,
                 epsilon: float, cold: bool, evidence: Optional[list] = None,
-                pool: Optional[list] = None) -> int:
+                pool: Optional[list] = None, best_similarity: float = 0.0) -> int:
         cur = self.conn.execute(
             "INSERT INTO runs(query, path, scores, candidates, epsilon, cold, evidence,"
-            " pool, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            " pool, best_similarity, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (query, json.dumps(path), json.dumps(scores), candidates,
              float(epsilon), 1 if cold else 0, json.dumps(evidence or [], ensure_ascii=False),
-             json.dumps(pool or []), time.time()),
+             json.dumps(pool or []), float(best_similarity), time.time()),
         )
         self.conn.commit()
         return int(cur.lastrowid)
@@ -759,10 +763,12 @@ class Engine:
 
         sim = idx.similarity(query)
         best = max(sim.values() or [0.0])
-        if best <= 0.0:
-            run_id = self.store.log_run(query, [], [], len(nodes), p["eps"], True)
+        floor = float(p.get("refuse_floor", 0.0))
+        if best <= floor:
+            run_id = self.store.log_run(query, [], [], len(nodes), p["eps"], True,
+                                        best_similarity=best)
             return RouteResult(run_id, [], [], p["eps"], True, len(nodes),
-                               "insufficient")
+                               "insufficient", best)
         by_id = {n["id"]: n for n in nodes}
         ranked = sorted(nodes, key=lambda n: sim[n["id"]], reverse=True)
         pool = ranked[: int(p["cand_pool"])]
@@ -820,9 +826,10 @@ class Engine:
                 "why": self._why(sim[i], vote, by_id[i]["pheromone"], incoming),
             })
         run_id = self.store.log_run(query, chosen, scores, len(ids), eps, cold,
-                                    evidence, pool=ids)
+                                    evidence, pool=ids, best_similarity=best)
         self.store.touch_nodes(chosen)
-        return RouteResult(run_id, [by_id[i] for i in chosen], scores, eps, cold, len(ids))
+        return RouteResult(run_id, [by_id[i] for i in chosen], scores, eps, cold, len(ids),
+                           "matched", best)
 
     @staticmethod
     def _why(s: float, vote: float, tau: float, incoming: float) -> str:
@@ -1363,7 +1370,8 @@ class PendingExternal(Exception):
 
 def _print_route(engine: Engine, res: RouteResult) -> None:
     print(f"run#{res.run_id}  epsilon={res.epsilon:.3f}  候选={res.candidates}  "
-          f"冷启动={'是' if res.cold else '否'}  status={res.status}")
+          f"冷启动={'是' if res.cold else '否'}  status={res.status}  "
+          f"相似度上限={res.best_similarity:.4f}")
     if res.status == "empty":
         print("  (节点池为空：没有可路由的节点)")
         return

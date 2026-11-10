@@ -9,3 +9,4 @@ __pycache__/
 tools/_add_reconfigure.py
 *.tmp
 .venv-mcp/
+自组织_skills_2.0/

@@ -1,0 +1,1336 @@
+{
+  "schema": "eval_tasks/v1",
+  "source_db": "05_运行数据/clean_sample.db",
+  "k": 5,
+  "seed": 0,
+  "leak_target": 0.2,
+  "leak_hard": 0.25,
+  "node_count": 56,
+  "run_count_before": 0,
+  "tasks": [
+    {
+      "id": "PRJ-001",
+      "category": "project",
+      "split": "train",
+      "expect": "answer",
+      "kind": "core",
+      "query": "参数基线 eta 和 rho 是多少",
+      "expected_node_ids": [
+        65
+      ],
+      "query_gold_overlap": 0.2424,
+      "lexical": {
+        "top": [
+          65,
+          13,
+          70,
+          14,
+          58
+        ],
+        "status": "matched",
+        "ms": 0.125,
+        "judge": {
+          "recall": 1.0,
+          "success": true,
+          "body_open": true
+        }
+      },
+      "route": {
+        "top": [
+          65,
+          13,
+          70,
+          14,
+          58
+        ],
+        "status": "matched",
+        "ms": 6.247,
+        "run_id": 1,
+        "cold": false,
+        "candidates": 32,
+        "best_similarity": 0.3958,
+        "judge": {
+          "recall": 1.0,
+          "success": true,
+          "body_open": true
+        }
+      },
+      "history": {
+        "supported": false,
+        "status": "unknown",
+        "top": [],
+        "reason": "评测开始时 runs 表为 0 行，没有历史案例可复用",
+        "ms": 0.003,
+        "judge": {
+          "recall": 0.0,
+          "success": false,
+          "body_open": false
+        }
+      }
+    },
+    {
+      "id": "PRJ-002",
+      "category": "project",
+      "split": "train",
+      "expect": "answer",
+      "kind": "core",
+      "query": "淘汰一个节点要几个条件同时满足才不误杀",
+      "expected_node_ids": [
+        67
+      ],
+      "query_gold_overlap": 0.2162,
+      "lexical": {
+        "top": [
+          67,
+          70,
+          11,
+          66,
+          71
+        ],
+        "status": "matched",
+        "ms": 0.138,
+        "judge": {
+          "recall": 1.0,
+          "success": true,
+          "body_open": true
+        }
+      },
+      "route": {
+        "top": [
+          67,
+          70,
+          71,
+          11,
+          60
+        ],
+        "status": "matched",
+        "ms": 3.595,
+        "run_id": 2,
+        "cold": false,
+        "candidates": 32,
+        "best_similarity": 0.3297,
+        "judge": {
+          "recall": 1.0,
+          "success": true,
+          "body_open": true
+        }
+      },
+      "history": {
+        "supported": false,
+        "status": "unknown",
+        "top": [],
+        "reason": "评测开始时 runs 表为 0 行，没有历史案例可复用",
+        "ms": 0.003,
+        "judge": {
+          "recall": 0.0,
+          "success": false,
+          "body_open": false
+        }
+      }
+    },
+    {
+      "id": "PRJ-003",
+      "category": "project",
+      "split": "train",
+      "expect": "answer",
+      "kind": "core",
+      "query": "探索率会不会归零导致僵化",
+      "expected_node_ids": [
+        68
+      ],
+      "query_gold_overlap": 0.1026,
+      "lexical": {
+        "top": [
+          68
+        ],
+        "status": "matched",
+        "ms": 0.102,
+        "judge": {
+          "recall": 1.0,
+          "success": true,
+          "body_open": true
+        }
+      },
+      "route": {
+        "top": [
+          68
+        ],
+        "status": "matched",
+        "ms": 3.401,
+        "run_id": 3,
+        "cold": true,
+        "candidates": 32,
+        "best_similarity": 0.1996,
+        "judge": {
+          "recall": 1.0,
+          "success": true,
+          "body_open": true
+        }
+      },
+      "history": {
+        "supported": false,
+        "status": "unknown",
+        "top": [],
+        "reason": "评测开始时 runs 表为 0 行，没有历史案例可复用",
+        "ms": 0.002,
+        "judge": {
+          "recall": 0.0,
+          "success": false,
+          "body_open": false
+        }
+      }
+    },
+    {
+      "id": "PRJ-004",
+      "category": "project",
+      "split": "train",
+      "expect": "answer",
+      "kind": "core",
+      "query": "为什么选择层不调用大模型省 token",
+      "expected_node_ids": [
+        59
+      ],
+      "query_gold_overlap": 0.2857,
+      "lexical": {
+        "top": [
+          59,
+          13,
+          70,
+          42,
+          17
+        ],
+        "status": "matched",
+        "ms": 0.126,
+        "judge": {
+          "recall": 1.0,
+          "success": true,
+          "body_open": true
+        }
+      },
+      "route": {
+        "top": [
+          59,
+          70,
+          13,
+          42,
+          51
+        ],
+        "status": "matched",
+        "ms": 3.722,
+        "run_id": 4,
+        "cold": false,
+        "candidates": 32,
+        "best_similarity": 0.4178,
+        "judge": {
+          "recall": 1.0,
+          "success": true,
+          "body_open": true
+        }
+      },
+      "history": {
+        "supported": false,
+        "status": "unknown",
+        "top": [],
+        "reason": "评测开始时 runs 表为 0 行，没有历史案例可复用",
+        "ms": 0.002,
+        "judge": {
+          "recall": 0.0,
+          "success": false,
+          "body_open": false
+        }
+      }
+    },
+    {
+      "id": "PRJ-005",
+      "category": "project",
+      "split": "dev",
+      "expect": "answer",
+      "kind": "core",
+      "query": "为什么只强化真正被用上的节点而不是整条路径平分",
+      "expected_node_ids": [
+        64
+      ],
+      "query_gold_overlap": 0.2927,
+      "lexical": {
+        "top": [
+          64,
+          30,
+          54,
+          42,
+          57
+        ],
+        "status": "matched",
+        "ms": 0.139,
+        "judge": {
+          "recall": 1.0,
+          "success": true,
+          "body_open": true
+        }
+      },
+      "route": {
+        "top": [
+          64,
+          54,
+          30,
+          42,
+          57
+        ],
+        "status": "matched",
+        "ms": 5.222,
+        "run_id": 5,
+        "cold": false,
+        "candidates": 32,
+        "best_similarity": 0.433,
+        "judge": {
+          "recall": 1.0,
+          "success": true,
+          "body_open": true
+        }
+      },
+      "history": {
+        "supported": false,
+        "status": "unknown",
+        "top": [],
+        "reason": "评测开始时 runs 表为 0 行，没有历史案例可复用",
+        "ms": 0.004,
+        "judge": {
+          "recall": 0.0,
+          "success": false,
+          "body_open": false
+        }
+      }
+    },
+    {
+      "id": "PRJ-006",
+      "category": "project",
+      "split": "dev",
+      "expect": "answer",
+      "kind": "core",
+      "query": "反馈接口为什么只留 score 和 used_ids 这么窄",
+      "expected_node_ids": [
+        63
+      ],
+      "query_gold_overlap": 0.4722,
+      "lexical": {
+        "top": [
+          63,
+          64,
+          30,
+          42,
+          19
+        ],
+        "status": "matched",
+        "ms": 0.255,
+        "judge": {
+          "recall": 1.0,
+          "success": true,
+          "body_open": true
+        }
+      },
+      "route": {
+        "top": [
+          63,
+          64,
+          30,
+          42,
+          57
+        ],
+        "status": "matched",
+        "ms": 5.262,
+        "run_id": 6,
+        "cold": false,
+        "candidates": 32,
+        "best_similarity": 0.5995,
+        "judge": {
+          "recall": 1.0,
+          "success": true,
+          "body_open": true
+        }
+      },
+      "history": {
+        "supported": false,
+        "status": "unknown",
+        "top": [],
+        "reason": "评测开始时 runs 表为 0 行，没有历史案例可复用",
+        "ms": 0.003,
+        "judge": {
+          "recall": 0.0,
+          "success": false,
+          "body_open": false
+        }
+      }
+    },
+    {
+      "id": "PRJ-007",
+      "category": "project",
+      "split": "dev",
+      "expect": "answer",
+      "kind": "core",
+      "query": "第一性原理拆到不可再分是哪四个元素",
+      "expected_node_ids": [
+        60
+      ],
+      "query_gold_overlap": 0.2432,
+      "lexical": {
+        "top": [
+          30,
+          60,
+          52,
+          68
+        ],
+        "status": "matched",
+        "ms": 0.123,
+        "judge": {
+          "recall": 1.0,
+          "success": true,
+          "body_open": false
+        }
+      },
+      "route": {
+        "top": [
+          30,
+          60,
+          52,
+          68
+        ],
+        "status": "matched",
+        "ms": 3.28,
+        "run_id": 7,
+        "cold": false,
+        "candidates": 32,
+        "best_similarity": 0.4741,
+        "judge": {
+          "recall": 1.0,
+          "success": true,
+          "body_open": false
+        }
+      },
+      "history": {
+        "supported": false,
+        "status": "unknown",
+        "top": [],
+        "reason": "评测开始时 runs 表为 0 行，没有历史案例可复用",
+        "ms": 0.002,
+        "judge": {
+          "recall": 0.0,
+          "success": false,
+          "body_open": false
+        }
+      }
+    },
+    {
+      "id": "PRJ-008",
+      "category": "project",
+      "split": "test",
+      "expect": "answer",
+      "kind": "core",
+      "query": "结论要证据不要感觉 凭什么才算成立",
+      "expected_node_ids": [
+        42
+      ],
+      "query_gold_overlap": 0.2692,
+      "lexical": {
+        "top": [
+          42,
+          30,
+          28,
+          53,
+          26
+        ],
+        "status": "matched",
+        "ms": 0.107,
+        "judge": {
+          "recall": 1.0,
+          "success": true,
+          "body_open": true
+        }
+      },
+      "route": {
+        "top": [
+          42,
+          30,
+          26,
+          28,
+          53
+        ],
+        "status": "matched",
+        "ms": 3.237,
+        "run_id": 8,
+        "cold": false,
+        "candidates": 32,
+        "best_similarity": 0.3782,
+        "judge": {
+          "recall": 1.0,
+          "success": true,
+          "body_open": true
+        }
+      },
+      "history": {
+        "supported": false,
+        "status": "unknown",
+        "top": [],
+        "reason": "评测开始时 runs 表为 0 行，没有历史案例可复用",
+        "ms": 0.002,
+        "judge": {
+          "recall": 0.0,
+          "success": false,
+          "body_open": false
+        }
+      }
+    },
+    {
+      "id": "PRJ-009",
+      "category": "project",
+      "split": "test",
+      "expect": "answer",
+      "kind": "core",
+      "query": "按行业专家最高标准做 不确定的地方怎么标注",
+      "expected_node_ids": [
+        45
+      ],
+      "query_gold_overlap": 0.303,
+      "lexical": {
+        "top": [
+          45,
+          25,
+          61
+        ],
+        "status": "matched",
+        "ms": 0.149,
+        "judge": {
+          "recall": 1.0,
+          "success": true,
+          "body_open": true
+        }
+      },
+      "route": {
+        "top": [
+          45,
+          25,
+          61
+        ],
+        "status": "matched",
+        "ms": 4.802,
+        "run_id": 9,
+        "cold": false,
+        "candidates": 32,
+        "best_similarity": 0.4407,
+        "judge": {
+          "recall": 1.0,
+          "success": true,
+          "body_open": true
+        }
+      },
+      "history": {
+        "supported": false,
+        "status": "unknown",
+        "top": [],
+        "reason": "评测开始时 runs 表为 0 行，没有历史案例可复用",
+        "ms": 0.002,
+        "judge": {
+          "recall": 0.0,
+          "success": false,
+          "body_open": false
+        }
+      }
+    },
+    {
+      "id": "PRJ-010",
+      "category": "project",
+      "split": "test",
+      "expect": "answer",
+      "kind": "core",
+      "query": "最小可验证单元 先跑通一小段再谈扩展",
+      "expected_node_ids": [
+        31
+      ],
+      "query_gold_overlap": 0.3667,
+      "lexical": {
+        "top": [
+          31,
+          11,
+          25
+        ],
+        "status": "matched",
+        "ms": 0.125,
+        "judge": {
+          "recall": 1.0,
+          "success": true,
+          "body_open": true
+        }
+      },
+      "route": {
+        "top": [
+          31,
+          11,
+          25
+        ],
+        "status": "matched",
+        "ms": 3.556,
+        "run_id": 10,
+        "cold": false,
+        "candidates": 32,
+        "best_similarity": 0.5243,
+        "judge": {
+          "recall": 1.0,
+          "success": true,
+          "body_open": true
+        }
+      },
+      "history": {
+        "supported": false,
+        "status": "unknown",
+        "top": [],
+        "reason": "评测开始时 runs 表为 0 行，没有历史案例可复用",
+        "ms": 0.002,
+        "judge": {
+          "recall": 0.0,
+          "success": false,
+          "body_open": false
+        }
+      }
+    },
+    {
+      "id": "PER-001",
+      "category": "personal_masked",
+      "split": "train",
+      "expect": "answer",
+      "kind": "core",
+      "query": "U盘里的交接文档怎么定位并读出来",
+      "expected_node_ids": [
+        1
+      ],
+      "query_gold_overlap": 0.1471,
+      "lexical": {
+        "top": [
+          1,
+          56,
+          70,
+          25,
+          27
+        ],
+        "status": "matched",
+        "ms": 0.119,
+        "judge": {
+          "recall": 1.0,
+          "success": true,
+          "body_open": true
+        }
+      },
+      "route": {
+        "top": [
+          1,
+          56,
+          70,
+          25,
+          19
+        ],
+        "status": "matched",
+        "ms": 3.629,
+        "run_id": 11,
+        "cold": true,
+        "candidates": 32,
+        "best_similarity": 0.2129,
+        "judge": {
+          "recall": 1.0,
+          "success": true,
+          "body_open": true
+        }
+      },
+      "history": {
+        "supported": false,
+        "status": "unknown",
+        "top": [],
+        "reason": "评测开始时 runs 表为 0 行，没有历史案例可复用",
+        "ms": 0.002,
+        "judge": {
+          "recall": 0.0,
+          "success": false,
+          "body_open": false
+        }
+      }
+    },
+    {
+      "id": "PER-002",
+      "category": "personal_masked",
+      "split": "train",
+      "expect": "answer",
+      "kind": "core",
+      "query": "压缩包解开后怀疑脚本有问题该怎么审计",
+      "expected_node_ids": [
+        4
+      ],
+      "query_gold_overlap": 0.1613,
+      "lexical": {
+        "top": [
+          4,
+          25,
+          14
+        ],
+        "status": "matched",
+        "ms": 0.117,
+        "judge": {
+          "recall": 1.0,
+          "success": true,
+          "body_open": true
+        }
+      },
+      "route": {
+        "top": [
+          4,
+          25,
+          14
+        ],
+        "status": "matched",
+        "ms": 3.399,
+        "run_id": 12,
+        "cold": true,
+        "candidates": 32,
+        "best_similarity": 0.246,
+        "judge": {
+          "recall": 1.0,
+          "success": true,
+          "body_open": true
+        }
+      },
+      "history": {
+        "supported": false,
+        "status": "unknown",
+        "top": [],
+        "reason": "评测开始时 runs 表为 0 行，没有历史案例可复用",
+        "ms": 0.002,
+        "judge": {
+          "recall": 0.0,
+          "success": false,
+          "body_open": false
+        }
+      }
+    },
+    {
+      "id": "PER-003",
+      "category": "personal_masked",
+      "split": "dev",
+      "expect": "answer",
+      "kind": "core",
+      "query": "blender 场景里有多少材质和骨骼 先体检一下",
+      "expected_node_ids": [
+        13
+      ],
+      "query_gold_overlap": 0.4,
+      "lexical": {
+        "top": [
+          13,
+          14,
+          58,
+          19,
+          59
+        ],
+        "status": "matched",
+        "ms": 0.154,
+        "judge": {
+          "recall": 1.0,
+          "success": true,
+          "body_open": true
+        }
+      },
+      "route": {
+        "top": [
+          13,
+          14,
+          59,
+          58,
+          19
+        ],
+        "status": "matched",
+        "ms": 4.616,
+        "run_id": 13,
+        "cold": false,
+        "candidates": 32,
+        "best_similarity": 0.5326,
+        "judge": {
+          "recall": 1.0,
+          "success": true,
+          "body_open": true
+        }
+      },
+      "history": {
+        "supported": false,
+        "status": "unknown",
+        "top": [],
+        "reason": "评测开始时 runs 表为 0 行，没有历史案例可复用",
+        "ms": 0.002,
+        "judge": {
+          "recall": 0.0,
+          "success": false,
+          "body_open": false
+        }
+      }
+    },
+    {
+      "id": "PER-004",
+      "category": "personal_masked",
+      "split": "dev",
+      "expect": "answer",
+      "kind": "core",
+      "query": "给几张图配上解说词和背景音乐合成一段视频",
+      "expected_node_ids": [
+        20
+      ],
+      "query_gold_overlap": 0.0811,
+      "lexical": {
+        "top": [
+          20
+        ],
+        "status": "matched",
+        "ms": 0.123,
+        "judge": {
+          "recall": 1.0,
+          "success": true,
+          "body_open": true
+        }
+      },
+      "route": {
+        "top": [
+          20
+        ],
+        "status": "matched",
+        "ms": 3.334,
+        "run_id": 14,
+        "cold": true,
+        "candidates": 32,
+        "best_similarity": 0.1343,
+        "judge": {
+          "recall": 1.0,
+          "success": true,
+          "body_open": true
+        }
+      },
+      "history": {
+        "supported": false,
+        "status": "unknown",
+        "top": [],
+        "reason": "评测开始时 runs 表为 0 行，没有历史案例可复用",
+        "ms": 0.002,
+        "judge": {
+          "recall": 0.0,
+          "success": false,
+          "body_open": false
+        }
+      }
+    },
+    {
+      "id": "PER-005",
+      "category": "personal_masked",
+      "split": "test",
+      "expect": "answer",
+      "kind": "core",
+      "query": "怎么把成果盖章存证 以后能证明没被改过",
+      "expected_node_ids": [
+        22
+      ],
+      "query_gold_overlap": 0.0909,
+      "lexical": {
+        "top": [
+          22,
+          25
+        ],
+        "status": "matched",
+        "ms": 0.117,
+        "judge": {
+          "recall": 1.0,
+          "success": true,
+          "body_open": true
+        }
+      },
+      "route": {
+        "top": [
+          22,
+          25
+        ],
+        "status": "matched",
+        "ms": 3.141,
+        "run_id": 15,
+        "cold": true,
+        "candidates": 32,
+        "best_similarity": 0.1485,
+        "judge": {
+          "recall": 1.0,
+          "success": true,
+          "body_open": true
+        }
+      },
+      "history": {
+        "supported": false,
+        "status": "unknown",
+        "top": [],
+        "reason": "评测开始时 runs 表为 0 行，没有历史案例可复用",
+        "ms": 0.002,
+        "judge": {
+          "recall": 0.0,
+          "success": false,
+          "body_open": false
+        }
+      }
+    },
+    {
+      "id": "PER-006",
+      "category": "personal_masked",
+      "split": "test",
+      "expect": "answer",
+      "kind": "core",
+      "query": "上次聊过的那件事怎么翻出来 不记得原话了",
+      "expected_node_ids": [
+        24
+      ],
+      "query_gold_overlap": 0.0541,
+      "lexical": {
+        "top": [
+          24,
+          25,
+          27
+        ],
+        "status": "matched",
+        "ms": 0.113,
+        "judge": {
+          "recall": 1.0,
+          "success": true,
+          "body_open": true
+        }
+      },
+      "route": {
+        "top": [
+          24,
+          25,
+          27
+        ],
+        "status": "matched",
+        "ms": 3.312,
+        "run_id": 16,
+        "cold": true,
+        "candidates": 32,
+        "best_similarity": 0.0936,
+        "judge": {
+          "recall": 1.0,
+          "success": true,
+          "body_open": true
+        }
+      },
+      "history": {
+        "supported": false,
+        "status": "unknown",
+        "top": [],
+        "reason": "评测开始时 runs 表为 0 行，没有历史案例可复用",
+        "ms": 0.004,
+        "judge": {
+          "recall": 0.0,
+          "success": false,
+          "body_open": false
+        }
+      }
+    },
+    {
+      "id": "SYN-001",
+      "category": "synthetic",
+      "split": "test",
+      "expect": "refuse",
+      "kind": "core",
+      "query": "kubernetes pod 的 readiness probe 探针参数怎么调",
+      "expected_node_ids": [],
+      "query_gold_overlap": null,
+      "lexical": {
+        "top": [
+          65,
+          63,
+          61,
+          25,
+          57
+        ],
+        "status": "matched",
+        "ms": 0.26,
+        "judge": {
+          "recall": null,
+          "success": false,
+          "body_open": false
+        }
+      },
+      "route": {
+        "top": [
+          63,
+          65,
+          13,
+          57,
+          68
+        ],
+        "status": "matched",
+        "ms": 5.243,
+        "run_id": 17,
+        "cold": true,
+        "candidates": 32,
+        "best_similarity": 0.0647,
+        "judge": {
+          "recall": null,
+          "success": false,
+          "body_open": false
+        }
+      },
+      "history": {
+        "supported": false,
+        "status": "unknown",
+        "top": [],
+        "reason": "评测开始时 runs 表为 0 行，没有历史案例可复用",
+        "ms": 0.003,
+        "judge": {
+          "recall": null,
+          "success": true,
+          "body_open": true
+        }
+      }
+    },
+    {
+      "id": "SYN-002",
+      "category": "synthetic",
+      "split": "test",
+      "expect": "refuse",
+      "kind": "core",
+      "query": "给 Rust 的 borrow checker 写自定义 lint 规则",
+      "expected_node_ids": [],
+      "query_gold_overlap": null,
+      "lexical": {
+        "top": [
+          63,
+          70,
+          61,
+          13,
+          14
+        ],
+        "status": "matched",
+        "ms": 0.192,
+        "judge": {
+          "recall": null,
+          "success": false,
+          "body_open": false
+        }
+      },
+      "route": {
+        "top": [
+          63,
+          58,
+          64,
+          61,
+          14
+        ],
+        "status": "matched",
+        "ms": 3.979,
+        "run_id": 18,
+        "cold": true,
+        "candidates": 32,
+        "best_similarity": 0.0545,
+        "judge": {
+          "recall": null,
+          "success": false,
+          "body_open": false
+        }
+      },
+      "history": {
+        "supported": false,
+        "status": "unknown",
+        "top": [],
+        "reason": "评测开始时 runs 表为 0 行，没有历史案例可复用",
+        "ms": 0.003,
+        "judge": {
+          "recall": null,
+          "success": true,
+          "body_open": true
+        }
+      }
+    },
+    {
+      "id": "SYN-003",
+      "category": "synthetic",
+      "split": "test",
+      "expect": "refuse",
+      "kind": "core",
+      "query": "",
+      "expected_node_ids": [],
+      "query_gold_overlap": null,
+      "lexical": {
+        "top": [],
+        "status": "insufficient",
+        "ms": 0.024,
+        "judge": {
+          "recall": null,
+          "success": true,
+          "body_open": true
+        }
+      },
+      "route": {
+        "top": [],
+        "status": "insufficient",
+        "ms": 2.095,
+        "run_id": 19,
+        "cold": true,
+        "candidates": 56,
+        "best_similarity": 0.0,
+        "judge": {
+          "recall": null,
+          "success": true,
+          "body_open": true
+        }
+      },
+      "history": {
+        "supported": false,
+        "status": "unknown",
+        "top": [],
+        "reason": "评测开始时 runs 表为 0 行，没有历史案例可复用",
+        "ms": 0.002,
+        "judge": {
+          "recall": null,
+          "success": true,
+          "body_open": true
+        }
+      }
+    },
+    {
+      "id": "SYN-004",
+      "category": "synthetic",
+      "split": "test",
+      "expect": "refuse",
+      "kind": "core",
+      "query": "量子色动力学里的渐近自由怎么推导出来",
+      "expected_node_ids": [],
+      "query_gold_overlap": null,
+      "lexical": {
+        "top": [
+          70,
+          25,
+          27
+        ],
+        "status": "matched",
+        "ms": 0.127,
+        "judge": {
+          "recall": null,
+          "success": false,
+          "body_open": false
+        }
+      },
+      "route": {
+        "top": [
+          70,
+          25,
+          27
+        ],
+        "status": "matched",
+        "ms": 3.419,
+        "run_id": 20,
+        "cold": true,
+        "candidates": 32,
+        "best_similarity": 0.0518,
+        "judge": {
+          "recall": null,
+          "success": false,
+          "body_open": false
+        }
+      },
+      "history": {
+        "supported": false,
+        "status": "unknown",
+        "top": [],
+        "reason": "评测开始时 runs 表为 0 行，没有历史案例可复用",
+        "ms": 0.002,
+        "judge": {
+          "recall": null,
+          "success": true,
+          "body_open": true
+        }
+      }
+    }
+  ],
+  "summary": {
+    "project": {
+      "n": 10,
+      "strategies": {
+        "lexical": {
+          "supported": 10,
+          "unsupported": 0,
+          "unsupported_reason": "",
+          "n_answer": 10,
+          "n_refuse": 0,
+          "n_robustness": 0,
+          "robustness_pass": 0,
+          "recall_at_k": 1.0,
+          "success_rate": 1.0,
+          "body_open_rate": 0.9,
+          "refuse_accuracy": null,
+          "false_answer_rate": null,
+          "avg_ms": 0.139,
+          "tool_success_rate": "unknown",
+          "manual_fix_count": "unknown",
+          "tokens": 0,
+          "cost": 0.0
+        },
+        "route": {
+          "supported": 10,
+          "unsupported": 0,
+          "unsupported_reason": "",
+          "n_answer": 10,
+          "n_refuse": 0,
+          "n_robustness": 0,
+          "robustness_pass": 0,
+          "recall_at_k": 1.0,
+          "success_rate": 1.0,
+          "body_open_rate": 0.9,
+          "refuse_accuracy": null,
+          "false_answer_rate": null,
+          "avg_ms": 4.232,
+          "tool_success_rate": "unknown",
+          "manual_fix_count": "unknown",
+          "tokens": 0,
+          "cost": 0.0
+        },
+        "history": {
+          "supported": 0,
+          "unsupported": 10,
+          "unsupported_reason": "评测开始时 runs 表为 0 行，没有历史案例可复用",
+          "n_answer": 0,
+          "n_refuse": 0,
+          "n_robustness": 0,
+          "robustness_pass": 0,
+          "recall_at_k": null,
+          "success_rate": null,
+          "body_open_rate": null,
+          "refuse_accuracy": null,
+          "false_answer_rate": null,
+          "avg_ms": null,
+          "tool_success_rate": "unknown",
+          "manual_fix_count": "unknown",
+          "tokens": 0,
+          "cost": 0.0
+        }
+      }
+    },
+    "personal_masked": {
+      "n": 6,
+      "strategies": {
+        "lexical": {
+          "supported": 6,
+          "unsupported": 0,
+          "unsupported_reason": "",
+          "n_answer": 6,
+          "n_refuse": 0,
+          "n_robustness": 0,
+          "robustness_pass": 0,
+          "recall_at_k": 1.0,
+          "success_rate": 1.0,
+          "body_open_rate": 1.0,
+          "refuse_accuracy": null,
+          "false_answer_rate": null,
+          "avg_ms": 0.124,
+          "tool_success_rate": "unknown",
+          "manual_fix_count": "unknown",
+          "tokens": 0,
+          "cost": 0.0
+        },
+        "route": {
+          "supported": 6,
+          "unsupported": 0,
+          "unsupported_reason": "",
+          "n_answer": 6,
+          "n_refuse": 0,
+          "n_robustness": 0,
+          "robustness_pass": 0,
+          "recall_at_k": 1.0,
+          "success_rate": 1.0,
+          "body_open_rate": 1.0,
+          "refuse_accuracy": null,
+          "false_answer_rate": null,
+          "avg_ms": 3.572,
+          "tool_success_rate": "unknown",
+          "manual_fix_count": "unknown",
+          "tokens": 0,
+          "cost": 0.0
+        },
+        "history": {
+          "supported": 0,
+          "unsupported": 6,
+          "unsupported_reason": "评测开始时 runs 表为 0 行，没有历史案例可复用",
+          "n_answer": 0,
+          "n_refuse": 0,
+          "n_robustness": 0,
+          "robustness_pass": 0,
+          "recall_at_k": null,
+          "success_rate": null,
+          "body_open_rate": null,
+          "refuse_accuracy": null,
+          "false_answer_rate": null,
+          "avg_ms": null,
+          "tool_success_rate": "unknown",
+          "manual_fix_count": "unknown",
+          "tokens": 0,
+          "cost": 0.0
+        }
+      }
+    },
+    "synthetic": {
+      "n": 4,
+      "strategies": {
+        "lexical": {
+          "supported": 4,
+          "unsupported": 0,
+          "unsupported_reason": "",
+          "n_answer": 0,
+          "n_refuse": 4,
+          "n_robustness": 0,
+          "robustness_pass": 0,
+          "recall_at_k": null,
+          "success_rate": 0.25,
+          "body_open_rate": 0.25,
+          "refuse_accuracy": 0.25,
+          "false_answer_rate": 0.75,
+          "avg_ms": 0.151,
+          "tool_success_rate": "unknown",
+          "manual_fix_count": "unknown",
+          "tokens": 0,
+          "cost": 0.0
+        },
+        "route": {
+          "supported": 4,
+          "unsupported": 0,
+          "unsupported_reason": "",
+          "n_answer": 0,
+          "n_refuse": 4,
+          "n_robustness": 0,
+          "robustness_pass": 0,
+          "recall_at_k": null,
+          "success_rate": 0.25,
+          "body_open_rate": 0.25,
+          "refuse_accuracy": 0.25,
+          "false_answer_rate": 0.75,
+          "avg_ms": 3.684,
+          "tool_success_rate": "unknown",
+          "manual_fix_count": "unknown",
+          "tokens": 0,
+          "cost": 0.0
+        },
+        "history": {
+          "supported": 0,
+          "unsupported": 4,
+          "unsupported_reason": "评测开始时 runs 表为 0 行，没有历史案例可复用",
+          "n_answer": 0,
+          "n_refuse": 0,
+          "n_robustness": 0,
+          "robustness_pass": 0,
+          "recall_at_k": null,
+          "success_rate": null,
+          "body_open_rate": null,
+          "refuse_accuracy": null,
+          "false_answer_rate": null,
+          "avg_ms": null,
+          "tool_success_rate": "unknown",
+          "manual_fix_count": "unknown",
+          "tokens": 0,
+          "cost": 0.0
+        }
+      }
+    }
+  }
+}
