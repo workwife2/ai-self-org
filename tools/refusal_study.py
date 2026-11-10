@@ -151,7 +151,11 @@ def pick_param(rows, decide, grid):
 
 
 def auc(rows, feat):
-    """区分力：P(refuse 组该特征 > answer 组)。0.5 = 完全没有区分力。"""
+    """区分力：P(refuse 组该特征 > answer 组)，正类 = refuse。
+
+    0.5 = 没有区分力。<0.5 表示方向相反（refuse 的该特征反而更小），
+    这时有区分力的是 1-AUC，不能读成「没有区分力」。
+    """
     pos = [r[feat] for r in rows if not r["skipped"] and r["expect"] == "refuse"
            and r["category"] not in EXCLUDED]
     neg = [r[feat] for r in rows if not r["skipped"] and r["expect"] == "answer"]
@@ -161,7 +165,14 @@ def auc(rows, feat):
     for p in pos:
         for n in neg:
             s += 1.0 if p > n else (0.5 if p == n else 0.0)
-    return round(s / (len(pos) * len(neg)), 4)
+    raw = s / (len(pos) * len(neg))
+    return {
+        "raw": round(raw, 4),
+        "strength": round(max(raw, 1.0 - raw), 4),
+        "direction": "refuse 更高" if raw >= 0.5 else "refuse 更低（方向相反）",
+        "n_pos": len(pos),
+        "n_neg": len(neg),
+    }
 
 
 def quantiles(vals):

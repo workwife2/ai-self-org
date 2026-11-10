@@ -1013,13 +1013,55 @@
   }
  ],
  "feature_auc": {
-  "best": 0.5229,
-  "second": 0.6333,
-  "margin": 0.3729,
-  "ratio": 0.3375,
-  "doc_cov": 0.5042,
-  "title_cov": 0.6083,
-  "trig_cov": 0.4875
+  "best": {
+   "raw": 0.5229,
+   "strength": 0.5229,
+   "direction": "refuse 更高",
+   "n_pos": 15,
+   "n_neg": 16
+  },
+  "second": {
+   "raw": 0.6333,
+   "strength": 0.6333,
+   "direction": "refuse 更高",
+   "n_pos": 15,
+   "n_neg": 16
+  },
+  "margin": {
+   "raw": 0.3729,
+   "strength": 0.6271,
+   "direction": "refuse 更低（方向相反）",
+   "n_pos": 15,
+   "n_neg": 16
+  },
+  "ratio": {
+   "raw": 0.3375,
+   "strength": 0.6625,
+   "direction": "refuse 更低（方向相反）",
+   "n_pos": 15,
+   "n_neg": 16
+  },
+  "doc_cov": {
+   "raw": 0.5042,
+   "strength": 0.5042,
+   "direction": "refuse 更高",
+   "n_pos": 15,
+   "n_neg": 16
+  },
+  "title_cov": {
+   "raw": 0.6083,
+   "strength": 0.6083,
+   "direction": "refuse 更高",
+   "n_pos": 15,
+   "n_neg": 16
+  },
+  "trig_cov": {
+   "raw": 0.4875,
+   "strength": 0.5125,
+   "direction": "refuse 更低（方向相反）",
+   "n_pos": 15,
+   "n_neg": 16
+  }
  },
  "feature_dist": {
   "best": {

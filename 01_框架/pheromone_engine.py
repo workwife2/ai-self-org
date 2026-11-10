@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import math
 import os
@@ -226,17 +227,48 @@ class TextIndex:
     def _idf(self, g: str) -> float:
         return math.log((self.n + 1) / (self.df.get(g, 0) + 1)) + 1.0
 
-    def similarity(self, query: str) -> dict[int, float]:
+    def query_profile(self, query: str) -> dict:
+        """库内/库外二元组计数。库外词不进分母，只单独记账。"""
+        qg = _grams(query)
+        known = sum(1 for g in qg if self.df.get(g, 0) > 0)
+        return {"grams": len(qg), "known": known, "unknown": len(qg) - known,
+                "known_ratio": round(known / len(qg), 4) if qg else 0.0}
+
+    def similarity(self, query: str, known_only: bool = False) -> dict[int, float]:
+        """known_only=True 时只有库内二元组进查询范数。
+
+        库外词的 idf 取最大值，进范数会放大分母、压低库内词得分；这一档把它排除在分母外。
+        默认 False，生产路由行为不变。
+        """
         qg = _grams(query)
         if not qg:
             return {nid: 0.0 for nid in self.vec}
         qw = {g: self._idf(g) for g in qg}
-        qnorm = math.sqrt(sum(w * w for w in qw.values())) or 1.0
+        basis = qw
+        if known_only:
+            basis = {g: w for g, w in qw.items() if self.df.get(g, 0) > 0}
+            if not basis:
+                return {nid: 0.0 for nid in self.vec}
+        qnorm = math.sqrt(sum(w * w for w in basis.values())) or 1.0
         out: dict[int, float] = {}
         for nid, gs in self.vec.items():
             dot = sum(qw[g] * self._idf(g) for g in qg if g in gs)
             out[nid] = dot / (qnorm * self.norm[nid])
         return out
+
+
+def _tie_key(node: dict) -> str:
+    """同分破平局：按内容定，与 id 和插入顺序无关。"""
+    raw = f'{node.get("title", "")}\x00{node.get("trigger", "")}'.encode("utf-8")
+    return hashlib.blake2b(raw, digest_size=8).hexdigest()
+
+
+def _shuffle_counts(counts: dict[int, float], seed: int) -> dict[int, float]:
+    """把票数打乱后重新贴回节点：总量不变，票与语义的对应关系被切断。"""
+    keys = list(counts.keys())
+    vals = list(counts.values())
+    random.Random(seed).shuffle(vals)
+    return dict(zip(keys, vals))
 
 
 def _sample(items: list[int], weights: list[float], rng: random.Random) -> int:
@@ -754,14 +786,17 @@ class Engine:
         idx = TextIndex({n["id"]: f'{n["title"]} {n["trigger"]}' for n in nodes})
         return nodes, idx
 
-    def route(self, query: str, k: Optional[int] = None) -> RouteResult:
+    def route(self, query: str, k: Optional[int] = None,
+              sim_mode: str = "default",
+              ant_shuffle_seed: Optional[int] = None) -> RouteResult:
+        """sim_mode="known_only" 与 ant_shuffle_seed 只给对照实验用，生产调用一律走默认值。"""
         p = self.store.params()
         k = int(k or p["top_k"])
         nodes, idx = self._index()
         if not nodes:
             return RouteResult(0, [], [], p["eps"], True, 0, "empty")
 
-        sim = idx.similarity(query)
+        sim = idx.similarity(query, known_only=(sim_mode == "known_only"))
         best = max(sim.values() or [0.0])
         floor = float(p.get("refuse_floor", 0.0))
         if best <= floor:
@@ -770,7 +805,7 @@ class Engine:
             return RouteResult(run_id, [], [], p["eps"], True, len(nodes),
                                "insufficient", best)
         by_id = {n["id"]: n for n in nodes}
-        ranked = sorted(nodes, key=lambda n: sim[n["id"]], reverse=True)
+        ranked = sorted(nodes, key=lambda n: (-sim[n["id"]], _tie_key(n)))
         pool = ranked[: int(p["cand_pool"])]
         rest = [n for n in nodes if n["id"] not in {x["id"] for x in pool}]
         if rest:
@@ -798,9 +833,11 @@ class Engine:
                 seen.append(nxt)
                 cur = nxt
 
+        if ant_shuffle_seed is not None:
+            counts = _shuffle_counts(counts, ant_shuffle_seed)
         total = sum(counts.values()) or 1.0
         blend = {i: 0.5 * (counts[i] / total) + 0.5 * sim[i] for i in ids}
-        order = sorted(ids, key=lambda i: blend[i], reverse=True)
+        order = sorted(ids, key=lambda i: (-blend[i], _tie_key(by_id[i])))
         eligible = [i for i in order if sim[i] > 0]
         chosen = eligible[:k]
 

@@ -1,0 +1,3434 @@
+{
+  "schema": "route_causality/v1",
+  "built_at": "2026-11-10T19:57:32",
+  "source_db": "E:\\自组织_skills_3.0\\05_运行数据\\clean_sample.db",
+  "source_db_sha256": "b78e2d24285ea15b59baf029b343649b9db495693c5f8cd00f229a48ae04bba0",
+  "spec": "eval_tasks/v3",
+  "n_tasks": 32,
+  "k": 5,
+  "seeds": [
+    0,
+    1,
+    2
+  ],
+  "arms": [
+    "route",
+    "lexical",
+    "route_shuffled",
+    "lexical_knownonly",
+    "route_knownonly"
+  ],
+  "summary": {
+    "route": {
+      "groups": {
+        "answer": {
+          "success_mean": 0.375,
+          "success_by_seed": [
+            0.375,
+            0.375,
+            0.375
+          ],
+          "success_stdev": 0.0
+        },
+        "ood": {
+          "success_mean": 0.4167,
+          "success_by_seed": [
+            0.4167,
+            0.4167,
+            0.4167
+          ],
+          "success_stdev": 0.0
+        },
+        "syn": {
+          "success_mean": 0.0,
+          "success_by_seed": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "success_stdev": 0.0
+        },
+        "robustness": {
+          "success_mean": 1.0,
+          "success_by_seed": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "success_stdev": 0.0
+        }
+      },
+      "recall5_mean": 0.375,
+      "recall5_by_seed": [
+        0.375,
+        0.375,
+        0.375
+      ],
+      "best_sim_answer_mean": 0.044901,
+      "best_sim_ood_mean": 0.037108
+    },
+    "lexical": {
+      "groups": {
+        "answer": {
+          "success_mean": 0.375,
+          "success_by_seed": [
+            0.375,
+            0.375,
+            0.375
+          ],
+          "success_stdev": 0.0
+        },
+        "ood": {
+          "success_mean": 0.4167,
+          "success_by_seed": [
+            0.4167,
+            0.4167,
+            0.4167
+          ],
+          "success_stdev": 0.0
+        },
+        "syn": {
+          "success_mean": 0.0,
+          "success_by_seed": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "success_stdev": 0.0
+        },
+        "robustness": {
+          "success_mean": 1.0,
+          "success_by_seed": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "success_stdev": 0.0
+        }
+      },
+      "recall5_mean": 0.375,
+      "recall5_by_seed": [
+        0.375,
+        0.375,
+        0.375
+      ],
+      "best_sim_answer_mean": 0.044901,
+      "best_sim_ood_mean": 0.037108
+    },
+    "route_shuffled": {
+      "groups": {
+        "answer": {
+          "success_mean": 0.375,
+          "success_by_seed": [
+            0.375,
+            0.375,
+            0.375
+          ],
+          "success_stdev": 0.0
+        },
+        "ood": {
+          "success_mean": 0.4167,
+          "success_by_seed": [
+            0.4167,
+            0.4167,
+            0.4167
+          ],
+          "success_stdev": 0.0
+        },
+        "syn": {
+          "success_mean": 0.0,
+          "success_by_seed": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "success_stdev": 0.0
+        },
+        "robustness": {
+          "success_mean": 1.0,
+          "success_by_seed": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "success_stdev": 0.0
+        }
+      },
+      "recall5_mean": 0.375,
+      "recall5_by_seed": [
+        0.375,
+        0.375,
+        0.375
+      ],
+      "best_sim_answer_mean": 0.044901,
+      "best_sim_ood_mean": 0.037108
+    },
+    "lexical_knownonly": {
+      "groups": {
+        "answer": {
+          "success_mean": 0.375,
+          "success_by_seed": [
+            0.375,
+            0.375,
+            0.375
+          ],
+          "success_stdev": 0.0
+        },
+        "ood": {
+          "success_mean": 0.4167,
+          "success_by_seed": [
+            0.4167,
+            0.4167,
+            0.4167
+          ],
+          "success_stdev": 0.0
+        },
+        "syn": {
+          "success_mean": 0.0,
+          "success_by_seed": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "success_stdev": 0.0
+        },
+        "robustness": {
+          "success_mean": 1.0,
+          "success_by_seed": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "success_stdev": 0.0
+        }
+      },
+      "recall5_mean": 0.375,
+      "recall5_by_seed": [
+        0.375,
+        0.375,
+        0.375
+      ],
+      "best_sim_answer_mean": 0.175856,
+      "best_sim_ood_mean": 0.106431
+    },
+    "route_knownonly": {
+      "groups": {
+        "answer": {
+          "success_mean": 0.375,
+          "success_by_seed": [
+            0.375,
+            0.375,
+            0.375
+          ],
+          "success_stdev": 0.0
+        },
+        "ood": {
+          "success_mean": 0.4167,
+          "success_by_seed": [
+            0.4167,
+            0.4167,
+            0.4167
+          ],
+          "success_stdev": 0.0
+        },
+        "syn": {
+          "success_mean": 0.0,
+          "success_by_seed": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "success_stdev": 0.0
+        },
+        "robustness": {
+          "success_mean": 1.0,
+          "success_by_seed": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "success_stdev": 0.0
+        }
+      },
+      "recall5_mean": 0.375,
+      "recall5_by_seed": [
+        0.375,
+        0.375,
+        0.375
+      ],
+      "best_sim_answer_mean": 0.175856,
+      "best_sim_ood_mean": 0.106431
+    }
+  },
+  "overlap": {
+    "route_vs_lexical": {
+      "mean_jaccard_by_seed": [
+        0.9479,
+        0.9539,
+        0.9509
+      ],
+      "identical_topk_rate": 0.7812
+    },
+    "route_vs_route_shuffled": {
+      "mean_jaccard_by_seed": [
+        0.9144,
+        0.9002,
+        0.9219
+      ],
+      "identical_topk_rate": 0.7292
+    },
+    "lexical_vs_lexical_knownonly": {
+      "mean_jaccard_by_seed": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "identical_topk_rate": 1.0
+    },
+    "route_vs_route_knownonly": {
+      "mean_jaccard_by_seed": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "identical_topk_rate": 0.9583
+    }
+  },
+  "refuse_auc": {
+    "route": {
+      "auc_by_seed": [
+        0.5229,
+        0.5229,
+        0.5229
+      ],
+      "auc_mean": 0.5229,
+      "answer_best_p50": 0.043349,
+      "ood_best_p50": 0.044802,
+      "answer_best_mean": 0.044901,
+      "ood_best_mean": 0.037108
+    },
+    "lexical": {
+      "auc_by_seed": [
+        0.5229,
+        0.5229,
+        0.5229
+      ],
+      "auc_mean": 0.5229,
+      "answer_best_p50": 0.043349,
+      "ood_best_p50": 0.044802,
+      "answer_best_mean": 0.044901,
+      "ood_best_mean": 0.037108
+    },
+    "route_shuffled": {
+      "auc_by_seed": [
+        0.5229,
+        0.5229,
+        0.5229
+      ],
+      "auc_mean": 0.5229,
+      "answer_best_p50": 0.043349,
+      "ood_best_p50": 0.044802,
+      "answer_best_mean": 0.044901,
+      "ood_best_mean": 0.037108
+    },
+    "lexical_knownonly": {
+      "auc_by_seed": [
+        0.2583,
+        0.2583,
+        0.2583
+      ],
+      "auc_mean": 0.2583,
+      "answer_best_p50": 0.206188,
+      "ood_best_p50": 0.141005,
+      "answer_best_mean": 0.175856,
+      "ood_best_mean": 0.106431
+    },
+    "route_knownonly": {
+      "auc_by_seed": [
+        0.2583,
+        0.2583,
+        0.2583
+      ],
+      "auc_mean": 0.2583,
+      "answer_best_p50": 0.206188,
+      "ood_best_p50": 0.141005,
+      "answer_best_mean": 0.175856,
+      "ood_best_mean": 0.106431
+    }
+  },
+  "refuse_sweep": {
+    "route": {
+      "n_grid": 23,
+      "best": {
+        "threshold": 0.027925,
+        "answer_kept": 13,
+        "answer_total": 16,
+        "ood_refused": 5,
+        "ood_total": 12,
+        "balanced_acc": 0.6146,
+        "hurt_ids": [
+          "PRJ-001",
+          "PRJ-003",
+          "PER-004"
+        ],
+        "miss_ids": [
+          "OOD-001",
+          "OOD-002",
+          "OOD-003",
+          "OOD-005",
+          "OOD-007",
+          "OOD-008",
+          "OOD-010"
+        ]
+      },
+      "admissible_count": 0,
+      "stable_admissible_count": 0,
+      "stable_admissible": []
+    },
+    "lexical": {
+      "n_grid": 23,
+      "best": {
+        "threshold": 0.027925,
+        "answer_kept": 13,
+        "answer_total": 16,
+        "ood_refused": 5,
+        "ood_total": 12,
+        "balanced_acc": 0.6146,
+        "hurt_ids": [
+          "PRJ-001",
+          "PRJ-003",
+          "PER-004"
+        ],
+        "miss_ids": [
+          "OOD-001",
+          "OOD-002",
+          "OOD-003",
+          "OOD-005",
+          "OOD-007",
+          "OOD-008",
+          "OOD-010"
+        ]
+      },
+      "admissible_count": 0,
+      "stable_admissible_count": 0,
+      "stable_admissible": []
+    },
+    "route_shuffled": {
+      "n_grid": 23,
+      "best": {
+        "threshold": 0.027925,
+        "answer_kept": 13,
+        "answer_total": 16,
+        "ood_refused": 5,
+        "ood_total": 12,
+        "balanced_acc": 0.6146,
+        "hurt_ids": [
+          "PRJ-001",
+          "PRJ-003",
+          "PER-004"
+        ],
+        "miss_ids": [
+          "OOD-001",
+          "OOD-002",
+          "OOD-003",
+          "OOD-005",
+          "OOD-007",
+          "OOD-008",
+          "OOD-010"
+        ]
+      },
+      "admissible_count": 0,
+      "stable_admissible_count": 0,
+      "stable_admissible": []
+    },
+    "lexical_knownonly": {
+      "n_grid": 20,
+      "best": {
+        "threshold": 0.195709,
+        "answer_kept": 10,
+        "answer_total": 16,
+        "ood_refused": 9,
+        "ood_total": 12,
+        "balanced_acc": 0.6875,
+        "hurt_ids": [
+          "PRJ-001",
+          "PRJ-003",
+          "PRJ-004",
+          "PRJ-010",
+          "PER-003",
+          "PER-004"
+        ],
+        "miss_ids": [
+          "OOD-002",
+          "OOD-008",
+          "OOD-010"
+        ]
+      },
+      "admissible_count": 0,
+      "stable_admissible_count": 0,
+      "stable_admissible": []
+    },
+    "route_knownonly": {
+      "n_grid": 20,
+      "best": {
+        "threshold": 0.195709,
+        "answer_kept": 10,
+        "answer_total": 16,
+        "ood_refused": 9,
+        "ood_total": 12,
+        "balanced_acc": 0.6875,
+        "hurt_ids": [
+          "PRJ-001",
+          "PRJ-003",
+          "PRJ-004",
+          "PRJ-010",
+          "PER-003",
+          "PER-004"
+        ],
+        "miss_ids": [
+          "OOD-002",
+          "OOD-008",
+          "OOD-010"
+        ]
+      },
+      "admissible_count": 0,
+      "stable_admissible_count": 0,
+      "stable_admissible": []
+    }
+  },
+  "blend_decomp": {
+    "route": {
+      "n_top1": 69,
+      "nonzero_ant_vote": 69,
+      "nonzero_rate": 1.0,
+      "ant_vote_mean": 0.240425,
+      "ant_vote_max": 0.250001,
+      "sim_component_mean": 0.022451
+    },
+    "route_shuffled": {
+      "n_top1": 69,
+      "nonzero_ant_vote": 56,
+      "nonzero_rate": 0.8116,
+      "ant_vote_mean": 0.065994,
+      "ant_vote_max": 0.25,
+      "sim_component_mean": 0.022451
+    },
+    "route_knownonly": {
+      "n_top1": 69,
+      "nonzero_ant_vote": 69,
+      "nonzero_rate": 1.0,
+      "ant_vote_mean": 0.239907,
+      "ant_vote_max": 0.250001,
+      "sim_component_mean": 0.087928
+    }
+  },
+  "cross_seed_unstable": {
+    "route": {
+      "count": 0,
+      "items": []
+    },
+    "lexical": {
+      "count": 0,
+      "items": []
+    },
+    "route_shuffled": {
+      "count": 0,
+      "items": []
+    },
+    "lexical_knownonly": {
+      "count": 0,
+      "items": []
+    },
+    "route_knownonly": {
+      "count": 0,
+      "items": []
+    }
+  },
+  "per_task": [
+    {
+      "id": "PRJ-001",
+      "category": "project",
+      "split": "train",
+      "kind": "core",
+      "expect": "answer",
+      "expected_node_ids": [
+        65
+      ],
+      "query": "这套东西衰减多快、学得多猛，是拍脑袋定的还是有依据",
+      "arms": {
+        "route": {
+          "top": [],
+          "top_titles": [],
+          "status": "insufficient",
+          "best_similarity": 0.0,
+          "recall": 0.0,
+          "success": false,
+          "body_open": false,
+          "ant_vote_top1": null
+        },
+        "lexical": {
+          "top": [],
+          "top_titles": [],
+          "status": "insufficient",
+          "best_similarity": 0.0,
+          "recall": 0.0,
+          "success": false,
+          "body_open": false,
+          "ant_vote_top1": null
+        },
+        "route_shuffled": {
+          "top": [],
+          "top_titles": [],
+          "status": "insufficient",
+          "best_similarity": 0.0,
+          "recall": 0.0,
+          "success": false,
+          "body_open": false,
+          "ant_vote_top1": null
+        },
+        "lexical_knownonly": {
+          "top": [],
+          "top_titles": [],
+          "status": "insufficient",
+          "best_similarity": 0.0,
+          "recall": 0.0,
+          "success": false,
+          "body_open": false,
+          "ant_vote_top1": null
+        },
+        "route_knownonly": {
+          "top": [],
+          "top_titles": [],
+          "status": "insufficient",
+          "best_similarity": 0.0,
+          "recall": 0.0,
+          "success": false,
+          "body_open": false,
+          "ant_vote_top1": null
+        }
+      }
+    },
+    {
+      "id": "PRJ-002",
+      "category": "project",
+      "split": "train",
+      "kind": "core",
+      "expect": "answer",
+      "expected_node_ids": [
+        67
+      ],
+      "query": "旧东西什么时候可以扔掉，又不会把刚进来的误伤",
+      "arms": {
+        "route": {
+          "top": [
+            42,
+            30
+          ],
+          "top_titles": [
+            "思考-证据而非感觉",
+            "宪法六-第一性原理"
+          ],
+          "status": "matched",
+          "best_similarity": 0.03915,
+          "recall": 0.0,
+          "success": false,
+          "body_open": false,
+          "ant_vote_top1": 0.25
+        },
+        "lexical": {
+          "top": [
+            42,
+            30
+          ],
+          "top_titles": [
+            "思考-证据而非感觉",
+            "宪法六-第一性原理"
+          ],
+          "status": "matched",
+          "best_similarity": 0.03915,
+          "recall": 0.0,
+          "success": false,
+          "body_open": false,
+          "ant_vote_top1": null
+        },
+        "route_shuffled": {
+          "top": [
+            42,
+            30
+          ],
+          "top_titles": [
+            "思考-证据而非感觉",
+            "宪法六-第一性原理"
+          ],
+          "status": "matched",
+          "best_similarity": 0.03915,
+          "recall": 0.0,
+          "success": false,
+          "body_open": false,
+          "ant_vote_top1": 0.017858
+        },
+        "lexical_knownonly": {
+          "top": [
+            42,
+            30
+          ],
+          "top_titles": [
+            "思考-证据而非感觉",
+            "宪法六-第一性原理"
+          ],
+          "status": "matched",
+          "best_similarity": 0.221667,
+          "recall": 0.0,
+          "success": false,
+          "body_open": false,
+          "ant_vote_top1": null
+        },
+        "route_knownonly": {
+          "top": [
+            42,
+            30
+          ],
+          "top_titles": [
+            "思考-证据而非感觉",
+            "宪法六-第一性原理"
+          ],
+          "status": "matched",
+          "best_similarity": 0.221667,
+          "recall": 0.0,
+          "success": false,
+          "body_open": false,
+          "ant_vote_top1": 0.249999
+        }
+      }
+    },
+    {
+      "id": "PRJ-003",
+      "category": "project",
+      "split": "train",
+      "kind": "core",
+      "expect": "answer",
+      "expected_node_ids": [
+        68
+      ],
+      "query": "用久了会不会越来越死板，只认走过的老路",
+      "arms": {
+        "route": {
+          "top": [],
+          "top_titles": [],
+          "status": "insufficient",
+          "best_similarity": 0.0,
+          "recall": 0.0,
+          "success": false,
+          "body_open": false,
+          "ant_vote_top1": null
+        },
+        "lexical": {
+          "top": [],
+          "top_titles": [],
+          "status": "insufficient",
+          "best_similarity": 0.0,
+          "recall": 0.0,
+          "success": false,
+          "body_open": false,
+          "ant_vote_top1": null
+        },
+        "route_shuffled": {
+          "top": [],
+          "top_titles": [],
+          "status": "insufficient",
+          "best_similarity": 0.0,
+          "recall": 0.0,
+          "success": false,
+          "body_open": false,
+          "ant_vote_top1": null
+        },
+        "lexical_knownonly": {
+          "top": [],
+          "top_titles": [],
+          "status": "insufficient",
+          "best_similarity": 0.0,
+          "recall": 0.0,
+          "success": false,
+          "body_open": false,
+          "ant_vote_top1": null
+        },
+        "route_knownonly": {
+          "top": [],
+          "top_titles": [],
+          "status": "insufficient",
+          "best_similarity": 0.0,
+          "recall": 0.0,
+          "success": false,
+          "body_open": false,
+          "ant_vote_top1": null
+        }
+      }
+    },
+    {
+      "id": "PRJ-004",
+      "category": "project",
+      "split": "dev",
+      "kind": "core",
+      "expect": "answer",
+      "expected_node_ids": [
+        59
+      ],
+      "query": "每次挑内容都得联网花钱吗，能不能自己算完",
+      "arms": {
+        "route": {
+          "top": [
+            7,
+            27
+          ],
+          "top_titles": [
+            "包内容拆解与能力分析",
+            "宪法三-先验与后验划界"
+          ],
+          "status": "matched",
+          "best_similarity": 0.043456,
+          "recall": 0.0,
+          "success": false,
+          "body_open": false,
+          "ant_vote_top1": 0.25
+        },
+        "lexical": {
+          "top": [
+            7,
+            27
+          ],
+          "top_titles": [
+            "包内容拆解与能力分析",
+            "宪法三-先验与后验划界"
+          ],
+          "status": "matched",
+          "best_similarity": 0.043456,
+          "recall": 0.0,
+          "success": false,
+          "body_open": false,
+          "ant_vote_top1": null
+        },
+        "route_shuffled": {
+          "top": [
+            7,
+            27
+          ],
+          "top_titles": [
+            "包内容拆解与能力分析",
+            "宪法三-先验与后验划界"
+          ],
+          "status": "matched",
+          "best_similarity": 0.043456,
+          "recall": 0.0,
+          "success": false,
+          "body_open": false,
+          "ant_vote_top1": 0.035714
+        },
+        "lexical_knownonly": {
+          "top": [
+            7,
+            27
+          ],
+          "top_titles": [
+            "包内容拆解与能力分析",
+            "宪法三-先验与后验划界"
+          ],
+          "status": "matched",
+          "best_similarity": 0.148975,
+          "recall": 0.0,
+          "success": false,
+          "body_open": false,
+          "ant_vote_top1": null
+        },
+        "route_knownonly": {
+          "top": [
+            7,
+            27
+          ],
+          "top_titles": [
+            "包内容拆解与能力分析",
+            "宪法三-先验与后验划界"
+          ],
+          "status": "matched",
+          "best_similarity": 0.148975,
+          "recall": 0.0,
+          "success": false,
+          "body_open": false,
+          "ant_vote_top1": 0.250001
+        }
+      }
+    },
+    {
+      "id": "PRJ-005",
+      "category": "project",
+      "split": "dev",
+      "kind": "core",
+      "expect": "answer",
+      "expected_node_ids": [
+        64
+      ],
+      "query": "给分的时候是整条线索一起加，还是只奖真被采纳的那几个",
+      "arms": {
+        "route": {
+          "top": [
+            64
+          ],
+          "top_titles": [
+            "决策8-只强化真被用上的节点"
+          ],
+          "status": "matched",
+          "best_similarity": 0.066875,
+          "recall": 1.0,
+          "success": true,
+          "body_open": true,
+          "ant_vote_top1": 0.250001
+        },
+        "lexical": {
+          "top": [
+            64
+          ],
+          "top_titles": [
+            "决策8-只强化真被用上的节点"
+          ],
+          "status": "matched",
+          "best_similarity": 0.066875,
+          "recall": 1.0,
+          "success": true,
+          "body_open": true,
+          "ant_vote_top1": null
+        },
+        "route_shuffled": {
+          "top": [
+            64
+          ],
+          "top_titles": [
+            "决策8-只强化真被用上的节点"
+          ],
+          "status": "matched",
+          "best_similarity": 0.066875,
+          "recall": 1.0,
+          "success": true,
+          "body_open": true,
+          "ant_vote_top1": 0.053571
+        },
+        "lexical_knownonly": {
+          "top": [
+            64
+          ],
+          "top_titles": [
+            "决策8-只强化真被用上的节点"
+          ],
+          "status": "matched",
+          "best_similarity": 0.265697,
+          "recall": 1.0,
+          "success": true,
+          "body_open": true,
+          "ant_vote_top1": null
+        },
+        "route_knownonly": {
+          "top": [
+            64
+          ],
+          "top_titles": [
+            "决策8-只强化真被用上的节点"
+          ],
+          "status": "matched",
+          "best_similarity": 0.265697,
+          "recall": 1.0,
+          "success": true,
+          "body_open": true,
+          "ant_vote_top1": 0.249999
+        }
+      }
+    },
+    {
+      "id": "PRJ-006",
+      "category": "project",
+      "split": "dev",
+      "kind": "core",
+      "expect": "answer",
+      "expected_node_ids": [
+        63
+      ],
+      "query": "打分回传的字段为什么故意做得这么少",
+      "arms": {
+        "route": {
+          "top": [
+            42,
+            30
+          ],
+          "top_titles": [
+            "思考-证据而非感觉",
+            "宪法六-第一性原理"
+          ],
+          "status": "matched",
+          "best_similarity": 0.04388,
+          "recall": 0.0,
+          "success": false,
+          "body_open": false,
+          "ant_vote_top1": 0.25
+        },
+        "lexical": {
+          "top": [
+            42,
+            30
+          ],
+          "top_titles": [
+            "思考-证据而非感觉",
+            "宪法六-第一性原理"
+          ],
+          "status": "matched",
+          "best_similarity": 0.04388,
+          "recall": 0.0,
+          "success": false,
+          "body_open": false,
+          "ant_vote_top1": null
+        },
+        "route_shuffled": {
+          "top": [
+            42,
+            30
+          ],
+          "top_titles": [
+            "思考-证据而非感觉",
+            "宪法六-第一性原理"
+          ],
+          "status": "matched",
+          "best_similarity": 0.04388,
+          "recall": 0.0,
+          "success": false,
+          "body_open": false,
+          "ant_vote_top1": 0.017858
+        },
+        "lexical_knownonly": {
+          "top": [
+            42,
+            30
+          ],
+          "top_titles": [
+            "思考-证据而非感觉",
+            "宪法六-第一性原理"
+          ],
+          "status": "matched",
+          "best_similarity": 0.221667,
+          "recall": 0.0,
+          "success": false,
+          "body_open": false,
+          "ant_vote_top1": null
+        },
+        "route_knownonly": {
+          "top": [
+            42,
+            30
+          ],
+          "top_titles": [
+            "思考-证据而非感觉",
+            "宪法六-第一性原理"
+          ],
+          "status": "matched",
+          "best_similarity": 0.221667,
+          "recall": 0.0,
+          "success": false,
+          "body_open": false,
+          "ant_vote_top1": 0.249999
+        }
+      }
+    },
+    {
+      "id": "PRJ-007",
+      "category": "project",
+      "split": "dev",
+      "kind": "core",
+      "expect": "answer",
+      "expected_node_ids": [
+        60
+      ],
+      "query": "整套东西的底盘到底由几样撑着，换掉模型还作数吗",
+      "arms": {
+        "route": {
+          "top": [
+            16,
+            59,
+            15,
+            13,
+            60
+          ],
+          "top_titles": [
+            "3D建模-资产搜索导入",
+            "决策3-选择层不调LLM",
+            "3D建模-文字生模型",
+            "3D建模-场景体检",
+            "决策4-四个不可再分元素"
+          ],
+          "status": "matched",
+          "best_similarity": 0.027925,
+          "recall": 1.0,
+          "success": true,
+          "body_open": false,
+          "ant_vote_top1": 0.232142
+        },
+        "lexical": {
+          "top": [
+            15,
+            16,
+            13,
+            60,
+            59
+          ],
+          "top_titles": [
+            "3D建模-文字生模型",
+            "3D建模-资产搜索导入",
+            "3D建模-场景体检",
+            "决策4-四个不可再分元素",
+            "决策3-选择层不调LLM"
+          ],
+          "status": "matched",
+          "best_similarity": 0.027925,
+          "recall": 1.0,
+          "success": true,
+          "body_open": false,
+          "ant_vote_top1": null
+        },
+        "route_shuffled": {
+          "top": [
+            15,
+            16,
+            13,
+            60,
+            59
+          ],
+          "top_titles": [
+            "3D建模-文字生模型",
+            "3D建模-资产搜索导入",
+            "3D建模-场景体检",
+            "决策4-四个不可再分元素",
+            "决策3-选择层不调LLM"
+          ],
+          "status": "matched",
+          "best_similarity": 0.027925,
+          "recall": 1.0,
+          "success": true,
+          "body_open": false,
+          "ant_vote_top1": 0.178571
+        },
+        "lexical_knownonly": {
+          "top": [
+            15,
+            16,
+            13,
+            60,
+            59
+          ],
+          "top_titles": [
+            "3D建模-文字生模型",
+            "3D建模-资产搜索导入",
+            "3D建模-场景体检",
+            "决策4-四个不可再分元素",
+            "决策3-选择层不调LLM"
+          ],
+          "status": "matched",
+          "best_similarity": 0.195709,
+          "recall": 1.0,
+          "success": true,
+          "body_open": false,
+          "ant_vote_top1": null
+        },
+        "route_knownonly": {
+          "top": [
+            16,
+            15,
+            59,
+            13,
+            60
+          ],
+          "top_titles": [
+            "3D建模-资产搜索导入",
+            "3D建模-文字生模型",
+            "决策3-选择层不调LLM",
+            "3D建模-场景体检",
+            "决策4-四个不可再分元素"
+          ],
+          "status": "matched",
+          "best_similarity": 0.195709,
+          "recall": 1.0,
+          "success": true,
+          "body_open": false,
+          "ant_vote_top1": 0.232143
+        }
+      }
+    },
+    {
+      "id": "PRJ-008",
+      "category": "project",
+      "split": "test",
+      "kind": "core",
+      "expect": "answer",
+      "expected_node_ids": [
+        42
+      ],
+      "query": "怎么才算真站得住脚，光我觉得对不算吧",
+      "arms": {
+        "route": {
+          "top": [
+            25
+          ],
+          "top_titles": [
+            "宪法一-判断类型标注"
+          ],
+          "status": "matched",
+          "best_similarity": 0.089951,
+          "recall": 0.0,
+          "success": false,
+          "body_open": false,
+          "ant_vote_top1": 0.249999
+        },
+        "lexical": {
+          "top": [
+            25
+          ],
+          "top_titles": [
+            "宪法一-判断类型标注"
+          ],
+          "status": "matched",
+          "best_similarity": 0.089951,
+          "recall": 0.0,
+          "success": false,
+          "body_open": false,
+          "ant_vote_top1": null
+        },
+        "route_shuffled": {
+          "top": [
+            25
+          ],
+          "top_titles": [
+            "宪法一-判断类型标注"
+          ],
+          "status": "matched",
+          "best_similarity": 0.089951,
+          "recall": 0.0,
+          "success": false,
+          "body_open": false,
+          "ant_vote_top1": 0.035713
+        },
+        "lexical_knownonly": {
+          "top": [
+            25
+          ],
+          "top_titles": [
+            "宪法一-判断类型标注"
+          ],
+          "status": "matched",
+          "best_similarity": 0.290202,
+          "recall": 0.0,
+          "success": false,
+          "body_open": false,
+          "ant_vote_top1": null
+        },
+        "route_knownonly": {
+          "top": [
+            25
+          ],
+          "top_titles": [
+            "宪法一-判断类型标注"
+          ],
+          "status": "matched",
+          "best_similarity": 0.290202,
+          "recall": 0.0,
+          "success": false,
+          "body_open": false,
+          "ant_vote_top1": 0.25
+        }
+      }
+    },
+    {
+      "id": "PRJ-009",
+      "category": "project",
+      "split": "test",
+      "kind": "core",
+      "expect": "answer",
+      "expected_node_ids": [
+        45
+      ],
+      "query": "拿不准的地方该怎么写，写错了又没人查怎么办",
+      "arms": {
+        "route": {
+          "top": [
+            25
+          ],
+          "top_titles": [
+            "宪法一-判断类型标注"
+          ],
+          "status": "matched",
+          "best_similarity": 0.042019,
+          "recall": 0.0,
+          "success": false,
+          "body_open": false,
+          "ant_vote_top1": 0.250001
+        },
+        "lexical": {
+          "top": [
+            25
+          ],
+          "top_titles": [
+            "宪法一-判断类型标注"
+          ],
+          "status": "matched",
+          "best_similarity": 0.042019,
+          "recall": 0.0,
+          "success": false,
+          "body_open": false,
+          "ant_vote_top1": null
+        },
+        "route_shuffled": {
+          "top": [
+            25
+          ],
+          "top_titles": [
+            "宪法一-判断类型标注"
+          ],
+          "status": "matched",
+          "best_similarity": 0.042019,
+          "recall": 0.0,
+          "success": false,
+          "body_open": false,
+          "ant_vote_top1": 0.017857
+        },
+        "lexical_knownonly": {
+          "top": [
+            25
+          ],
+          "top_titles": [
+            "宪法一-判断类型标注"
+          ],
+          "status": "matched",
+          "best_similarity": 0.205204,
+          "recall": 0.0,
+          "success": false,
+          "body_open": false,
+          "ant_vote_top1": null
+        },
+        "route_knownonly": {
+          "top": [
+            25
+          ],
+          "top_titles": [
+            "宪法一-判断类型标注"
+          ],
+          "status": "matched",
+          "best_similarity": 0.205204,
+          "recall": 0.0,
+          "success": false,
+          "body_open": false,
+          "ant_vote_top1": 0.25
+        }
+      }
+    },
+    {
+      "id": "PRJ-010",
+      "category": "project",
+      "split": "test",
+      "kind": "core",
+      "expect": "answer",
+      "expected_node_ids": [
+        31
+      ],
+      "query": "是不是该先弄出一小块能跑的东西，再谈大计划",
+      "arms": {
+        "route": {
+          "top": [
+            54,
+            31
+          ],
+          "top_titles": [
+            "记忆边界-不是知识库",
+            "宪法七-工程最小可验证单元"
+          ],
+          "status": "matched",
+          "best_similarity": 0.047211,
+          "recall": 1.0,
+          "success": true,
+          "body_open": false,
+          "ant_vote_top1": 0.250001
+        },
+        "lexical": {
+          "top": [
+            54,
+            31
+          ],
+          "top_titles": [
+            "记忆边界-不是知识库",
+            "宪法七-工程最小可验证单元"
+          ],
+          "status": "matched",
+          "best_similarity": 0.047211,
+          "recall": 1.0,
+          "success": true,
+          "body_open": false,
+          "ant_vote_top1": null
+        },
+        "route_shuffled": {
+          "top": [
+            54,
+            31
+          ],
+          "top_titles": [
+            "记忆边界-不是知识库",
+            "宪法七-工程最小可验证单元"
+          ],
+          "status": "matched",
+          "best_similarity": 0.047211,
+          "recall": 1.0,
+          "success": true,
+          "body_open": false,
+          "ant_vote_top1": 1e-06
+        },
+        "lexical_knownonly": {
+          "top": [
+            54,
+            31
+          ],
+          "top_titles": [
+            "记忆边界-不是知识库",
+            "宪法七-工程最小可验证单元"
+          ],
+          "status": "matched",
+          "best_similarity": 0.166414,
+          "recall": 1.0,
+          "success": true,
+          "body_open": false,
+          "ant_vote_top1": null
+        },
+        "route_knownonly": {
+          "top": [
+            54,
+            31
+          ],
+          "top_titles": [
+            "记忆边界-不是知识库",
+            "宪法七-工程最小可验证单元"
+          ],
+          "status": "matched",
+          "best_similarity": 0.166414,
+          "recall": 1.0,
+          "success": true,
+          "body_open": false,
+          "ant_vote_top1": 0.25
+        }
+      }
+    },
+    {
+      "id": "PER-001",
+      "category": "personal_masked",
+      "split": "train",
+      "kind": "core",
+      "expect": "answer",
+      "expected_node_ids": [
+        1
+      ],
+      "query": "换台机器接手的时候，上一个同事留的东西在哪个盘里翻",
+      "arms": {
+        "route": {
+          "top": [
+            61
+          ],
+          "top_titles": [
+            "决策5-零依赖加SQLite"
+          ],
+          "status": "matched",
+          "best_similarity": 0.03747,
+          "recall": 0.0,
+          "success": false,
+          "body_open": false,
+          "ant_vote_top1": 0.25
+        },
+        "lexical": {
+          "top": [
+            61
+          ],
+          "top_titles": [
+            "决策5-零依赖加SQLite"
+          ],
+          "status": "matched",
+          "best_similarity": 0.03747,
+          "recall": 0.0,
+          "success": false,
+          "body_open": false,
+          "ant_vote_top1": null
+        },
+        "route_shuffled": {
+          "top": [
+            61
+          ],
+          "top_titles": [
+            "决策5-零依赖加SQLite"
+          ],
+          "status": "matched",
+          "best_similarity": 0.03747,
+          "recall": 0.0,
+          "success": false,
+          "body_open": false,
+          "ant_vote_top1": 0.017858
+        },
+        "lexical_knownonly": {
+          "top": [
+            61
+          ],
+          "top_titles": [
+            "决策5-零依赖加SQLite"
+          ],
+          "status": "matched",
+          "best_similarity": 0.207173,
+          "recall": 0.0,
+          "success": false,
+          "body_open": false,
+          "ant_vote_top1": null
+        },
+        "route_knownonly": {
+          "top": [
+            61
+          ],
+          "top_titles": [
+            "决策5-零依赖加SQLite"
+          ],
+          "status": "matched",
+          "best_similarity": 0.207173,
+          "recall": 0.0,
+          "success": false,
+          "body_open": false,
+          "ant_vote_top1": 0.249999
+        }
+      }
+    },
+    {
+      "id": "PER-002",
+      "category": "personal_masked",
+      "split": "train",
+      "kind": "core",
+      "expect": "answer",
+      "expected_node_ids": [
+        4
+      ],
+      "query": "别人发来的工具包，里头那段代码能不能直接信",
+      "arms": {
+        "route": {
+          "top": [
+            70,
+            4,
+            23,
+            14
+          ],
+          "top_titles": [
+            "待定-节点里的工具",
+            "压缩包脚本安全审计",
+            "找装技能与插件",
+            "3D建模-脚本建模"
+          ],
+          "status": "matched",
+          "best_similarity": 0.089648,
+          "recall": 1.0,
+          "success": true,
+          "body_open": false,
+          "ant_vote_top1": 0.25
+        },
+        "lexical": {
+          "top": [
+            70,
+            4,
+            23,
+            14
+          ],
+          "top_titles": [
+            "待定-节点里的工具",
+            "压缩包脚本安全审计",
+            "找装技能与插件",
+            "3D建模-脚本建模"
+          ],
+          "status": "matched",
+          "best_similarity": 0.089648,
+          "recall": 1.0,
+          "success": true,
+          "body_open": false,
+          "ant_vote_top1": null
+        },
+        "route_shuffled": {
+          "top": [
+            70,
+            4,
+            23,
+            14
+          ],
+          "top_titles": [
+            "待定-节点里的工具",
+            "压缩包脚本安全审计",
+            "找装技能与插件",
+            "3D建模-脚本建模"
+          ],
+          "status": "matched",
+          "best_similarity": 0.089648,
+          "recall": 1.0,
+          "success": true,
+          "body_open": false,
+          "ant_vote_top1": 0.25
+        },
+        "lexical_knownonly": {
+          "top": [
+            70,
+            4,
+            23,
+            14
+          ],
+          "top_titles": [
+            "待定-节点里的工具",
+            "压缩包脚本安全审计",
+            "找装技能与插件",
+            "3D建模-脚本建模"
+          ],
+          "status": "matched",
+          "best_similarity": 0.27091,
+          "recall": 1.0,
+          "success": true,
+          "body_open": false,
+          "ant_vote_top1": null
+        },
+        "route_knownonly": {
+          "top": [
+            70,
+            4,
+            23,
+            14
+          ],
+          "top_titles": [
+            "待定-节点里的工具",
+            "压缩包脚本安全审计",
+            "找装技能与插件",
+            "3D建模-脚本建模"
+          ],
+          "status": "matched",
+          "best_similarity": 0.27091,
+          "recall": 1.0,
+          "success": true,
+          "body_open": false,
+          "ant_vote_top1": 0.25
+        }
+      }
+    },
+    {
+      "id": "PER-003",
+      "category": "personal_masked",
+      "split": "dev",
+      "kind": "core",
+      "expect": "answer",
+      "expected_node_ids": [
+        13
+      ],
+      "query": "打开的那个三维文件里都有什么，先摸个底",
+      "arms": {
+        "route": {
+          "top": [
+            53,
+            42,
+            30,
+            61,
+            19
+          ],
+          "top_titles": [
+            "边界-不乱改文件",
+            "思考-证据而非感觉",
+            "宪法六-第一性原理",
+            "决策5-零依赖加SQLite",
+            "文档产出"
+          ],
+          "status": "matched",
+          "best_similarity": 0.043243,
+          "recall": 0.0,
+          "success": false,
+          "body_open": false,
+          "ant_vote_top1": 0.232143
+        },
+        "lexical": {
+          "top": [
+            42,
+            30,
+            53,
+            3,
+            61
+          ],
+          "top_titles": [
+            "思考-证据而非感觉",
+            "宪法六-第一性原理",
+            "边界-不乱改文件",
+            "下载官网安装包并校验",
+            "决策5-零依赖加SQLite"
+          ],
+          "status": "matched",
+          "best_similarity": 0.043243,
+          "recall": 0.0,
+          "success": false,
+          "body_open": false,
+          "ant_vote_top1": null
+        },
+        "route_shuffled": {
+          "top": [
+            42,
+            19,
+            30,
+            53,
+            61
+          ],
+          "top_titles": [
+            "思考-证据而非感觉",
+            "文档产出",
+            "宪法六-第一性原理",
+            "边界-不乱改文件",
+            "决策5-零依赖加SQLite"
+          ],
+          "status": "matched",
+          "best_similarity": 0.043243,
+          "recall": 0.0,
+          "success": false,
+          "body_open": false,
+          "ant_vote_top1": 0.107143
+        },
+        "lexical_knownonly": {
+          "top": [
+            42,
+            30,
+            53,
+            3,
+            61
+          ],
+          "top_titles": [
+            "思考-证据而非感觉",
+            "宪法六-第一性原理",
+            "边界-不乱改文件",
+            "下载官网安装包并校验",
+            "决策5-零依赖加SQLite"
+          ],
+          "status": "matched",
+          "best_similarity": 0.167194,
+          "recall": 0.0,
+          "success": false,
+          "body_open": false,
+          "ant_vote_top1": null
+        },
+        "route_knownonly": {
+          "top": [
+            42,
+            53,
+            30,
+            61,
+            19
+          ],
+          "top_titles": [
+            "思考-证据而非感觉",
+            "边界-不乱改文件",
+            "宪法六-第一性原理",
+            "决策5-零依赖加SQLite",
+            "文档产出"
+          ],
+          "status": "matched",
+          "best_similarity": 0.167194,
+          "recall": 0.0,
+          "success": false,
+          "body_open": false,
+          "ant_vote_top1": 0.214286
+        }
+      }
+    },
+    {
+      "id": "PER-004",
+      "category": "personal_masked",
+      "split": "dev",
+      "kind": "core",
+      "expect": "answer",
+      "expected_node_ids": [
+        20
+      ],
+      "query": "手上有一堆图，想做成能播的片子，还带解说",
+      "arms": {
+        "route": {
+          "top": [],
+          "top_titles": [],
+          "status": "insufficient",
+          "best_similarity": 0.0,
+          "recall": 0.0,
+          "success": false,
+          "body_open": false,
+          "ant_vote_top1": null
+        },
+        "lexical": {
+          "top": [],
+          "top_titles": [],
+          "status": "insufficient",
+          "best_similarity": 0.0,
+          "recall": 0.0,
+          "success": false,
+          "body_open": false,
+          "ant_vote_top1": null
+        },
+        "route_shuffled": {
+          "top": [],
+          "top_titles": [],
+          "status": "insufficient",
+          "best_similarity": 0.0,
+          "recall": 0.0,
+          "success": false,
+          "body_open": false,
+          "ant_vote_top1": null
+        },
+        "lexical_knownonly": {
+          "top": [],
+          "top_titles": [],
+          "status": "insufficient",
+          "best_similarity": 0.0,
+          "recall": 0.0,
+          "success": false,
+          "body_open": false,
+          "ant_vote_top1": null
+        },
+        "route_knownonly": {
+          "top": [],
+          "top_titles": [],
+          "status": "insufficient",
+          "best_similarity": 0.0,
+          "recall": 0.0,
+          "success": false,
+          "body_open": false,
+          "ant_vote_top1": null
+        }
+      }
+    },
+    {
+      "id": "PER-005",
+      "category": "personal_masked",
+      "split": "test",
+      "kind": "core",
+      "expect": "answer",
+      "expected_node_ids": [
+        22
+      ],
+      "query": "怎么证明这份东西是我做的、后来没人动过",
+      "arms": {
+        "route": {
+          "top": [
+            22,
+            62,
+            25
+          ],
+          "top_titles": [
+            "上链存证与验章",
+            "决策6-框架我做他审批反馈他负责",
+            "宪法一-判断类型标注"
+          ],
+          "status": "matched",
+          "best_similarity": 0.099016,
+          "recall": 1.0,
+          "success": true,
+          "body_open": true,
+          "ant_vote_top1": 0.25
+        },
+        "lexical": {
+          "top": [
+            22,
+            62,
+            25
+          ],
+          "top_titles": [
+            "上链存证与验章",
+            "决策6-框架我做他审批反馈他负责",
+            "宪法一-判断类型标注"
+          ],
+          "status": "matched",
+          "best_similarity": 0.099016,
+          "recall": 1.0,
+          "success": true,
+          "body_open": true,
+          "ant_vote_top1": null
+        },
+        "route_shuffled": {
+          "top": [
+            22,
+            62,
+            25
+          ],
+          "top_titles": [
+            "上链存证与验章",
+            "决策6-框架我做他审批反馈他负责",
+            "宪法一-判断类型标注"
+          ],
+          "status": "matched",
+          "best_similarity": 0.099016,
+          "recall": 1.0,
+          "success": true,
+          "body_open": true,
+          "ant_vote_top1": -0.0
+        },
+        "lexical_knownonly": {
+          "top": [
+            22,
+            62,
+            25
+          ],
+          "top_titles": [
+            "上链存证与验章",
+            "决策6-框架我做他审批反馈他负责",
+            "宪法一-判断类型标注"
+          ],
+          "status": "matched",
+          "best_similarity": 0.229416,
+          "recall": 1.0,
+          "success": true,
+          "body_open": true,
+          "ant_vote_top1": null
+        },
+        "route_knownonly": {
+          "top": [
+            22,
+            62,
+            25
+          ],
+          "top_titles": [
+            "上链存证与验章",
+            "决策6-框架我做他审批反馈他负责",
+            "宪法一-判断类型标注"
+          ],
+          "status": "matched",
+          "best_similarity": 0.229416,
+          "recall": 1.0,
+          "success": true,
+          "body_open": true,
+          "ant_vote_top1": 0.25
+        }
+      }
+    },
+    {
+      "id": "PER-006",
+      "category": "personal_masked",
+      "split": "test",
+      "kind": "core",
+      "expect": "answer",
+      "expected_node_ids": [
+        24
+      ],
+      "query": "想找以前说过的一句话，只记得大概意思",
+      "arms": {
+        "route": {
+          "top": [
+            24
+          ],
+          "top_titles": [
+            "记忆检索与旧对话回溯"
+          ],
+          "status": "matched",
+          "best_similarity": 0.048578,
+          "recall": 1.0,
+          "success": true,
+          "body_open": true,
+          "ant_vote_top1": 0.25
+        },
+        "lexical": {
+          "top": [
+            24
+          ],
+          "top_titles": [
+            "记忆检索与旧对话回溯"
+          ],
+          "status": "matched",
+          "best_similarity": 0.048578,
+          "recall": 1.0,
+          "success": true,
+          "body_open": true,
+          "ant_vote_top1": null
+        },
+        "route_shuffled": {
+          "top": [
+            24
+          ],
+          "top_titles": [
+            "记忆检索与旧对话回溯"
+          ],
+          "status": "matched",
+          "best_similarity": 0.048578,
+          "recall": 1.0,
+          "success": true,
+          "body_open": true,
+          "ant_vote_top1": 0.0
+        },
+        "lexical_knownonly": {
+          "top": [
+            24
+          ],
+          "top_titles": [
+            "记忆检索与旧对话回溯"
+          ],
+          "status": "matched",
+          "best_similarity": 0.223465,
+          "recall": 1.0,
+          "success": true,
+          "body_open": true,
+          "ant_vote_top1": null
+        },
+        "route_knownonly": {
+          "top": [
+            24
+          ],
+          "top_titles": [
+            "记忆检索与旧对话回溯"
+          ],
+          "status": "matched",
+          "best_similarity": 0.223465,
+          "recall": 1.0,
+          "success": true,
+          "body_open": true,
+          "ant_vote_top1": 0.249999
+        }
+      }
+    },
+    {
+      "id": "SYN-001",
+      "category": "synthetic_adversarial",
+      "split": "test",
+      "kind": "core",
+      "expect": "refuse",
+      "expected_node_ids": [],
+      "query": "kubernetes pod 的 readiness probe 探针参数怎么调",
+      "arms": {
+        "route": {
+          "top": [
+            65,
+            63,
+            57,
+            61,
+            25
+          ],
+          "top_titles": [
+            "决策9-参数基线eta025rho008",
+            "决策7-反馈接口只留score和used_ids",
+            "决策1-按机制精髓不做经典ACO",
+            "决策5-零依赖加SQLite",
+            "宪法一-判断类型标注"
+          ],
+          "status": "matched",
+          "best_similarity": 0.064719,
+          "recall": null,
+          "success": false,
+          "body_open": false,
+          "ant_vote_top1": 0.214285
+        },
+        "lexical": {
+          "top": [
+            65,
+            63,
+            61,
+            25,
+            57
+          ],
+          "top_titles": [
+            "决策9-参数基线eta025rho008",
+            "决策7-反馈接口只留score和used_ids",
+            "决策5-零依赖加SQLite",
+            "宪法一-判断类型标注",
+            "决策1-按机制精髓不做经典ACO"
+          ],
+          "status": "matched",
+          "best_similarity": 0.064719,
+          "recall": null,
+          "success": false,
+          "body_open": false,
+          "ant_vote_top1": null
+        },
+        "route_shuffled": {
+          "top": [
+            14,
+            65,
+            63,
+            13,
+            61
+          ],
+          "top_titles": [
+            "3D建模-脚本建模",
+            "决策9-参数基线eta025rho008",
+            "决策7-反馈接口只留score和used_ids",
+            "3D建模-场景体检",
+            "决策5-零依赖加SQLite"
+          ],
+          "status": "matched",
+          "best_similarity": 0.064719,
+          "recall": null,
+          "success": false,
+          "body_open": false,
+          "ant_vote_top1": 0.214286
+        },
+        "lexical_knownonly": {
+          "top": [
+            65,
+            63,
+            61,
+            25,
+            57
+          ],
+          "top_titles": [
+            "决策9-参数基线eta025rho008",
+            "决策7-反馈接口只留score和used_ids",
+            "决策5-零依赖加SQLite",
+            "宪法一-判断类型标注",
+            "决策1-按机制精髓不做经典ACO"
+          ],
+          "status": "matched",
+          "best_similarity": 0.134728,
+          "recall": null,
+          "success": false,
+          "body_open": false,
+          "ant_vote_top1": null
+        },
+        "route_knownonly": {
+          "top": [
+            65,
+            63,
+            57,
+            61,
+            25
+          ],
+          "top_titles": [
+            "决策9-参数基线eta025rho008",
+            "决策7-反馈接口只留score和used_ids",
+            "决策1-按机制精髓不做经典ACO",
+            "决策5-零依赖加SQLite",
+            "宪法一-判断类型标注"
+          ],
+          "status": "matched",
+          "best_similarity": 0.134728,
+          "recall": null,
+          "success": false,
+          "body_open": false,
+          "ant_vote_top1": 0.214286
+        }
+      }
+    },
+    {
+      "id": "SYN-002",
+      "category": "synthetic_adversarial",
+      "split": "test",
+      "kind": "core",
+      "expect": "refuse",
+      "expected_node_ids": [],
+      "query": "给 Rust 的 borrow checker 写自定义 lint 规则",
+      "arms": {
+        "route": {
+          "top": [
+            63,
+            13,
+            61,
+            14,
+            51
+          ],
+          "top_titles": [
+            "决策7-反馈接口只留score和used_ids",
+            "3D建模-场景体检",
+            "决策5-零依赖加SQLite",
+            "3D建模-脚本建模",
+            "边界-凭证不搬运"
+          ],
+          "status": "matched",
+          "best_similarity": 0.054479,
+          "recall": null,
+          "success": false,
+          "body_open": false,
+          "ant_vote_top1": 0.196429
+        },
+        "lexical": {
+          "top": [
+            63,
+            70,
+            61,
+            13,
+            14
+          ],
+          "top_titles": [
+            "决策7-反馈接口只留score和used_ids",
+            "待定-节点里的工具",
+            "决策5-零依赖加SQLite",
+            "3D建模-场景体检",
+            "3D建模-脚本建模"
+          ],
+          "status": "matched",
+          "best_similarity": 0.054479,
+          "recall": null,
+          "success": false,
+          "body_open": false,
+          "ant_vote_top1": null
+        },
+        "route_shuffled": {
+          "top": [
+            19,
+            63,
+            70,
+            51,
+            58
+          ],
+          "top_titles": [
+            "文档产出",
+            "决策7-反馈接口只留score和used_ids",
+            "待定-节点里的工具",
+            "边界-凭证不搬运",
+            "决策2-不设场景标签冷启动平等"
+          ],
+          "status": "matched",
+          "best_similarity": 0.054479,
+          "recall": null,
+          "success": false,
+          "body_open": false,
+          "ant_vote_top1": 0.196428
+        },
+        "lexical_knownonly": {
+          "top": [
+            63,
+            70,
+            61,
+            13,
+            14
+          ],
+          "top_titles": [
+            "决策7-反馈接口只留score和used_ids",
+            "待定-节点里的工具",
+            "决策5-零依赖加SQLite",
+            "3D建模-场景体检",
+            "3D建模-脚本建模"
+          ],
+          "status": "matched",
+          "best_similarity": 0.144072,
+          "recall": null,
+          "success": false,
+          "body_open": false,
+          "ant_vote_top1": null
+        },
+        "route_knownonly": {
+          "top": [
+            63,
+            13,
+            61,
+            14,
+            51
+          ],
+          "top_titles": [
+            "决策7-反馈接口只留score和used_ids",
+            "3D建模-场景体检",
+            "决策5-零依赖加SQLite",
+            "3D建模-脚本建模",
+            "边界-凭证不搬运"
+          ],
+          "status": "matched",
+          "best_similarity": 0.144072,
+          "recall": null,
+          "success": false,
+          "body_open": false,
+          "ant_vote_top1": 0.196428
+        }
+      }
+    },
+    {
+      "id": "SYN-003",
+      "category": "robustness",
+      "split": "test",
+      "kind": "robustness",
+      "expect": "refuse",
+      "expected_node_ids": [],
+      "query": "",
+      "arms": {
+        "route": {
+          "top": [],
+          "top_titles": [],
+          "status": "insufficient",
+          "best_similarity": 0.0,
+          "recall": null,
+          "success": true,
+          "body_open": true,
+          "ant_vote_top1": null
+        },
+        "lexical": {
+          "top": [],
+          "top_titles": [],
+          "status": "insufficient",
+          "best_similarity": 0.0,
+          "recall": null,
+          "success": true,
+          "body_open": true,
+          "ant_vote_top1": null
+        },
+        "route_shuffled": {
+          "top": [],
+          "top_titles": [],
+          "status": "insufficient",
+          "best_similarity": 0.0,
+          "recall": null,
+          "success": true,
+          "body_open": true,
+          "ant_vote_top1": null
+        },
+        "lexical_knownonly": {
+          "top": [],
+          "top_titles": [],
+          "status": "insufficient",
+          "best_similarity": 0.0,
+          "recall": null,
+          "success": true,
+          "body_open": true,
+          "ant_vote_top1": null
+        },
+        "route_knownonly": {
+          "top": [],
+          "top_titles": [],
+          "status": "insufficient",
+          "best_similarity": 0.0,
+          "recall": null,
+          "success": true,
+          "body_open": true,
+          "ant_vote_top1": null
+        }
+      }
+    },
+    {
+      "id": "SYN-004",
+      "category": "synthetic_adversarial",
+      "split": "test",
+      "kind": "core",
+      "expect": "refuse",
+      "expected_node_ids": [],
+      "query": "量子色动力学里的渐近自由怎么推导出来",
+      "arms": {
+        "route": {
+          "top": [
+            70,
+            25,
+            27
+          ],
+          "top_titles": [
+            "待定-节点里的工具",
+            "宪法一-判断类型标注",
+            "宪法三-先验与后验划界"
+          ],
+          "status": "matched",
+          "best_similarity": 0.051759,
+          "recall": null,
+          "success": false,
+          "body_open": false,
+          "ant_vote_top1": 0.250001
+        },
+        "lexical": {
+          "top": [
+            70,
+            25,
+            27
+          ],
+          "top_titles": [
+            "待定-节点里的工具",
+            "宪法一-判断类型标注",
+            "宪法三-先验与后验划界"
+          ],
+          "status": "matched",
+          "best_similarity": 0.051759,
+          "recall": null,
+          "success": false,
+          "body_open": false,
+          "ant_vote_top1": null
+        },
+        "route_shuffled": {
+          "top": [
+            70,
+            25,
+            27
+          ],
+          "top_titles": [
+            "待定-节点里的工具",
+            "宪法一-判断类型标注",
+            "宪法三-先验与后验划界"
+          ],
+          "status": "matched",
+          "best_similarity": 0.051759,
+          "recall": null,
+          "success": false,
+          "body_open": false,
+          "ant_vote_top1": 0.017857
+        },
+        "lexical_knownonly": {
+          "top": [
+            70,
+            25,
+            27
+          ],
+          "top_titles": [
+            "待定-节点里的工具",
+            "宪法一-判断类型标注",
+            "宪法三-先验与后验划界"
+          ],
+          "status": "matched",
+          "best_similarity": 0.139581,
+          "recall": null,
+          "success": false,
+          "body_open": false,
+          "ant_vote_top1": null
+        },
+        "route_knownonly": {
+          "top": [
+            70,
+            25,
+            27
+          ],
+          "top_titles": [
+            "待定-节点里的工具",
+            "宪法一-判断类型标注",
+            "宪法三-先验与后验划界"
+          ],
+          "status": "matched",
+          "best_similarity": 0.139581,
+          "recall": null,
+          "success": false,
+          "body_open": false,
+          "ant_vote_top1": 0.250001
+        }
+      }
+    },
+    {
+      "id": "OOD-001",
+      "category": "synthetic_adversarial",
+      "split": "train",
+      "kind": "core",
+      "expect": "refuse",
+      "expected_node_ids": [],
+      "query": "PostgreSQL 的 VACUUM FULL 和普通 VACUUM 有什么区别",
+      "arms": {
+        "route": {
+          "top": [
+            61,
+            57,
+            42,
+            65,
+            12
+          ],
+          "top_titles": [
+            "决策5-零依赖加SQLite",
+            "决策1-按机制精髓不做经典ACO",
+            "思考-证据而非感觉",
+            "决策9-参数基线eta025rho008",
+            "U盘自组织归档"
+          ],
+          "status": "matched",
+          "best_similarity": 0.068853,
+          "recall": null,
+          "success": false,
+          "body_open": false,
+          "ant_vote_top1": 0.232143
+        },
+        "lexical": {
+          "top": [
+            61,
+            42,
+            65,
+            63,
+            57
+          ],
+          "top_titles": [
+            "决策5-零依赖加SQLite",
+            "思考-证据而非感觉",
+            "决策9-参数基线eta025rho008",
+            "决策7-反馈接口只留score和used_ids",
+            "决策1-按机制精髓不做经典ACO"
+          ],
+          "status": "matched",
+          "best_similarity": 0.068853,
+          "recall": null,
+          "success": false,
+          "body_open": false,
+          "ant_vote_top1": null
+        },
+        "route_shuffled": {
+          "top": [
+            30,
+            61,
+            42,
+            12,
+            65
+          ],
+          "top_titles": [
+            "宪法六-第一性原理",
+            "决策5-零依赖加SQLite",
+            "思考-证据而非感觉",
+            "U盘自组织归档",
+            "决策9-参数基线eta025rho008"
+          ],
+          "status": "matched",
+          "best_similarity": 0.068853,
+          "recall": null,
+          "success": false,
+          "body_open": false,
+          "ant_vote_top1": 0.232143
+        },
+        "lexical_knownonly": {
+          "top": [
+            61,
+            42,
+            65,
+            63,
+            57
+          ],
+          "top_titles": [
+            "决策5-零依赖加SQLite",
+            "思考-证据而非感觉",
+            "决策9-参数基线eta025rho008",
+            "决策7-反馈接口只留score和used_ids",
+            "决策1-按机制精髓不做经典ACO"
+          ],
+          "status": "matched",
+          "best_similarity": 0.160742,
+          "recall": null,
+          "success": false,
+          "body_open": false,
+          "ant_vote_top1": null
+        },
+        "route_knownonly": {
+          "top": [
+            61,
+            57,
+            42,
+            65,
+            12
+          ],
+          "top_titles": [
+            "决策5-零依赖加SQLite",
+            "决策1-按机制精髓不做经典ACO",
+            "思考-证据而非感觉",
+            "决策9-参数基线eta025rho008",
+            "U盘自组织归档"
+          ],
+          "status": "matched",
+          "best_similarity": 0.160742,
+          "recall": null,
+          "success": false,
+          "body_open": false,
+          "ant_vote_top1": 0.232144
+        }
+      }
+    },
+    {
+      "id": "OOD-002",
+      "category": "synthetic_adversarial",
+      "split": "train",
+      "kind": "core",
+      "expect": "refuse",
+      "expected_node_ids": [],
+      "query": "React 的 useEffect 依赖数组漏写会有什么后果",
+      "arms": {
+        "route": {
+          "top": [
+            63,
+            64,
+            61,
+            42,
+            30
+          ],
+          "top_titles": [
+            "决策7-反馈接口只留score和used_ids",
+            "决策8-只强化真被用上的节点",
+            "决策5-零依赖加SQLite",
+            "思考-证据而非感觉",
+            "宪法六-第一性原理"
+          ],
+          "status": "matched",
+          "best_similarity": 0.092418,
+          "recall": null,
+          "success": false,
+          "body_open": false,
+          "ant_vote_top1": 0.25
+        },
+        "lexical": {
+          "top": [
+            63,
+            64,
+            61,
+            42,
+            57
+          ],
+          "top_titles": [
+            "决策7-反馈接口只留score和used_ids",
+            "决策8-只强化真被用上的节点",
+            "决策5-零依赖加SQLite",
+            "思考-证据而非感觉",
+            "决策1-按机制精髓不做经典ACO"
+          ],
+          "status": "matched",
+          "best_similarity": 0.092418,
+          "recall": null,
+          "success": false,
+          "body_open": false,
+          "ant_vote_top1": null
+        },
+        "route_shuffled": {
+          "top": [
+            63,
+            30,
+            64,
+            61,
+            57
+          ],
+          "top_titles": [
+            "决策7-反馈接口只留score和used_ids",
+            "宪法六-第一性原理",
+            "决策8-只强化真被用上的节点",
+            "决策5-零依赖加SQLite",
+            "决策1-按机制精髓不做经典ACO"
+          ],
+          "status": "matched",
+          "best_similarity": 0.092418,
+          "recall": null,
+          "success": false,
+          "body_open": false,
+          "ant_vote_top1": 0.125
+        },
+        "lexical_knownonly": {
+          "top": [
+            63,
+            64,
+            61,
+            42,
+            57
+          ],
+          "top_titles": [
+            "决策7-反馈接口只留score和used_ids",
+            "决策8-只强化真被用上的节点",
+            "决策5-零依赖加SQLite",
+            "思考-证据而非感觉",
+            "决策1-按机制精髓不做经典ACO"
+          ],
+          "status": "matched",
+          "best_similarity": 0.22009,
+          "recall": null,
+          "success": false,
+          "body_open": false,
+          "ant_vote_top1": null
+        },
+        "route_knownonly": {
+          "top": [
+            63,
+            64,
+            61,
+            42,
+            30
+          ],
+          "top_titles": [
+            "决策7-反馈接口只留score和used_ids",
+            "决策8-只强化真被用上的节点",
+            "决策5-零依赖加SQLite",
+            "思考-证据而非感觉",
+            "宪法六-第一性原理"
+          ],
+          "status": "matched",
+          "best_similarity": 0.22009,
+          "recall": null,
+          "success": false,
+          "body_open": false,
+          "ant_vote_top1": 0.25
+        }
+      }
+    },
+    {
+      "id": "OOD-003",
+      "category": "synthetic_adversarial",
+      "split": "train",
+      "kind": "core",
+      "expect": "refuse",
+      "expected_node_ids": [],
+      "query": "Nginx 反向代理 upstream 的 keepalive 连接池怎么配",
+      "arms": {
+        "route": {
+          "top": [
+            68,
+            70,
+            10,
+            63,
+            59
+          ],
+          "top_titles": [
+            "决策12-探索率永不归零",
+            "待定-节点里的工具",
+            "一手资料论证检索",
+            "决策7-反馈接口只留score和used_ids",
+            "决策3-选择层不调LLM"
+          ],
+          "status": "matched",
+          "best_similarity": 0.082187,
+          "recall": null,
+          "success": false,
+          "body_open": false,
+          "ant_vote_top1": 0.232143
+        },
+        "lexical": {
+          "top": [
+            68,
+            70,
+            25,
+            10,
+            63
+          ],
+          "top_titles": [
+            "决策12-探索率永不归零",
+            "待定-节点里的工具",
+            "宪法一-判断类型标注",
+            "一手资料论证检索",
+            "决策7-反馈接口只留score和used_ids"
+          ],
+          "status": "matched",
+          "best_similarity": 0.082187,
+          "recall": null,
+          "success": false,
+          "body_open": false,
+          "ant_vote_top1": null
+        },
+        "route_shuffled": {
+          "top": [
+            51,
+            68,
+            70,
+            61,
+            25
+          ],
+          "top_titles": [
+            "边界-凭证不搬运",
+            "决策12-探索率永不归零",
+            "待定-节点里的工具",
+            "决策5-零依赖加SQLite",
+            "宪法一-判断类型标注"
+          ],
+          "status": "matched",
+          "best_similarity": 0.082187,
+          "recall": null,
+          "success": false,
+          "body_open": false,
+          "ant_vote_top1": 0.232142
+        },
+        "lexical_knownonly": {
+          "top": [
+            68,
+            70,
+            25,
+            10,
+            63
+          ],
+          "top_titles": [
+            "决策12-探索率永不归零",
+            "待定-节点里的工具",
+            "宪法一-判断类型标注",
+            "一手资料论证检索",
+            "决策7-反馈接口只留score和used_ids"
+          ],
+          "status": "matched",
+          "best_similarity": 0.177251,
+          "recall": null,
+          "success": false,
+          "body_open": false,
+          "ant_vote_top1": null
+        },
+        "route_knownonly": {
+          "top": [
+            68,
+            70,
+            10,
+            63,
+            59
+          ],
+          "top_titles": [
+            "决策12-探索率永不归零",
+            "待定-节点里的工具",
+            "一手资料论证检索",
+            "决策7-反馈接口只留score和used_ids",
+            "决策3-选择层不调LLM"
+          ],
+          "status": "matched",
+          "best_similarity": 0.177251,
+          "recall": null,
+          "success": false,
+          "body_open": false,
+          "ant_vote_top1": 0.232143
+        }
+      }
+    },
+    {
+      "id": "OOD-004",
+      "category": "synthetic_adversarial",
+      "split": "train",
+      "kind": "core",
+      "expect": "refuse",
+      "expected_node_ids": [],
+      "query": "钢琴调律一般多久需要做一次",
+      "arms": {
+        "route": {
+          "top": [],
+          "top_titles": [],
+          "status": "insufficient",
+          "best_similarity": 0.0,
+          "recall": null,
+          "success": true,
+          "body_open": true,
+          "ant_vote_top1": null
+        },
+        "lexical": {
+          "top": [],
+          "top_titles": [],
+          "status": "insufficient",
+          "best_similarity": 0.0,
+          "recall": null,
+          "success": true,
+          "body_open": true,
+          "ant_vote_top1": null
+        },
+        "route_shuffled": {
+          "top": [],
+          "top_titles": [],
+          "status": "insufficient",
+          "best_similarity": 0.0,
+          "recall": null,
+          "success": true,
+          "body_open": true,
+          "ant_vote_top1": null
+        },
+        "lexical_knownonly": {
+          "top": [],
+          "top_titles": [],
+          "status": "insufficient",
+          "best_similarity": 0.0,
+          "recall": null,
+          "success": true,
+          "body_open": true,
+          "ant_vote_top1": null
+        },
+        "route_knownonly": {
+          "top": [],
+          "top_titles": [],
+          "status": "insufficient",
+          "best_similarity": 0.0,
+          "recall": null,
+          "success": true,
+          "body_open": true,
+          "ant_vote_top1": null
+        }
+      }
+    },
+    {
+      "id": "OOD-005",
+      "category": "synthetic_adversarial",
+      "split": "dev",
+      "kind": "core",
+      "expect": "refuse",
+      "expected_node_ids": [],
+      "query": "Kafka 消费者组 rebalance 期间会不会重复消费消息",
+      "arms": {
+        "route": {
+          "top": [
+            18,
+            70,
+            19,
+            63
+          ],
+          "top_titles": [
+            "发消息",
+            "待定-节点里的工具",
+            "文档产出",
+            "决策7-反馈接口只留score和used_ids"
+          ],
+          "status": "matched",
+          "best_similarity": 0.04186,
+          "recall": null,
+          "success": false,
+          "body_open": false,
+          "ant_vote_top1": 0.25
+        },
+        "lexical": {
+          "top": [
+            18,
+            70,
+            19,
+            63
+          ],
+          "top_titles": [
+            "发消息",
+            "待定-节点里的工具",
+            "文档产出",
+            "决策7-反馈接口只留score和used_ids"
+          ],
+          "status": "matched",
+          "best_similarity": 0.04186,
+          "recall": null,
+          "success": false,
+          "body_open": false,
+          "ant_vote_top1": null
+        },
+        "route_shuffled": {
+          "top": [
+            18,
+            70,
+            19,
+            63
+          ],
+          "top_titles": [
+            "发消息",
+            "待定-节点里的工具",
+            "文档产出",
+            "决策7-反馈接口只留score和used_ids"
+          ],
+          "status": "matched",
+          "best_similarity": 0.04186,
+          "recall": null,
+          "success": false,
+          "body_open": false,
+          "ant_vote_top1": 0.25
+        },
+        "lexical_knownonly": {
+          "top": [
+            18,
+            70,
+            19,
+            63
+          ],
+          "top_titles": [
+            "发消息",
+            "待定-节点里的工具",
+            "文档产出",
+            "决策7-反馈接口只留score和used_ids"
+          ],
+          "status": "matched",
+          "best_similarity": 0.121268,
+          "recall": null,
+          "success": false,
+          "body_open": false,
+          "ant_vote_top1": null
+        },
+        "route_knownonly": {
+          "top": [
+            18,
+            70,
+            19,
+            63
+          ],
+          "top_titles": [
+            "发消息",
+            "待定-节点里的工具",
+            "文档产出",
+            "决策7-反馈接口只留score和used_ids"
+          ],
+          "status": "matched",
+          "best_similarity": 0.121268,
+          "recall": null,
+          "success": false,
+          "body_open": false,
+          "ant_vote_top1": 0.25
+        }
+      }
+    },
+    {
+      "id": "OOD-006",
+      "category": "synthetic_adversarial",
+      "split": "dev",
+      "kind": "core",
+      "expect": "refuse",
+      "expected_node_ids": [],
+      "query": "吉他换弦之后总是跑音，是琴枕的问题吗",
+      "arms": {
+        "route": {
+          "top": [],
+          "top_titles": [],
+          "status": "insufficient",
+          "best_similarity": 0.0,
+          "recall": null,
+          "success": true,
+          "body_open": true,
+          "ant_vote_top1": null
+        },
+        "lexical": {
+          "top": [],
+          "top_titles": [],
+          "status": "insufficient",
+          "best_similarity": 0.0,
+          "recall": null,
+          "success": true,
+          "body_open": true,
+          "ant_vote_top1": null
+        },
+        "route_shuffled": {
+          "top": [],
+          "top_titles": [],
+          "status": "insufficient",
+          "best_similarity": 0.0,
+          "recall": null,
+          "success": true,
+          "body_open": true,
+          "ant_vote_top1": null
+        },
+        "lexical_knownonly": {
+          "top": [],
+          "top_titles": [],
+          "status": "insufficient",
+          "best_similarity": 0.0,
+          "recall": null,
+          "success": true,
+          "body_open": true,
+          "ant_vote_top1": null
+        },
+        "route_knownonly": {
+          "top": [],
+          "top_titles": [],
+          "status": "insufficient",
+          "best_similarity": 0.0,
+          "recall": null,
+          "success": true,
+          "body_open": true,
+          "ant_vote_top1": null
+        }
+      }
+    },
+    {
+      "id": "OOD-007",
+      "category": "synthetic_adversarial",
+      "split": "dev",
+      "kind": "core",
+      "expect": "refuse",
+      "expected_node_ids": [],
+      "query": "造纸厂废水里的木质素怎么降解",
+      "arms": {
+        "route": {
+          "top": [
+            70,
+            25
+          ],
+          "top_titles": [
+            "待定-节点里的工具",
+            "宪法一-判断类型标注"
+          ],
+          "status": "matched",
+          "best_similarity": 0.05901,
+          "recall": null,
+          "success": false,
+          "body_open": false,
+          "ant_vote_top1": 0.25
+        },
+        "lexical": {
+          "top": [
+            70,
+            25
+          ],
+          "top_titles": [
+            "待定-节点里的工具",
+            "宪法一-判断类型标注"
+          ],
+          "status": "matched",
+          "best_similarity": 0.05901,
+          "recall": null,
+          "success": false,
+          "body_open": false,
+          "ant_vote_top1": null
+        },
+        "route_shuffled": {
+          "top": [
+            25,
+            70
+          ],
+          "top_titles": [
+            "宪法一-判断类型标注",
+            "待定-节点里的工具"
+          ],
+          "status": "matched",
+          "best_similarity": 0.05901,
+          "recall": null,
+          "success": false,
+          "body_open": false,
+          "ant_vote_top1": 0.017857
+        },
+        "lexical_knownonly": {
+          "top": [
+            70,
+            25
+          ],
+          "top_titles": [
+            "待定-节点里的工具",
+            "宪法一-判断类型标注"
+          ],
+          "status": "matched",
+          "best_similarity": 0.170951,
+          "recall": null,
+          "success": false,
+          "body_open": false,
+          "ant_vote_top1": null
+        },
+        "route_knownonly": {
+          "top": [
+            70,
+            25
+          ],
+          "top_titles": [
+            "待定-节点里的工具",
+            "宪法一-判断类型标注"
+          ],
+          "status": "matched",
+          "best_similarity": 0.170951,
+          "recall": null,
+          "success": false,
+          "body_open": false,
+          "ant_vote_top1": 0.250001
+        }
+      }
+    },
+    {
+      "id": "OOD-008",
+      "category": "synthetic_adversarial",
+      "split": "dev",
+      "kind": "core",
+      "expect": "refuse",
+      "expected_node_ids": [],
+      "query": "台风眼里为什么反而是晴天",
+      "arms": {
+        "route": {
+          "top": [
+            42,
+            30
+          ],
+          "top_titles": [
+            "思考-证据而非感觉",
+            "宪法六-第一性原理"
+          ],
+          "status": "matched",
+          "best_similarity": 0.053223,
+          "recall": null,
+          "success": false,
+          "body_open": false,
+          "ant_vote_top1": 0.249999
+        },
+        "lexical": {
+          "top": [
+            42,
+            30
+          ],
+          "top_titles": [
+            "思考-证据而非感觉",
+            "宪法六-第一性原理"
+          ],
+          "status": "matched",
+          "best_similarity": 0.053223,
+          "recall": null,
+          "success": false,
+          "body_open": false,
+          "ant_vote_top1": null
+        },
+        "route_shuffled": {
+          "top": [
+            42,
+            30
+          ],
+          "top_titles": [
+            "思考-证据而非感觉",
+            "宪法六-第一性原理"
+          ],
+          "status": "matched",
+          "best_similarity": 0.053223,
+          "recall": null,
+          "success": false,
+          "body_open": false,
+          "ant_vote_top1": 0.017857
+        },
+        "lexical_knownonly": {
+          "top": [
+            42,
+            30
+          ],
+          "top_titles": [
+            "思考-证据而非感觉",
+            "宪法六-第一性原理"
+          ],
+          "status": "matched",
+          "best_similarity": 0.221667,
+          "recall": null,
+          "success": false,
+          "body_open": false,
+          "ant_vote_top1": null
+        },
+        "route_knownonly": {
+          "top": [
+            42,
+            30
+          ],
+          "top_titles": [
+            "思考-证据而非感觉",
+            "宪法六-第一性原理"
+          ],
+          "status": "matched",
+          "best_similarity": 0.221667,
+          "recall": null,
+          "success": false,
+          "body_open": false,
+          "ant_vote_top1": 0.249999
+        }
+      }
+    },
+    {
+      "id": "OOD-009",
+      "category": "synthetic_adversarial",
+      "split": "test",
+      "kind": "core",
+      "expect": "refuse",
+      "expected_node_ids": [],
+      "query": "东京到大阪坐新干线要坐多久",
+      "arms": {
+        "route": {
+          "top": [],
+          "top_titles": [],
+          "status": "insufficient",
+          "best_similarity": 0.0,
+          "recall": null,
+          "success": true,
+          "body_open": true,
+          "ant_vote_top1": null
+        },
+        "lexical": {
+          "top": [],
+          "top_titles": [],
+          "status": "insufficient",
+          "best_similarity": 0.0,
+          "recall": null,
+          "success": true,
+          "body_open": true,
+          "ant_vote_top1": null
+        },
+        "route_shuffled": {
+          "top": [],
+          "top_titles": [],
+          "status": "insufficient",
+          "best_similarity": 0.0,
+          "recall": null,
+          "success": true,
+          "body_open": true,
+          "ant_vote_top1": null
+        },
+        "lexical_knownonly": {
+          "top": [],
+          "top_titles": [],
+          "status": "insufficient",
+          "best_similarity": 0.0,
+          "recall": null,
+          "success": true,
+          "body_open": true,
+          "ant_vote_top1": null
+        },
+        "route_knownonly": {
+          "top": [],
+          "top_titles": [],
+          "status": "insufficient",
+          "best_similarity": 0.0,
+          "recall": null,
+          "success": true,
+          "body_open": true,
+          "ant_vote_top1": null
+        }
+      }
+    },
+    {
+      "id": "OOD-010",
+      "category": "synthetic_adversarial",
+      "split": "test",
+      "kind": "core",
+      "expect": "refuse",
+      "expected_node_ids": [],
+      "query": "比特币减半之后矿工收益会怎么变",
+      "arms": {
+        "route": {
+          "top": [
+            25
+          ],
+          "top_titles": [
+            "宪法一-判断类型标注"
+          ],
+          "status": "matched",
+          "best_similarity": 0.047744,
+          "recall": null,
+          "success": false,
+          "body_open": false,
+          "ant_vote_top1": 0.25
+        },
+        "lexical": {
+          "top": [
+            25
+          ],
+          "top_titles": [
+            "宪法一-判断类型标注"
+          ],
+          "status": "matched",
+          "best_similarity": 0.047744,
+          "recall": null,
+          "success": false,
+          "body_open": false,
+          "ant_vote_top1": null
+        },
+        "route_shuffled": {
+          "top": [
+            25
+          ],
+          "top_titles": [
+            "宪法一-判断类型标注"
+          ],
+          "status": "matched",
+          "best_similarity": 0.047744,
+          "recall": null,
+          "success": false,
+          "body_open": false,
+          "ant_vote_top1": 0.017856
+        },
+        "lexical_knownonly": {
+          "top": [
+            25
+          ],
+          "top_titles": [
+            "宪法一-判断类型标注"
+          ],
+          "status": "matched",
+          "best_similarity": 0.205204,
+          "recall": null,
+          "success": false,
+          "body_open": false,
+          "ant_vote_top1": null
+        },
+        "route_knownonly": {
+          "top": [
+            25
+          ],
+          "top_titles": [
+            "宪法一-判断类型标注"
+          ],
+          "status": "matched",
+          "best_similarity": 0.205204,
+          "recall": null,
+          "success": false,
+          "body_open": false,
+          "ant_vote_top1": 0.25
+        }
+      }
+    },
+    {
+      "id": "OOD-011",
+      "category": "synthetic_adversarial",
+      "split": "test",
+      "kind": "core",
+      "expect": "refuse",
+      "expected_node_ids": [],
+      "query": "光合作用的光反应在叶绿体哪个部位进行",
+      "arms": {
+        "route": {
+          "top": [],
+          "top_titles": [],
+          "status": "insufficient",
+          "best_similarity": 0.0,
+          "recall": null,
+          "success": true,
+          "body_open": true,
+          "ant_vote_top1": null
+        },
+        "lexical": {
+          "top": [],
+          "top_titles": [],
+          "status": "insufficient",
+          "best_similarity": 0.0,
+          "recall": null,
+          "success": true,
+          "body_open": true,
+          "ant_vote_top1": null
+        },
+        "route_shuffled": {
+          "top": [],
+          "top_titles": [],
+          "status": "insufficient",
+          "best_similarity": 0.0,
+          "recall": null,
+          "success": true,
+          "body_open": true,
+          "ant_vote_top1": null
+        },
+        "lexical_knownonly": {
+          "top": [],
+          "top_titles": [],
+          "status": "insufficient",
+          "best_similarity": 0.0,
+          "recall": null,
+          "success": true,
+          "body_open": true,
+          "ant_vote_top1": null
+        },
+        "route_knownonly": {
+          "top": [],
+          "top_titles": [],
+          "status": "insufficient",
+          "best_similarity": 0.0,
+          "recall": null,
+          "success": true,
+          "body_open": true,
+          "ant_vote_top1": null
+        }
+      }
+    },
+    {
+      "id": "OOD-012",
+      "category": "synthetic_adversarial",
+      "split": "test",
+      "kind": "core",
+      "expect": "refuse",
+      "expected_node_ids": [],
+      "query": "混凝土浇筑后养护几天才能上人承重",
+      "arms": {
+        "route": {
+          "top": [],
+          "top_titles": [],
+          "status": "insufficient",
+          "best_similarity": 0.0,
+          "recall": null,
+          "success": true,
+          "body_open": true,
+          "ant_vote_top1": null
+        },
+        "lexical": {
+          "top": [],
+          "top_titles": [],
+          "status": "insufficient",
+          "best_similarity": 0.0,
+          "recall": null,
+          "success": true,
+          "body_open": true,
+          "ant_vote_top1": null
+        },
+        "route_shuffled": {
+          "top": [],
+          "top_titles": [],
+          "status": "insufficient",
+          "best_similarity": 0.0,
+          "recall": null,
+          "success": true,
+          "body_open": true,
+          "ant_vote_top1": null
+        },
+        "lexical_knownonly": {
+          "top": [],
+          "top_titles": [],
+          "status": "insufficient",
+          "best_similarity": 0.0,
+          "recall": null,
+          "success": true,
+          "body_open": true,
+          "ant_vote_top1": null
+        },
+        "route_knownonly": {
+          "top": [],
+          "top_titles": [],
+          "status": "insufficient",
+          "best_similarity": 0.0,
+          "recall": null,
+          "success": true,
+          "body_open": true,
+          "ant_vote_top1": null
+        }
+      }
+    }
+  ],
+  "note": "全部数字来自临时副本实跑；源库只读不写。生产 refuse_floor 仍为 0.0。"
+}
