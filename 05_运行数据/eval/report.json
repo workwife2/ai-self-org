@@ -25,7 +25,7 @@
           58
         ],
         "status": "matched",
-        "ms": 0.382,
+        "ms": 0.223,
         "judge": {
           "recall": 1.0,
           "success": true,
@@ -41,7 +41,7 @@
           58
         ],
         "status": "matched",
-        "ms": 13.554,
+        "ms": 9.875,
         "run_id": 1,
         "cold": false,
         "candidates": 32,
@@ -83,7 +83,7 @@
           71
         ],
         "status": "matched",
-        "ms": 0.202,
+        "ms": 0.22,
         "judge": {
           "recall": 1.0,
           "success": true,
@@ -99,7 +99,7 @@
           60
         ],
         "status": "matched",
-        "ms": 5.959,
+        "ms": 6.642,
         "run_id": 2,
         "cold": false,
         "candidates": 32,
@@ -137,7 +137,7 @@
           68
         ],
         "status": "matched",
-        "ms": 0.22,
+        "ms": 0.188,
         "judge": {
           "recall": 1.0,
           "success": true,
@@ -149,7 +149,7 @@
           68
         ],
         "status": "matched",
-        "ms": 5.715,
+        "ms": 8.772,
         "run_id": 3,
         "cold": true,
         "candidates": 32,
@@ -164,7 +164,7 @@
         "status": "unknown",
         "top": [],
         "reason": "评测开始时 runs 表为 0 行，没有历史案例可复用",
-        "ms": 0.003,
+        "ms": 0.005,
         "judge": {
           "recall": 0.0,
           "success": false,
@@ -191,7 +191,7 @@
           17
         ],
         "status": "matched",
-        "ms": 0.191,
+        "ms": 0.295,
         "judge": {
           "recall": 1.0,
           "success": true,
@@ -207,7 +207,7 @@
           51
         ],
         "status": "matched",
-        "ms": 6.926,
+        "ms": 7.327,
         "run_id": 4,
         "cold": false,
         "candidates": 32,
@@ -222,7 +222,7 @@
         "status": "unknown",
         "top": [],
         "reason": "评测开始时 runs 表为 0 行，没有历史案例可复用",
-        "ms": 0.003,
+        "ms": 0.004,
         "judge": {
           "recall": 0.0,
           "success": false,
@@ -249,7 +249,7 @@
           57
         ],
         "status": "matched",
-        "ms": 0.247,
+        "ms": 0.249,
         "judge": {
           "recall": 1.0,
           "success": true,
@@ -265,7 +265,7 @@
           57
         ],
         "status": "matched",
-        "ms": 7.215,
+        "ms": 7.172,
         "run_id": 5,
         "cold": false,
         "candidates": 32,
@@ -280,7 +280,7 @@
         "status": "unknown",
         "top": [],
         "reason": "评测开始时 runs 表为 0 行，没有历史案例可复用",
-        "ms": 0.004,
+        "ms": 0.005,
         "judge": {
           "recall": 0.0,
           "success": false,
@@ -307,7 +307,7 @@
           19
         ],
         "status": "matched",
-        "ms": 0.27,
+        "ms": 0.328,
         "judge": {
           "recall": 1.0,
           "success": true,
@@ -323,7 +323,7 @@
           57
         ],
         "status": "matched",
-        "ms": 6.578,
+        "ms": 6.574,
         "run_id": 6,
         "cold": false,
         "candidates": 32,
@@ -338,7 +338,7 @@
         "status": "unknown",
         "top": [],
         "reason": "评测开始时 runs 表为 0 行，没有历史案例可复用",
-        "ms": 0.003,
+        "ms": 0.002,
         "judge": {
           "recall": 0.0,
           "success": false,
@@ -364,7 +364,7 @@
           68
         ],
         "status": "matched",
-        "ms": 0.196,
+        "ms": 0.132,
         "judge": {
           "recall": 1.0,
           "success": true,
@@ -379,7 +379,7 @@
           68
         ],
         "status": "matched",
-        "ms": 5.737,
+        "ms": 3.529,
         "run_id": 7,
         "cold": false,
         "candidates": 32,
@@ -394,7 +394,7 @@
         "status": "unknown",
         "top": [],
         "reason": "评测开始时 runs 表为 0 行，没有历史案例可复用",
-        "ms": 0.004,
+        "ms": 0.002,
         "judge": {
           "recall": 0.0,
           "success": false,
@@ -421,7 +421,7 @@
           26
         ],
         "status": "matched",
-        "ms": 0.15,
+        "ms": 0.122,
         "judge": {
           "recall": 1.0,
           "success": true,
@@ -437,7 +437,7 @@
           53
         ],
         "status": "matched",
-        "ms": 5.235,
+        "ms": 7.647,
         "run_id": 8,
         "cold": false,
         "candidates": 32,
@@ -477,7 +477,7 @@
           61
         ],
         "status": "matched",
-        "ms": 0.154,
+        "ms": 0.215,
         "judge": {
           "recall": 1.0,
           "success": true,
@@ -491,7 +491,7 @@
           61
         ],
         "status": "matched",
-        "ms": 6.623,
+        "ms": 6.798,
         "run_id": 9,
         "cold": false,
         "candidates": 32,
@@ -506,7 +506,7 @@
         "status": "unknown",
         "top": [],
         "reason": "评测开始时 runs 表为 0 行，没有历史案例可复用",
-        "ms": 0.002,
+        "ms": 0.003,
         "judge": {
           "recall": 0.0,
           "success": false,
@@ -531,7 +531,7 @@
           25
         ],
         "status": "matched",
-        "ms": 0.133,
+        "ms": 0.188,
         "judge": {
           "recall": 1.0,
           "success": true,
@@ -545,7 +545,7 @@
           25
         ],
         "status": "matched",
-        "ms": 9.154,
+        "ms": 6.947,
         "run_id": 10,
         "cold": false,
         "candidates": 32,
@@ -560,7 +560,7 @@
         "status": "unknown",
         "top": [],
         "reason": "评测开始时 runs 表为 0 行，没有历史案例可复用",
-        "ms": 0.003,
+        "ms": 0.004,
         "judge": {
           "recall": 0.0,
           "success": false,
@@ -587,7 +587,7 @@
           27
         ],
         "status": "matched",
-        "ms": 0.148,
+        "ms": 0.273,
         "judge": {
           "recall": 1.0,
           "success": true,
@@ -603,7 +603,7 @@
           19
         ],
         "status": "matched",
-        "ms": 7.827,
+        "ms": 5.842,
         "run_id": 11,
         "cold": true,
         "candidates": 32,
@@ -643,7 +643,7 @@
           14
         ],
         "status": "matched",
-        "ms": 0.268,
+        "ms": 0.201,
         "judge": {
           "recall": 1.0,
           "success": true,
@@ -657,7 +657,7 @@
           14
         ],
         "status": "matched",
-        "ms": 12.173,
+        "ms": 4.949,
         "run_id": 12,
         "cold": true,
         "candidates": 32,
@@ -672,7 +672,7 @@
         "status": "unknown",
         "top": [],
         "reason": "评测开始时 runs 表为 0 行，没有历史案例可复用",
-        "ms": 0.004,
+        "ms": 0.003,
         "judge": {
           "recall": 0.0,
           "success": false,
@@ -699,7 +699,7 @@
           59
         ],
         "status": "matched",
-        "ms": 0.293,
+        "ms": 0.196,
         "judge": {
           "recall": 1.0,
           "success": true,
@@ -715,7 +715,7 @@
           19
         ],
         "status": "matched",
-        "ms": 9.959,
+        "ms": 5.43,
         "run_id": 13,
         "cold": false,
         "candidates": 32,
@@ -753,7 +753,7 @@
           20
         ],
         "status": "matched",
-        "ms": 0.232,
+        "ms": 0.33,
         "judge": {
           "recall": 1.0,
           "success": true,
@@ -765,7 +765,7 @@
           20
         ],
         "status": "matched",
-        "ms": 6.824,
+        "ms": 5.585,
         "run_id": 14,
         "cold": true,
         "candidates": 32,
@@ -780,7 +780,7 @@
         "status": "unknown",
         "top": [],
         "reason": "评测开始时 runs 表为 0 行，没有历史案例可复用",
-        "ms": 0.003,
+        "ms": 0.002,
         "judge": {
           "recall": 0.0,
           "success": false,
@@ -804,7 +804,7 @@
           25
         ],
         "status": "matched",
-        "ms": 0.179,
+        "ms": 0.125,
         "judge": {
           "recall": 1.0,
           "success": true,
@@ -817,7 +817,7 @@
           25
         ],
         "status": "matched",
-        "ms": 5.057,
+        "ms": 3.756,
         "run_id": 15,
         "cold": true,
         "candidates": 32,
@@ -832,7 +832,7 @@
         "status": "unknown",
         "top": [],
         "reason": "评测开始时 runs 表为 0 行，没有历史案例可复用",
-        "ms": 0.005,
+        "ms": 0.002,
         "judge": {
           "recall": 0.0,
           "success": false,
@@ -857,7 +857,7 @@
           27
         ],
         "status": "matched",
-        "ms": 0.735,
+        "ms": 0.117,
         "judge": {
           "recall": 1.0,
           "success": true,
@@ -871,7 +871,7 @@
           27
         ],
         "status": "matched",
-        "ms": 10.382,
+        "ms": 4.139,
         "run_id": 16,
         "cold": true,
         "candidates": 32,
@@ -911,7 +911,7 @@
           57
         ],
         "status": "matched",
-        "ms": 0.367,
+        "ms": 0.531,
         "judge": {
           "recall": null,
           "success": false,
@@ -927,7 +927,7 @@
           68
         ],
         "status": "matched",
-        "ms": 10.026,
+        "ms": 5.803,
         "run_id": 17,
         "cold": true,
         "candidates": 32,
@@ -942,7 +942,7 @@
         "status": "unknown",
         "top": [],
         "reason": "评测开始时 runs 表为 0 行，没有历史案例可复用",
-        "ms": 0.003,
+        "ms": 0.004,
         "judge": {
           "recall": null,
           "success": true,
@@ -967,7 +967,7 @@
           14
         ],
         "status": "matched",
-        "ms": 0.311,
+        "ms": 0.231,
         "judge": {
           "recall": null,
           "success": false,
@@ -983,7 +983,7 @@
           14
         ],
         "status": "matched",
-        "ms": 8.598,
+        "ms": 5.326,
         "run_id": 18,
         "cold": true,
         "candidates": 32,
@@ -1017,7 +1017,7 @@
       "lexical": {
         "top": [],
         "status": "insufficient",
-        "ms": 0.033,
+        "ms": 0.034,
         "judge": {
           "recall": null,
           "success": true,
@@ -1027,7 +1027,7 @@
       "route": {
         "top": [],
         "status": "insufficient",
-        "ms": 5.158,
+        "ms": 2.106,
         "run_id": 19,
         "cold": true,
         "candidates": 56,
@@ -1042,7 +1042,7 @@
         "status": "unknown",
         "top": [],
         "reason": "评测开始时 runs 表为 0 行，没有历史案例可复用",
-        "ms": 0.003,
+        "ms": 0.001,
         "judge": {
           "recall": null,
           "success": true,
@@ -1065,7 +1065,7 @@
           27
         ],
         "status": "matched",
-        "ms": 0.19,
+        "ms": 0.12,
         "judge": {
           "recall": null,
           "success": false,
@@ -1079,7 +1079,7 @@
           27
         ],
         "status": "matched",
-        "ms": 9.866,
+        "ms": 4.912,
         "run_id": 20,
         "cold": true,
         "candidates": 32,
@@ -1094,7 +1094,7 @@
         "status": "unknown",
         "top": [],
         "reason": "评测开始时 runs 表为 0 行，没有历史案例可复用",
-        "ms": 0.003,
+        "ms": 0.004,
         "judge": {
           "recall": null,
           "success": true,
@@ -1118,7 +1118,7 @@
           "body_open_rate": 0.9,
           "refuse_accuracy": null,
           "false_answer_rate": null,
-          "avg_ms": 0.214,
+          "avg_ms": 0.216,
           "tool_success_rate": "unknown",
           "manual_fix_count": "unknown",
           "tokens": 0,
@@ -1135,7 +1135,7 @@
           "body_open_rate": 0.9,
           "refuse_accuracy": null,
           "false_answer_rate": null,
-          "avg_ms": 7.27,
+          "avg_ms": 7.128,
           "tool_success_rate": "unknown",
           "manual_fix_count": "unknown",
           "tokens": 0,
@@ -1174,7 +1174,7 @@
           "body_open_rate": 1.0,
           "refuse_accuracy": null,
           "false_answer_rate": null,
-          "avg_ms": 0.309,
+          "avg_ms": 0.207,
           "tool_success_rate": "unknown",
           "manual_fix_count": "unknown",
           "tokens": 0,
@@ -1191,7 +1191,7 @@
           "body_open_rate": 1.0,
           "refuse_accuracy": null,
           "false_answer_rate": null,
-          "avg_ms": 8.704,
+          "avg_ms": 4.95,
           "tool_success_rate": "unknown",
           "manual_fix_count": "unknown",
           "tokens": 0,
@@ -1230,7 +1230,7 @@
           "body_open_rate": 0.25,
           "refuse_accuracy": 0.25,
           "false_answer_rate": 0.75,
-          "avg_ms": 0.225,
+          "avg_ms": 0.229,
           "tool_success_rate": "unknown",
           "manual_fix_count": "unknown",
           "tokens": 0,
@@ -1247,7 +1247,7 @@
           "body_open_rate": 0.25,
           "refuse_accuracy": 0.25,
           "false_answer_rate": 0.75,
-          "avg_ms": 8.412,
+          "avg_ms": 4.537,
           "tool_success_rate": "unknown",
           "manual_fix_count": "unknown",
           "tokens": 0,

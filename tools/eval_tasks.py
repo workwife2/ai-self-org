@@ -379,6 +379,10 @@ def render_md(result: dict, summary: dict) -> str:
     L.append("- 20 条任务不足以支撑统计显著性，只能作为管线可用性的证据；")
     L.append("- 期望标签由执行者自标，未经第二人复核，存在标注者偏差；")
     L.append("- 工具成功率与人工修正次数无数据源，本轮为 unknown；")
+    L.append("- 合成类含 1 条空查询：空查询相似度恒为 0，必然判 `insufficient` 并判对，"
+             "是恒对项；把它计入拒答准确率会抬高该指标，真实拒答能力应按越界查询条数另算；")
+    L.append("- 拒答判据为 `best <= 0.0`，字符二元组检索在中文上几乎永不触发，"
+             "现状是没有拒答能力，而不是阈值偏松；")
     L.append("- `history` 策略用评测开始前的 runs 快照，快照为 0 行时判 unknown 而非 0 分。")
     L.append("")
     return "\n".join(L)
