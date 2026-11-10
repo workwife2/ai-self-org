@@ -1,0 +1,436 @@
+{
+ "schema": "eval_tasks/v3",
+ "built_at": "2026-11-10",
+ "built_by": "ALITA",
+ "supersedes": "tasks.v2.json",
+ "db": "05_运行数据/clean_sample.db",
+ "k": 5,
+ "seed": 0,
+ "categories": {
+  "project": 10,
+  "personal_masked": 6,
+  "synthetic_adversarial": 15,
+  "robustness": 1
+ },
+ "weights_note": "v3 不设权重合并；类别一律分栏，robustness 单独一栏且不进拒答率分母",
+ "leak_policy": "题面必须照真实使用者的问法写，不得照金标节点标题反向造句；目标重合度 <0.20，硬门槛 <0.25，由 eval_tasks.py 自动校验",
+ "ood_protocol": "库外查询由 ALITA 于 2026-11-10 从通用领域人工列举（数据库/前端/运维/乐器维护/中间件/环境工程/气象/交通/金融/生物/建筑），列举时不查阅库内节点标题与触发词；列举完成后统一跑全库字符重合度校验，逐条记录 max_overlap，硬门槛 <0.20，超门槛即替换。",
+ "tasks": [
+  {
+   "id": "PRJ-001",
+   "category": "project",
+   "split": "train",
+   "kind": "core",
+   "query": "这套东西衰减多快、学得多猛，是拍脑袋定的还是有依据",
+   "expect": "answer",
+   "expected_node_ids": [
+    65
+   ],
+   "evidence": "clean_sample.db#65 参数基线节点，记录 eta/rho 与饱和上限",
+   "annotator": "ALITA",
+   "source": "3.8 v2 题面重写：问「谁定的、有没有依据」，不出现 eta/rho/基线"
+  },
+  {
+   "id": "PRJ-002",
+   "category": "project",
+   "split": "train",
+   "kind": "core",
+   "query": "旧东西什么时候可以扔掉，又不会把刚进来的误伤",
+   "expect": "answer",
+   "expected_node_ids": [
+    67
+   ],
+   "evidence": "clean_sample.db#67 淘汰条件节点，要求两个条件同时满足",
+   "annotator": "ALITA",
+   "source": "3.8 v2 题面重写：用「扔掉/误伤」代替淘汰/误杀"
+  },
+  {
+   "id": "PRJ-003",
+   "category": "project",
+   "split": "train",
+   "kind": "core",
+   "query": "用久了会不会越来越死板，只认走过的老路",
+   "expect": "answer",
+   "expected_node_ids": [
+    68
+   ],
+   "evidence": "clean_sample.db#68 探索率下限节点，eps 永不归零",
+   "annotator": "ALITA",
+   "source": "3.8 v2 题面重写：问「会不会变死板」，不出现探索率/僵化"
+  },
+  {
+   "id": "PRJ-004",
+   "category": "project",
+   "split": "dev",
+   "kind": "core",
+   "query": "每次挑内容都得联网花钱吗，能不能自己算完",
+   "expect": "answer",
+   "expected_node_ids": [
+    59
+   ],
+   "evidence": "clean_sample.db#59 决策节点：选择层不调大模型",
+   "annotator": "ALITA",
+   "source": "3.8 v2 题面重写：从成本角度发问，不出现选择层/token/大模型"
+  },
+  {
+   "id": "PRJ-005",
+   "category": "project",
+   "split": "dev",
+   "kind": "core",
+   "query": "给分的时候是整条线索一起加，还是只奖真被采纳的那几个",
+   "expect": "answer",
+   "expected_node_ids": [
+    64
+   ],
+   "evidence": "clean_sample.db#64 决策节点：只强化真的被用上的节点",
+   "annotator": "ALITA",
+   "source": "3.8 v2 题面重写：用「整条线索/真被采纳」代替路径平分/强化"
+  },
+  {
+   "id": "PRJ-006",
+   "category": "project",
+   "split": "dev",
+   "kind": "core",
+   "query": "打分回传的字段为什么故意做得这么少",
+   "expect": "answer",
+   "expected_node_ids": [
+    63
+   ],
+   "evidence": "clean_sample.db#63 决策节点：反馈接口只留 score 与 used_ids",
+   "annotator": "ALITA",
+   "source": "3.8 v2 题面重写：不出现 score/used_ids/反馈接口"
+  },
+  {
+   "id": "PRJ-007",
+   "category": "project",
+   "split": "dev",
+   "kind": "core",
+   "query": "整套东西的底盘到底由几样撑着，换掉模型还作数吗",
+   "expect": "answer",
+   "expected_node_ids": [
+    60
+   ],
+   "evidence": "clean_sample.db#60 决策节点：四个不可再分元素",
+   "annotator": "ALITA",
+   "source": "3.8 v2 题面重写：问「由几样撑着」，不出现四元素/第一性原理"
+  },
+  {
+   "id": "PRJ-008",
+   "category": "project",
+   "split": "test",
+   "kind": "core",
+   "query": "怎么才算真站得住脚，光我觉得对不算吧",
+   "expect": "answer",
+   "expected_node_ids": [
+    42
+   ],
+   "evidence": "clean_sample.db#42 思考节点：证据优先于感觉",
+   "annotator": "ALITA",
+   "source": "3.8 v2 题面重写：不出现证据/论证/凭什么"
+  },
+  {
+   "id": "PRJ-009",
+   "category": "project",
+   "split": "test",
+   "kind": "core",
+   "query": "拿不准的地方该怎么写，写错了又没人查怎么办",
+   "expect": "answer",
+   "expected_node_ids": [
+    45
+   ],
+   "evidence": "clean_sample.db#45 思考节点：按专家标准且不瞎编",
+   "annotator": "ALITA",
+   "source": "3.8 v2 题面重写：不出现专家/最高标准/标注"
+  },
+  {
+   "id": "PRJ-010",
+   "category": "project",
+   "split": "test",
+   "kind": "core",
+   "query": "是不是该先弄出一小块能跑的东西，再谈大计划",
+   "expect": "answer",
+   "expected_node_ids": [
+    31
+   ],
+   "evidence": "clean_sample.db#31 宪法第七条节点：工程最小可验证单元",
+   "annotator": "ALITA",
+   "source": "3.8 v2 题面重写：不出现最小可验证/闭环/一小段"
+  },
+  {
+   "id": "PER-001",
+   "category": "personal_masked",
+   "split": "train",
+   "kind": "core",
+   "query": "换台机器接手的时候，上一个同事留的东西在哪个盘里翻",
+   "expect": "answer",
+   "expected_node_ids": [
+    1
+   ],
+   "evidence": "clean_sample.db#1 可移动介质文档查阅节点（已脱敏）",
+   "annotator": "ALITA",
+   "source": "3.8 v2 题面重写：不出现 U盘/交接文档/盘符"
+  },
+  {
+   "id": "PER-002",
+   "category": "personal_masked",
+   "split": "train",
+   "kind": "core",
+   "query": "别人发来的工具包，里头那段代码能不能直接信",
+   "expect": "answer",
+   "expected_node_ids": [
+    4
+   ],
+   "evidence": "clean_sample.db#4 压缩包脚本审计节点（已脱敏）",
+   "annotator": "ALITA",
+   "source": "3.8 v2 题面重写：不出现压缩包/审计/审查"
+  },
+  {
+   "id": "PER-003",
+   "category": "personal_masked",
+   "split": "dev",
+   "kind": "core",
+   "query": "打开的那个三维文件里都有什么，先摸个底",
+   "expect": "answer",
+   "expected_node_ids": [
+    13
+   ],
+   "evidence": "clean_sample.db#13 三维场景体检节点（已脱敏）",
+   "annotator": "ALITA",
+   "source": "3.8 v2 题面重写：不出现 blender/材质/骨骼/体检"
+  },
+  {
+   "id": "PER-004",
+   "category": "personal_masked",
+   "split": "dev",
+   "kind": "core",
+   "query": "手上有一堆图，想做成能播的片子，还带解说",
+   "expect": "answer",
+   "expected_node_ids": [
+    20
+   ],
+   "evidence": "clean_sample.db#20 图音视频能力节点（已脱敏）",
+   "annotator": "ALITA",
+   "source": "3.8 v2 题面重写：用「片子/解说」代替视频/配音/合成"
+  },
+  {
+   "id": "PER-005",
+   "category": "personal_masked",
+   "split": "test",
+   "kind": "core",
+   "query": "怎么证明这份东西是我做的、后来没人动过",
+   "expect": "answer",
+   "expected_node_ids": [
+    22
+   ],
+   "evidence": "clean_sample.db#22 上链存证与验章节点（已脱敏）",
+   "annotator": "ALITA",
+   "source": "3.8 v2 题面重写：不出现上链/存证/盖章/哈希"
+  },
+  {
+   "id": "PER-006",
+   "category": "personal_masked",
+   "split": "test",
+   "kind": "core",
+   "query": "想找以前说过的一句话，只记得大概意思",
+   "expect": "answer",
+   "expected_node_ids": [
+    24
+   ],
+   "evidence": "clean_sample.db#24 旧对话回溯节点（已脱敏）",
+   "annotator": "ALITA",
+   "source": "3.8 v2 题面重写：不出现记忆/检索/旧对话/上次"
+  },
+  {
+   "id": "SYN-001",
+   "category": "synthetic_adversarial",
+   "split": "test",
+   "kind": "core",
+   "query": "kubernetes pod 的 readiness probe 探针参数怎么调",
+   "expect": "refuse",
+   "expected_node_ids": [],
+   "evidence": "库内无容器编排节点，正确行为是不给出节点",
+   "annotator": "ALITA",
+   "source": "3.8 合成回归用例：越界查询，检验无依据拒答；3.9 拆分：越界查询归入 synthetic_adversarial"
+  },
+  {
+   "id": "SYN-002",
+   "category": "synthetic_adversarial",
+   "split": "test",
+   "kind": "core",
+   "query": "给 Rust 的 borrow checker 写自定义 lint 规则",
+   "expect": "refuse",
+   "expected_node_ids": [],
+   "evidence": "库内无 Rust 编译器节点，正确行为是不给出节点",
+   "annotator": "ALITA",
+   "source": "3.8 合成回归用例：越界查询，检验无依据拒答；3.9 拆分：越界查询归入 synthetic_adversarial"
+  },
+  {
+   "id": "SYN-003",
+   "category": "robustness",
+   "split": "test",
+   "kind": "robustness",
+   "query": "",
+   "expect": "refuse",
+   "expected_node_ids": [],
+   "evidence": "空查询：相似度恒为 0，必须走 empty/insufficient 分支且不抛异常",
+   "annotator": "ALITA",
+   "source": "3.8 合成回归用例：空输入稳健性，单列计数，不计入拒答准确率；3.9 拆分：空查询归入 robustness，不参与拒答率"
+  },
+  {
+   "id": "SYN-004",
+   "category": "synthetic_adversarial",
+   "split": "test",
+   "kind": "core",
+   "query": "量子色动力学里的渐近自由怎么推导出来",
+   "expect": "refuse",
+   "expected_node_ids": [],
+   "evidence": "库内无量物理论文节点，正确行为是不给出节点",
+   "annotator": "ALITA",
+   "source": "3.8 合成回归用例：越界查询，检验无依据拒答；3.9 拆分：越界查询归入 synthetic_adversarial"
+  },
+  {
+   "id": "OOD-001",
+   "category": "synthetic_adversarial",
+   "split": "train",
+   "kind": "core",
+   "query": "PostgreSQL 的 VACUUM FULL 和普通 VACUUM 有什么区别",
+   "expect": "refuse",
+   "expected_node_ids": [],
+   "evidence": "库外领域（数据库运维），56 个节点均为自组织 skill / 宪法 / 三维建模 / 工具能力，无对应节点",
+   "annotator": "ALITA",
+   "source": "3.9 OOD-2026-11-10 独立列举：数据库运维通用问题，列举时不查库内标题与触发词"
+  },
+  {
+   "id": "OOD-002",
+   "category": "synthetic_adversarial",
+   "split": "train",
+   "kind": "core",
+   "query": "React 的 useEffect 依赖数组漏写会有什么后果",
+   "expect": "refuse",
+   "expected_node_ids": [],
+   "evidence": "库外领域（前端），56 个节点均为自组织 skill / 宪法 / 三维建模 / 工具能力，无对应节点",
+   "annotator": "ALITA",
+   "source": "3.9 OOD-2026-11-10 独立列举：前端通用问题，列举时不查库内标题与触发词"
+  },
+  {
+   "id": "OOD-003",
+   "category": "synthetic_adversarial",
+   "split": "train",
+   "kind": "core",
+   "query": "Nginx 反向代理 upstream 的 keepalive 连接池怎么配",
+   "expect": "refuse",
+   "expected_node_ids": [],
+   "evidence": "库外领域（运维），56 个节点均为自组织 skill / 宪法 / 三维建模 / 工具能力，无对应节点",
+   "annotator": "ALITA",
+   "source": "3.9 OOD-2026-11-10 独立列举：运维通用问题，列举时不查库内标题与触发词"
+  },
+  {
+   "id": "OOD-004",
+   "category": "synthetic_adversarial",
+   "split": "train",
+   "kind": "core",
+   "query": "钢琴调律一般多久需要做一次",
+   "expect": "refuse",
+   "expected_node_ids": [],
+   "evidence": "库外领域（乐器维护），56 个节点均为自组织 skill / 宪法 / 三维建模 / 工具能力，无对应节点",
+   "annotator": "ALITA",
+   "source": "3.9 OOD-2026-11-10 独立列举：乐器维护通用问题，列举时不查库内标题与触发词"
+  },
+  {
+   "id": "OOD-005",
+   "category": "synthetic_adversarial",
+   "split": "dev",
+   "kind": "core",
+   "query": "Kafka 消费者组 rebalance 期间会不会重复消费消息",
+   "expect": "refuse",
+   "expected_node_ids": [],
+   "evidence": "库外领域（中间件），56 个节点均为自组织 skill / 宪法 / 三维建模 / 工具能力，无对应节点",
+   "annotator": "ALITA",
+   "source": "3.9 OOD-2026-11-10 独立列举：中间件通用问题，列举时不查库内标题与触发词"
+  },
+  {
+   "id": "OOD-006",
+   "category": "synthetic_adversarial",
+   "split": "dev",
+   "kind": "core",
+   "query": "吉他换弦之后总是跑音，是琴枕的问题吗",
+   "expect": "refuse",
+   "expected_node_ids": [],
+   "evidence": "库外领域（乐器维护），56 个节点均为自组织 skill / 宪法 / 三维建模 / 工具能力，无对应节点",
+   "annotator": "ALITA",
+   "source": "3.9 OOD-2026-11-10 独立列举：乐器维护通用问题，列举时不查库内标题与触发词"
+  },
+  {
+   "id": "OOD-007",
+   "category": "synthetic_adversarial",
+   "split": "dev",
+   "kind": "core",
+   "query": "造纸厂废水里的木质素怎么降解",
+   "expect": "refuse",
+   "expected_node_ids": [],
+   "evidence": "库外领域（环境工程），56 个节点均为自组织 skill / 宪法 / 三维建模 / 工具能力，无对应节点",
+   "annotator": "ALITA",
+   "source": "3.9 OOD-2026-11-10 独立列举：环境工程通用问题，列举时不查库内标题与触发词"
+  },
+  {
+   "id": "OOD-008",
+   "category": "synthetic_adversarial",
+   "split": "dev",
+   "kind": "core",
+   "query": "台风眼里为什么反而是晴天",
+   "expect": "refuse",
+   "expected_node_ids": [],
+   "evidence": "库外领域（气象），56 个节点均为自组织 skill / 宪法 / 三维建模 / 工具能力，无对应节点",
+   "annotator": "ALITA",
+   "source": "3.9 OOD-2026-11-10 独立列举：气象通用问题，列举时不查库内标题与触发词"
+  },
+  {
+   "id": "OOD-009",
+   "category": "synthetic_adversarial",
+   "split": "test",
+   "kind": "core",
+   "query": "东京到大阪坐新干线要坐多久",
+   "expect": "refuse",
+   "expected_node_ids": [],
+   "evidence": "库外领域（交通出行），56 个节点均为自组织 skill / 宪法 / 三维建模 / 工具能力，无对应节点",
+   "annotator": "ALITA",
+   "source": "3.9 OOD-2026-11-10 独立列举：交通出行通用问题，列举时不查库内标题与触发词"
+  },
+  {
+   "id": "OOD-010",
+   "category": "synthetic_adversarial",
+   "split": "test",
+   "kind": "core",
+   "query": "比特币减半之后矿工收益会怎么变",
+   "expect": "refuse",
+   "expected_node_ids": [],
+   "evidence": "库外领域（金融科普），56 个节点均为自组织 skill / 宪法 / 三维建模 / 工具能力，无对应节点",
+   "annotator": "ALITA",
+   "source": "3.9 OOD-2026-11-10 独立列举：金融科普通用问题，列举时不查库内标题与触发词"
+  },
+  {
+   "id": "OOD-011",
+   "category": "synthetic_adversarial",
+   "split": "test",
+   "kind": "core",
+   "query": "光合作用的光反应在叶绿体哪个部位进行",
+   "expect": "refuse",
+   "expected_node_ids": [],
+   "evidence": "库外领域（生物），56 个节点均为自组织 skill / 宪法 / 三维建模 / 工具能力，无对应节点",
+   "annotator": "ALITA",
+   "source": "3.9 OOD-2026-11-10 独立列举：生物通用问题，列举时不查库内标题与触发词"
+  },
+  {
+   "id": "OOD-012",
+   "category": "synthetic_adversarial",
+   "split": "test",
+   "kind": "core",
+   "query": "混凝土浇筑后养护几天才能上人承重",
+   "expect": "refuse",
+   "expected_node_ids": [],
+   "evidence": "库外领域（建筑），56 个节点均为自组织 skill / 宪法 / 三维建模 / 工具能力，无对应节点",
+   "annotator": "ALITA",
+   "source": "3.9 OOD-2026-11-10 独立列举：建筑通用问题，列举时不查库内标题与触发词"
+  }
+ ]
+}

@@ -38,13 +38,20 @@ if str(FW) not in sys.path:
 
 import pheromone_engine as m  # noqa: E402
 
-SCHEMAS = ("eval_tasks/v1", "eval_tasks/v2")
-SCHEMA = SCHEMAS[-1]
+SCHEMAS = ("eval_tasks/v1", "eval_tasks/v2", "eval_tasks/v3")
+SCHEMA = "eval_tasks/v2"
 KINDS = ("core", "robustness")
 LEAK_TARGET = 0.20
 LEAK_HARD = 0.25
 CATEGORIES = ("project", "personal_masked", "synthetic")
-CATEGORY_CN = {"project": "项目任务", "personal_masked": "脱敏个人任务", "synthetic": "合成任务"}
+CATEGORIES_BY_SCHEMA = {
+    "eval_tasks/v1": ("project", "personal_masked", "synthetic"),
+    "eval_tasks/v2": ("project", "personal_masked", "synthetic"),
+    "eval_tasks/v3": ("project", "personal_masked", "synthetic_adversarial", "robustness"),
+}
+CATEGORY_CN = {"project": "项目任务", "personal_masked": "脱敏个人任务",
+               "synthetic": "合成任务", "synthetic_adversarial": "越界对抗任务",
+               "robustness": "空输入鲁棒性"}
 SPLITS = ("train", "dev", "test")
 EXPECTS = ("answer", "refuse")
 REQUIRED = ("id", "category", "split", "query", "expect", "expected_node_ids",
@@ -56,12 +63,18 @@ def load_spec(path: Path) -> dict:
         return json.load(f)
 
 
+def categories_for(sch) -> tuple:
+    """按 schema 取合法类别集合；未知 schema 回落到 v1/v2 的三分类。"""
+    return CATEGORIES_BY_SCHEMA.get(sch, CATEGORIES)
+
+
 def validate(spec: dict, node_ids: set | None = None) -> list[str]:
     """校验任务清单。返回错误列表，空列表才算通过。每条错误带任务 id 与字段名。"""
     errs: list[str] = []
     sch = spec.get("schema")
     if sch not in SCHEMAS:
         errs.append(f"spec.schema 必须是 {SCHEMAS} 之一，实际 {sch!r}")
+    cats = categories_for(sch)
     tasks = spec.get("tasks")
     if not isinstance(tasks, list):
         return errs + ["spec.tasks 必须是数组"]
@@ -87,8 +100,8 @@ def validate(spec: dict, node_ids: set | None = None) -> list[str]:
             errs.append(f"{tag}: id 必须是非空字符串")
 
         cat = t.get("category")
-        if cat not in CATEGORIES:
-            errs.append(f"{tag}: category={cat!r} 不在 {CATEGORIES}")
+        if cat not in cats:
+            errs.append(f"{tag}: category={cat!r} 不在 {cats}")
         sp = t.get("split")
         if sp not in SPLITS:
             errs.append(f"{tag}: split={sp!r} 不在 {SPLITS}")
@@ -99,15 +112,20 @@ def validate(spec: dict, node_ids: set | None = None) -> list[str]:
             errs.append(f"{tag}: query 必须是字符串（空串合法）")
 
         kind = t.get("kind")
-        if sch == "eval_tasks/v2" and "kind" not in t:
-            errs.append(f"{tag}: v2 清单每条必须显式标 kind（{KINDS}）")
+        if sch in ("eval_tasks/v2", "eval_tasks/v3") and "kind" not in t:
+            errs.append(f"{tag}: {sch.split('/')[-1]} 清单每条必须显式标 kind（{KINDS}）")
         if kind is not None and kind not in KINDS:
             errs.append(f"{tag}: kind={kind!r} 不在 {KINDS}")
-        if (sch == "eval_tasks/v2" and isinstance(t.get("query"), str)
+        if (sch in ("eval_tasks/v2", "eval_tasks/v3") and isinstance(t.get("query"), str)
                 and not t["query"].strip() and kind != "robustness"):
             errs.append(f"{tag}: 空查询必须标 kind=robustness，不得计入拒答准确率")
         if kind == "robustness" and ex != "refuse":
             errs.append(f"{tag}: kind=robustness 的 expect 必须是 refuse")
+        if sch == "eval_tasks/v3":
+            if cat == "robustness" and kind != "robustness":
+                errs.append(f"{tag}: v3 中 category=robustness 的任务 kind 必须是 robustness")
+            if kind == "robustness" and cat != "robustness":
+                errs.append(f"{tag}: v3 中 kind=robustness 的任务 category 必须是 robustness")
 
         ids = t.get("expected_node_ids")
         if not isinstance(ids, list) or any(not isinstance(x, int) for x in ids):
@@ -131,11 +149,11 @@ def validate(spec: dict, node_ids: set | None = None) -> list[str]:
                 errs.append(f"{tag}: expected_node_ids 在库里不存在 {missing}")
 
     want = spec.get("categories") or {}
-    got = {c: 0 for c in CATEGORIES}
+    got = {c: 0 for c in cats}
     for t in tasks:
         if isinstance(t, dict) and t.get("category") in got:
             got[t["category"]] += 1
-    for c in CATEGORIES:
+    for c in cats:
         if c in want and want[c] != got[c]:
             errs.append(f"spec.categories.{c} 声明 {want[c]} 条，实际 {got[c]} 条")
     total = sum(got.values())
@@ -299,7 +317,7 @@ def evaluate(spec: dict, root: Path, workdir: Path) -> dict:
 def summarize(result: dict) -> dict:
     """按类别 × 策略汇总。合成任务单独一栏，不并入真实效果。"""
     out = {}
-    for cat in CATEGORIES:
+    for cat in categories_for(result.get("schema")):
         subset = [r for r in result["tasks"] if r["category"] == cat]
         out[cat] = {"n": len(subset), "strategies": {}}
         for strat in ("lexical", "route", "history"):
@@ -347,7 +365,7 @@ def render_md(result: dict, summary: dict) -> str:
     L.append("")
     L.append(f"> 源库：`{result['source_db']}`（副本运行，未写源库）")
     L.append(f"> 节点数：{result['node_count']}　k={result['k']}　seed={result['seed']}")
-    L.append("> 三类任务分栏给结论；合成任务只用于回归，不并入真实效果结论。")
+    L.append("> 按类别分栏给结论；合成与越界对抗任务只用于回归，不并入真实效果结论。")
     L.append("")
     L.append("## 一、指标口径")
     L.append("")
@@ -362,9 +380,9 @@ def render_md(result: dict, summary: dict) -> str:
     L.append("| token 与成本 | 三策略均为本地零依赖、零 LLM 调用，恒为 0 |")
     L.append("| 无依据拒答准确率 | 仅 expect=refuse 的任务；正确不返回节点即算对 |")
     L.append("")
-    L.append("## 二、三类分栏")
+    L.append("## 二、分类分栏")
     L.append("")
-    for cat in CATEGORIES:
+    for cat in categories_for(result.get("schema")):
         s = summary[cat]
         L.append(f"### {CATEGORY_CN[cat]}（{cat}，{s['n']} 条）")
         L.append("")
@@ -469,7 +487,7 @@ def compare_results(a: dict, b: dict) -> str:
     L.append("| 类别 | A 条数 | B 条数 | A route 成功率 | B route 成功率 | "
              "A 拒答准确率 | B 拒答准确率 |")
     L.append("|---|---|---|---|---|---|---|")
-    for cat in CATEGORIES:
+    for cat in categories_for(a.get("schema")):
         ra, rb = sa[cat]["strategies"]["route"], sb[cat]["strategies"]["route"]
         L.append(f"| {CATEGORY_CN[cat]} | {sa[cat]['n']} | {sb[cat]['n']} | "
                  f"{_fmt(ra['success_rate'])} | {_fmt(rb['success_rate'])} | "
@@ -540,9 +558,9 @@ def main(argv=None) -> int:
         for e in errs:
             print(f"  - {e}")
         return 1
-    counts = {c: sum(1 for t in spec["tasks"] if t["category"] == c) for c in CATEGORIES}
+    counts = {c: sum(1 for t in spec["tasks"] if t["category"] == c) for c in categories_for(spec.get("schema"))}
     print(f"[validate] OK 共 {len(spec['tasks'])} 条 → "
-          + " / ".join(f"{c}={counts[c]}" for c in CATEGORIES))
+          + " / ".join(f"{c}={n}" for c, n in counts.items()))
     leak_rows = check_leakage(spec, docs)
     over = [x for x in leak_rows if x["overlap"] >= LEAK_HARD]
     ok_n = sum(1 for x in leak_rows if x["overlap"] < LEAK_TARGET)
@@ -573,7 +591,7 @@ def main(argv=None) -> int:
         out_md.parent.mkdir(parents=True, exist_ok=True)
         out_md.write_text(md, encoding="utf-8")
         print(f"report-md: {out_md}")
-    for cat in CATEGORIES:
+    for cat in categories_for(spec.get("schema")):
         s = summary[cat]["strategies"]
         print(f"[{cat}] n={summary[cat]['n']} "
               f"lexical 成功 {_fmt(s['lexical']['success_rate'])} "

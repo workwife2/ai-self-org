@@ -279,6 +279,74 @@ def main():
               all(k in md2 for k in ("项目任务", "脱敏个人任务", "合成任务", "泄漏达标")),
               md2[:60])
 
+        # P1-08 v3：越界对抗与空输入鲁棒性分栏，旧 v2 清单行为不动
+        v3base = [
+            task("X-1", "project", "train", "夹具节点 3：单元测试", "answer", [ids[2]], kind="core"),
+            task("X-2", "synthetic_adversarial", "test", "zzz 完全不相关的越界问题 qqq", "refuse", [], kind="core"),
+            task("X-3", "robustness", "test", "", "refuse", [], kind="robustness"),
+        ]
+        v3spec = dict(spec_of(v3base, db), schema="eval_tasks/v3",
+                      categories={"project": 1, "synthetic_adversarial": 1, "robustness": 1})
+        x1 = ev.validate(v3spec, node_ids)
+        check("X1 v3 合法清单（越界对抗 + 空输入鲁棒性）校验通过", x1 == [], x1)
+
+        x2 = ev.validate(dict(v3spec, tasks=[v3base[0],
+                                             dict(v3base[1], category="synthetic"),
+                                             v3base[2]]), node_ids)
+        check("X2 v3 拒收未拆分的旧类别 synthetic",
+              any("category" in e for e in x2), x2)
+
+        x3 = ev.validate(dict(v3spec, tasks=[v3base[0], v3base[1],
+                                             dict(v3base[2], kind="core")]), node_ids)
+        check("X3 v3 空查询必须标 kind=robustness",
+              any("kind" in e for e in x3), x3)
+
+        x4 = ev.validate(dict(v3spec, tasks=[{k: v for k, v in v3base[0].items() if k != "kind"},
+                                             v3base[1], v3base[2]]), node_ids)
+        check("X4 v3 缺 kind 报错且能定位到任务 id",
+              any("X-1" in e and "kind" in e for e in x4), x4)
+
+        x5 = ev.validate({"schema": "eval_tasks/v2", "db": str(db),
+                          "categories": {"project": 1, "robustness": 1},
+                          "tasks": [dict(base[0], kind="core"),
+                                    dict(base[3], category="robustness", kind="robustness")]},
+                         node_ids)
+        check("X5 v2 行为未变：仍拒收 robustness 类别",
+              any("category" in e for e in x5), x5)
+
+        check("X6 类别集合按 schema 分派",
+              ev.categories_for("eval_tasks/v2") == ("project", "personal_masked", "synthetic")
+              and ev.categories_for("eval_tasks/v3")
+              == ("project", "personal_masked", "synthetic_adversarial", "robustness"),
+              (ev.categories_for("eval_tasks/v2"), ev.categories_for("eval_tasks/v3")))
+
+        w3 = td / "w3"
+        w3.mkdir()
+        out3 = ev.evaluate(dict(v3spec, db=str(db)), td, w3)
+        sm3 = ev.summarize(out3)
+        ra3 = sm3["synthetic_adversarial"]["strategies"]["route"]
+        check("X7 v3 拒答率分母不含 robustness", ra3["n_refuse"] == 1, ra3["n_refuse"])
+        check("X8 v3 按四类分栏且空查询单列",
+              set(sm3) == {"project", "personal_masked", "synthetic_adversarial", "robustness"}
+              and sm3["robustness"]["strategies"]["route"]["n_robustness"] == 1,
+              (sorted(sm3), sm3["robustness"]["strategies"]["route"]["n_robustness"]))
+        md3 = ev.compare_results(out3, out3)
+        check("X9 并列报告含越界对抗与空输入两栏",
+              all(k in md3 for k in ("越界对抗任务", "空输入鲁棒性")), md3[:80])
+
+        import refusal_study as rs  # noqa: E402
+        check("X10 拒答研究只把 robustness 排除出分母",
+              rs.EXCLUDED == {"robustness"}, rs.EXCLUDED)
+        rl = rs.rules()
+        check("X11 对照规则不少于 4 种且含生产判据族",
+              len(rl) >= 4 and any("best" in n for n, _, _, _ in rl), [r[0] for r in rl])
+        rows = rs.collect(dict(v3spec, db=str(db)), td)
+        feats = ("best", "second", "margin", "ratio", "doc_cov", "title_cov", "trig_cov")
+        check("X12 特征采集：空查询单列跳过，其余条目标齐全",
+              [r["skipped"] for r in rows] == [False, False, True]
+              and all(f in rows[0] for f in feats),
+              [r["skipped"] for r in rows])
+
         print(f"\n通过 {len(PASS)} 项 / 失败 {len(FAIL)} 项")
         if FAIL:
             print("失败项：" + "；".join(FAIL))

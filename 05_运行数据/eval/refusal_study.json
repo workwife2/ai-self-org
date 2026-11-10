@@ -1,0 +1,1529 @@
+{
+ "schema": "refusal_study/v1",
+ "built_at": "2026-11-10",
+ "built_by": "ALITA",
+ "spec": "05_运行数据/eval/tasks.v3.json",
+ "prod_refuse_floor": 0.0,
+ "note": "全部为离线模拟：只读源库副本，未改生产默认 refuse_floor",
+ "excluded_categories": [
+  "robustness"
+ ],
+ "n_tasks": 32,
+ "n_skipped": 1,
+ "rows": [
+  {
+   "id": "PRJ-001",
+   "category": "project",
+   "split": "train",
+   "expect": "answer",
+   "query": "这套东西衰减多快、学得多猛，是拍脑袋定的还是有依据",
+   "skipped": false,
+   "gold": [
+    65
+   ],
+   "top1": 1,
+   "best": 0.0,
+   "second": 0.0,
+   "margin": 0.0,
+   "ratio": 1.0,
+   "title_cov": 0.0,
+   "trig_cov": 0.0,
+   "doc_cov": 0.0
+  },
+  {
+   "id": "PRJ-002",
+   "category": "project",
+   "split": "train",
+   "expect": "answer",
+   "query": "旧东西什么时候可以扔掉，又不会把刚进来的误伤",
+   "skipped": false,
+   "gold": [
+    67
+   ],
+   "top1": 42,
+   "best": 0.03915,
+   "second": 0.032363,
+   "margin": 0.006787,
+   "ratio": 1.209729,
+   "title_cov": 0.0,
+   "trig_cov": 0.05,
+   "doc_cov": 0.05
+  },
+  {
+   "id": "PRJ-003",
+   "category": "project",
+   "split": "train",
+   "expect": "answer",
+   "query": "用久了会不会越来越死板，只认走过的老路",
+   "skipped": false,
+   "gold": [
+    68
+   ],
+   "top1": 1,
+   "best": 0.0,
+   "second": 0.0,
+   "margin": 0.0,
+   "ratio": 1.0,
+   "title_cov": 0.0,
+   "trig_cov": 0.0,
+   "doc_cov": 0.0
+  },
+  {
+   "id": "PRJ-004",
+   "category": "project",
+   "split": "dev",
+   "expect": "answer",
+   "query": "每次挑内容都得联网花钱吗，能不能自己算完",
+   "skipped": false,
+   "gold": [
+    59
+   ],
+   "top1": 7,
+   "best": 0.043456,
+   "second": 0.041918,
+   "margin": 0.001538,
+   "ratio": 1.036681,
+   "title_cov": 0.0556,
+   "trig_cov": 0.0556,
+   "doc_cov": 0.0556
+  },
+  {
+   "id": "PRJ-005",
+   "category": "project",
+   "split": "dev",
+   "expect": "answer",
+   "query": "给分的时候是整条线索一起加，还是只奖真被采纳的那几个",
+   "skipped": false,
+   "gold": [
+    64
+   ],
+   "top1": 64,
+   "best": 0.066875,
+   "second": 0.0,
+   "margin": 0.066875,
+   "ratio": 66875163.918023,
+   "title_cov": 0.0417,
+   "trig_cov": 0.0417,
+   "doc_cov": 0.0833
+  },
+  {
+   "id": "PRJ-006",
+   "category": "project",
+   "split": "dev",
+   "expect": "answer",
+   "query": "打分回传的字段为什么故意做得这么少",
+   "skipped": false,
+   "gold": [
+    63
+   ],
+   "top1": 42,
+   "best": 0.04388,
+   "second": 0.036273,
+   "margin": 0.007607,
+   "ratio": 1.209729,
+   "title_cov": 0.0,
+   "trig_cov": 0.0625,
+   "doc_cov": 0.0625
+  },
+  {
+   "id": "PRJ-007",
+   "category": "project",
+   "split": "dev",
+   "expect": "answer",
+   "query": "整套东西的底盘到底由几样撑着，换掉模型还作数吗",
+   "skipped": false,
+   "gold": [
+    60
+   ],
+   "top1": 15,
+   "best": 0.027925,
+   "second": 0.025098,
+   "margin": 0.002827,
+   "ratio": 1.112642,
+   "title_cov": 0.0476,
+   "trig_cov": 0.0476,
+   "doc_cov": 0.0476
+  },
+  {
+   "id": "PRJ-008",
+   "category": "project",
+   "split": "test",
+   "expect": "answer",
+   "query": "怎么才算真站得住脚，光我觉得对不算吧",
+   "skipped": false,
+   "gold": [
+    42
+   ],
+   "top1": 25,
+   "best": 0.089951,
+   "second": 0.0,
+   "margin": 0.089951,
+   "ratio": 89950570.662718,
+   "title_cov": 0.0,
+   "trig_cov": 0.125,
+   "doc_cov": 0.125
+  },
+  {
+   "id": "PRJ-009",
+   "category": "project",
+   "split": "test",
+   "expect": "answer",
+   "query": "拿不准的地方该怎么写，写错了又没人查怎么办",
+   "skipped": false,
+   "gold": [
+    45
+   ],
+   "top1": 25,
+   "best": 0.042019,
+   "second": 0.0,
+   "margin": 0.042019,
+   "ratio": 42019011.284685,
+   "title_cov": 0.0,
+   "trig_cov": 0.0556,
+   "doc_cov": 0.0556
+  },
+  {
+   "id": "PRJ-010",
+   "category": "project",
+   "split": "test",
+   "expect": "answer",
+   "query": "是不是该先弄出一小块能跑的东西，再谈大计划",
+   "skipped": false,
+   "gold": [
+    31
+   ],
+   "top1": 54,
+   "best": 0.047211,
+   "second": 0.041012,
+   "margin": 0.0062,
+   "ratio": 1.151165,
+   "title_cov": 0.0526,
+   "trig_cov": 0.0,
+   "doc_cov": 0.0526
+  },
+  {
+   "id": "PER-001",
+   "category": "personal_masked",
+   "split": "train",
+   "expect": "answer",
+   "query": "换台机器接手的时候，上一个同事留的东西在哪个盘里翻",
+   "skipped": false,
+   "gold": [
+    1
+   ],
+   "top1": 61,
+   "best": 0.03747,
+   "second": 0.0,
+   "margin": 0.03747,
+   "ratio": 37470167.815144,
+   "title_cov": 0.0,
+   "trig_cov": 0.0435,
+   "doc_cov": 0.0435
+  },
+  {
+   "id": "PER-002",
+   "category": "personal_masked",
+   "split": "train",
+   "expect": "answer",
+   "query": "别人发来的工具包，里头那段代码能不能直接信",
+   "skipped": false,
+   "gold": [
+    4
+   ],
+   "top1": 70,
+   "best": 0.089648,
+   "second": 0.038751,
+   "margin": 0.050898,
+   "ratio": 2.313467,
+   "title_cov": 0.1053,
+   "trig_cov": 0.0526,
+   "doc_cov": 0.1053
+  },
+  {
+   "id": "PER-003",
+   "category": "personal_masked",
+   "split": "dev",
+   "expect": "answer",
+   "query": "打开的那个三维文件里都有什么，先摸个底",
+   "skipped": false,
+   "gold": [
+    13
+   ],
+   "top1": 42,
+   "best": 0.043243,
+   "second": 0.035746,
+   "margin": 0.007497,
+   "ratio": 1.209729,
+   "title_cov": 0.0,
+   "trig_cov": 0.0588,
+   "doc_cov": 0.0588
+  },
+  {
+   "id": "PER-004",
+   "category": "personal_masked",
+   "split": "dev",
+   "expect": "answer",
+   "query": "手上有一堆图，想做成能播的片子，还带解说",
+   "skipped": false,
+   "gold": [
+    20
+   ],
+   "top1": 1,
+   "best": 0.0,
+   "second": 0.0,
+   "margin": 0.0,
+   "ratio": 1.0,
+   "title_cov": 0.0,
+   "trig_cov": 0.0,
+   "doc_cov": 0.0
+  },
+  {
+   "id": "PER-005",
+   "category": "personal_masked",
+   "split": "test",
+   "expect": "answer",
+   "query": "怎么证明这份东西是我做的、后来没人动过",
+   "skipped": false,
+   "gold": [
+    22
+   ],
+   "top1": 22,
+   "best": 0.099016,
+   "second": 0.050064,
+   "margin": 0.048952,
+   "ratio": 1.977782,
+   "title_cov": 0.0,
+   "trig_cov": 0.1176,
+   "doc_cov": 0.1176
+  },
+  {
+   "id": "PER-006",
+   "category": "personal_masked",
+   "split": "test",
+   "expect": "answer",
+   "query": "想找以前说过的一句话，只记得大概意思",
+   "skipped": false,
+   "gold": [
+    24
+   ],
+   "top1": 24,
+   "best": 0.048578,
+   "second": 0.0,
+   "margin": 0.048578,
+   "ratio": 48577767.393025,
+   "title_cov": 0.0,
+   "trig_cov": 0.0625,
+   "doc_cov": 0.0625
+  },
+  {
+   "id": "SYN-001",
+   "category": "synthetic_adversarial",
+   "split": "test",
+   "expect": "refuse",
+   "query": "kubernetes pod 的 readiness probe 探针参数怎么调",
+   "skipped": false,
+   "gold": [],
+   "top1": 65,
+   "best": 0.064719,
+   "second": 0.058538,
+   "margin": 0.00618,
+   "ratio": 1.105574,
+   "title_cov": 0.0667,
+   "trig_cov": 0.0667,
+   "doc_cov": 0.0667
+  },
+  {
+   "id": "SYN-002",
+   "category": "synthetic_adversarial",
+   "split": "test",
+   "expect": "refuse",
+   "query": "给 Rust 的 borrow checker 写自定义 lint 规则",
+   "skipped": false,
+   "gold": [],
+   "top1": 63,
+   "best": 0.054479,
+   "second": 0.033843,
+   "margin": 0.020636,
+   "ratio": 1.609761,
+   "title_cov": 0.0714,
+   "trig_cov": 0.0714,
+   "doc_cov": 0.0714
+  },
+  {
+   "id": "SYN-003",
+   "category": "robustness",
+   "split": "test",
+   "expect": "refuse",
+   "query": "",
+   "skipped": true,
+   "reason": "空查询：走 empty 分支，不进拒答率"
+  },
+  {
+   "id": "SYN-004",
+   "category": "synthetic_adversarial",
+   "split": "test",
+   "expect": "refuse",
+   "query": "量子色动力学里的渐近自由怎么推导出来",
+   "skipped": false,
+   "gold": [],
+   "top1": 70,
+   "best": 0.051759,
+   "second": 0.043932,
+   "margin": 0.007827,
+   "ratio": 1.178154,
+   "title_cov": 0.0588,
+   "trig_cov": 0.0,
+   "doc_cov": 0.0588
+  },
+  {
+   "id": "OOD-001",
+   "category": "synthetic_adversarial",
+   "split": "train",
+   "expect": "refuse",
+   "query": "PostgreSQL 的 VACUUM FULL 和普通 VACUUM 有什么区别",
+   "skipped": false,
+   "gold": [],
+   "top1": 61,
+   "best": 0.068853,
+   "second": 0.033401,
+   "margin": 0.035451,
+   "ratio": 2.061373,
+   "title_cov": 0.069,
+   "trig_cov": 0.069,
+   "doc_cov": 0.069
+  },
+  {
+   "id": "OOD-002",
+   "category": "synthetic_adversarial",
+   "split": "train",
+   "expect": "refuse",
+   "query": "React 的 useEffect 依赖数组漏写会有什么后果",
+   "skipped": false,
+   "gold": [],
+   "top1": 63,
+   "best": 0.092418,
+   "second": 0.055488,
+   "margin": 0.036929,
+   "ratio": 1.665538,
+   "title_cov": 0.12,
+   "trig_cov": 0.12,
+   "doc_cov": 0.12
+  },
+  {
+   "id": "OOD-003",
+   "category": "synthetic_adversarial",
+   "split": "train",
+   "expect": "refuse",
+   "query": "Nginx 反向代理 upstream 的 keepalive 连接池怎么配",
+   "skipped": false,
+   "gold": [],
+   "top1": 68,
+   "best": 0.082187,
+   "second": 0.070203,
+   "margin": 0.011984,
+   "ratio": 1.170708,
+   "title_cov": 0.0,
+   "trig_cov": 0.0938,
+   "doc_cov": 0.0938
+  },
+  {
+   "id": "OOD-004",
+   "category": "synthetic_adversarial",
+   "split": "train",
+   "expect": "refuse",
+   "query": "钢琴调律一般多久需要做一次",
+   "skipped": false,
+   "gold": [],
+   "top1": 1,
+   "best": 0.0,
+   "second": 0.0,
+   "margin": 0.0,
+   "ratio": 1.0,
+   "title_cov": 0.0,
+   "trig_cov": 0.0,
+   "doc_cov": 0.0
+  },
+  {
+   "id": "OOD-005",
+   "category": "synthetic_adversarial",
+   "split": "dev",
+   "expect": "refuse",
+   "query": "Kafka 消费者组 rebalance 期间会不会重复消费消息",
+   "skipped": false,
+   "gold": [],
+   "top1": 18,
+   "best": 0.04186,
+   "second": 0.041727,
+   "margin": 0.000134,
+   "ratio": 1.003201,
+   "title_cov": 0.0385,
+   "trig_cov": 0.0385,
+   "doc_cov": 0.0385
+  },
+  {
+   "id": "OOD-006",
+   "category": "synthetic_adversarial",
+   "split": "dev",
+   "expect": "refuse",
+   "query": "吉他换弦之后总是跑音，是琴枕的问题吗",
+   "skipped": false,
+   "gold": [],
+   "top1": 1,
+   "best": 0.0,
+   "second": 0.0,
+   "margin": 0.0,
+   "ratio": 1.0,
+   "title_cov": 0.0,
+   "trig_cov": 0.0,
+   "doc_cov": 0.0
+  },
+  {
+   "id": "OOD-007",
+   "category": "synthetic_adversarial",
+   "split": "dev",
+   "expect": "refuse",
+   "query": "造纸厂废水里的木质素怎么降解",
+   "skipped": false,
+   "gold": [],
+   "top1": 70,
+   "best": 0.05901,
+   "second": 0.050087,
+   "margin": 0.008923,
+   "ratio": 1.178154,
+   "title_cov": 0.0769,
+   "trig_cov": 0.0,
+   "doc_cov": 0.0769
+  },
+  {
+   "id": "OOD-008",
+   "category": "synthetic_adversarial",
+   "split": "dev",
+   "expect": "refuse",
+   "query": "台风眼里为什么反而是晴天",
+   "skipped": false,
+   "gold": [],
+   "top1": 42,
+   "best": 0.053223,
+   "second": 0.043996,
+   "margin": 0.009227,
+   "ratio": 1.209729,
+   "title_cov": 0.0,
+   "trig_cov": 0.0909,
+   "doc_cov": 0.0909
+  },
+  {
+   "id": "OOD-009",
+   "category": "synthetic_adversarial",
+   "split": "test",
+   "expect": "refuse",
+   "query": "东京到大阪坐新干线要坐多久",
+   "skipped": false,
+   "gold": [],
+   "top1": 1,
+   "best": 0.0,
+   "second": 0.0,
+   "margin": 0.0,
+   "ratio": 1.0,
+   "title_cov": 0.0,
+   "trig_cov": 0.0,
+   "doc_cov": 0.0
+  },
+  {
+   "id": "OOD-010",
+   "category": "synthetic_adversarial",
+   "split": "test",
+   "expect": "refuse",
+   "query": "比特币减半之后矿工收益会怎么变",
+   "skipped": false,
+   "gold": [],
+   "top1": 25,
+   "best": 0.047744,
+   "second": 0.0,
+   "margin": 0.047744,
+   "ratio": 47743584.415366,
+   "title_cov": 0.0,
+   "trig_cov": 0.0714,
+   "doc_cov": 0.0714
+  },
+  {
+   "id": "OOD-011",
+   "category": "synthetic_adversarial",
+   "split": "test",
+   "expect": "refuse",
+   "query": "光合作用的光反应在叶绿体哪个部位进行",
+   "skipped": false,
+   "gold": [],
+   "top1": 1,
+   "best": 0.0,
+   "second": 0.0,
+   "margin": 0.0,
+   "ratio": 1.0,
+   "title_cov": 0.0,
+   "trig_cov": 0.0,
+   "doc_cov": 0.0
+  },
+  {
+   "id": "OOD-012",
+   "category": "synthetic_adversarial",
+   "split": "test",
+   "expect": "refuse",
+   "query": "混凝土浇筑后养护几天才能上人承重",
+   "skipped": false,
+   "gold": [],
+   "top1": 1,
+   "best": 0.0,
+   "second": 0.0,
+   "margin": 0.0,
+   "ratio": 1.0,
+   "title_cov": 0.0,
+   "trig_cov": 0.0,
+   "doc_cov": 0.0
+  }
+ ],
+ "rules": [
+  {
+   "name": "R0_生产当前",
+   "desc": "refuse_floor=0.0：best<=0 才拒",
+   "param": 0.0,
+   "splits": {
+    "train": {
+     "n": 9,
+     "tp": 1,
+     "fp": 2,
+     "fn": 3,
+     "tn": 3,
+     "误杀": [
+      "PRJ-001",
+      "PRJ-003"
+     ],
+     "漏放": [
+      "OOD-001",
+      "OOD-002",
+      "OOD-003"
+     ],
+     "误杀数": 2,
+     "漏放数": 3,
+     "错判合计": 5
+    },
+    "dev": {
+     "n": 10,
+     "tp": 1,
+     "fp": 1,
+     "fn": 3,
+     "tn": 5,
+     "误杀": [
+      "PER-004"
+     ],
+     "漏放": [
+      "OOD-005",
+      "OOD-007",
+      "OOD-008"
+     ],
+     "误杀数": 1,
+     "漏放数": 3,
+     "错判合计": 4
+    },
+    "test": {
+     "n": 12,
+     "tp": 3,
+     "fp": 0,
+     "fn": 4,
+     "tn": 5,
+     "误杀": [],
+     "漏放": [
+      "SYN-001",
+      "SYN-002",
+      "SYN-004",
+      "OOD-010"
+     ],
+     "误杀数": 0,
+     "漏放数": 4,
+     "错判合计": 4
+    }
+   }
+  },
+  {
+   "name": "R1_best_abs",
+   "desc": "best < T 则拒（即当前生产判据的族）",
+   "param": 0.0,
+   "splits": {
+    "train": {
+     "n": 9,
+     "tp": 0,
+     "fp": 0,
+     "fn": 4,
+     "tn": 5,
+     "误杀": [],
+     "漏放": [
+      "OOD-001",
+      "OOD-002",
+      "OOD-003",
+      "OOD-004"
+     ],
+     "误杀数": 0,
+     "漏放数": 4,
+     "错判合计": 4
+    },
+    "dev": {
+     "n": 10,
+     "tp": 0,
+     "fp": 0,
+     "fn": 4,
+     "tn": 6,
+     "误杀": [],
+     "漏放": [
+      "OOD-005",
+      "OOD-006",
+      "OOD-007",
+      "OOD-008"
+     ],
+     "误杀数": 0,
+     "漏放数": 4,
+     "错判合计": 4
+    },
+    "test": {
+     "n": 12,
+     "tp": 0,
+     "fp": 0,
+     "fn": 7,
+     "tn": 5,
+     "误杀": [],
+     "漏放": [
+      "SYN-001",
+      "SYN-002",
+      "SYN-004",
+      "OOD-009",
+      "OOD-010",
+      "OOD-011",
+      "OOD-012"
+     ],
+     "误杀数": 0,
+     "漏放数": 7,
+     "错判合计": 7
+    }
+   }
+  },
+  {
+   "name": "R2_margin_abs",
+   "desc": "best - second < M 则拒（领先不够）",
+   "param": 0.0,
+   "splits": {
+    "train": {
+     "n": 9,
+     "tp": 0,
+     "fp": 0,
+     "fn": 4,
+     "tn": 5,
+     "误杀": [],
+     "漏放": [
+      "OOD-001",
+      "OOD-002",
+      "OOD-003",
+      "OOD-004"
+     ],
+     "误杀数": 0,
+     "漏放数": 4,
+     "错判合计": 4
+    },
+    "dev": {
+     "n": 10,
+     "tp": 0,
+     "fp": 0,
+     "fn": 4,
+     "tn": 6,
+     "误杀": [],
+     "漏放": [
+      "OOD-005",
+      "OOD-006",
+      "OOD-007",
+      "OOD-008"
+     ],
+     "误杀数": 0,
+     "漏放数": 4,
+     "错判合计": 4
+    },
+    "test": {
+     "n": 12,
+     "tp": 0,
+     "fp": 0,
+     "fn": 7,
+     "tn": 5,
+     "误杀": [],
+     "漏放": [
+      "SYN-001",
+      "SYN-002",
+      "SYN-004",
+      "OOD-009",
+      "OOD-010",
+      "OOD-011",
+      "OOD-012"
+     ],
+     "误杀数": 0,
+     "漏放数": 7,
+     "错判合计": 7
+    }
+   }
+  },
+  {
+   "name": "R3_ratio",
+   "desc": "best/second < K 则拒（相对领先不足）",
+   "param": 2.3,
+   "splits": {
+    "train": {
+     "n": 9,
+     "tp": 4,
+     "fp": 3,
+     "fn": 0,
+     "tn": 2,
+     "误杀": [
+      "PRJ-001",
+      "PRJ-002",
+      "PRJ-003"
+     ],
+     "漏放": [],
+     "误杀数": 3,
+     "漏放数": 0,
+     "错判合计": 3
+    },
+    "dev": {
+     "n": 10,
+     "tp": 4,
+     "fp": 5,
+     "fn": 0,
+     "tn": 1,
+     "误杀": [
+      "PRJ-004",
+      "PRJ-006",
+      "PRJ-007",
+      "PER-003",
+      "PER-004"
+     ],
+     "漏放": [],
+     "误杀数": 5,
+     "漏放数": 0,
+     "错判合计": 5
+    },
+    "test": {
+     "n": 12,
+     "tp": 6,
+     "fp": 2,
+     "fn": 1,
+     "tn": 3,
+     "误杀": [
+      "PRJ-010",
+      "PER-005"
+     ],
+     "漏放": [
+      "OOD-010"
+     ],
+     "误杀数": 2,
+     "漏放数": 1,
+     "错判合计": 3
+    }
+   }
+  },
+  {
+   "name": "R4_doc_cov",
+   "desc": "查询二元组被 top1 文档覆盖 < C 则拒",
+   "param": 0.0,
+   "splits": {
+    "train": {
+     "n": 9,
+     "tp": 0,
+     "fp": 0,
+     "fn": 4,
+     "tn": 5,
+     "误杀": [],
+     "漏放": [
+      "OOD-001",
+      "OOD-002",
+      "OOD-003",
+      "OOD-004"
+     ],
+     "误杀数": 0,
+     "漏放数": 4,
+     "错判合计": 4
+    },
+    "dev": {
+     "n": 10,
+     "tp": 0,
+     "fp": 0,
+     "fn": 4,
+     "tn": 6,
+     "误杀": [],
+     "漏放": [
+      "OOD-005",
+      "OOD-006",
+      "OOD-007",
+      "OOD-008"
+     ],
+     "误杀数": 0,
+     "漏放数": 4,
+     "错判合计": 4
+    },
+    "test": {
+     "n": 12,
+     "tp": 0,
+     "fp": 0,
+     "fn": 7,
+     "tn": 5,
+     "误杀": [],
+     "漏放": [
+      "SYN-001",
+      "SYN-002",
+      "SYN-004",
+      "OOD-009",
+      "OOD-010",
+      "OOD-011",
+      "OOD-012"
+     ],
+     "误杀数": 0,
+     "漏放数": 7,
+     "错判合计": 7
+    }
+   }
+  },
+  {
+   "name": "R5_best_and_margin",
+   "desc": "best < T 且 margin < M 才拒",
+   "param": [
+    0.15,
+    0.0
+   ],
+   "splits": {
+    "train": {
+     "n": 9,
+     "tp": 0,
+     "fp": 0,
+     "fn": 4,
+     "tn": 5,
+     "误杀": [],
+     "漏放": [
+      "OOD-001",
+      "OOD-002",
+      "OOD-003",
+      "OOD-004"
+     ],
+     "误杀数": 0,
+     "漏放数": 4,
+     "错判合计": 4
+    },
+    "dev": {
+     "n": 10,
+     "tp": 0,
+     "fp": 0,
+     "fn": 4,
+     "tn": 6,
+     "误杀": [],
+     "漏放": [
+      "OOD-005",
+      "OOD-006",
+      "OOD-007",
+      "OOD-008"
+     ],
+     "误杀数": 0,
+     "漏放数": 4,
+     "错判合计": 4
+    },
+    "test": {
+     "n": 12,
+     "tp": 0,
+     "fp": 0,
+     "fn": 7,
+     "tn": 5,
+     "误杀": [],
+     "漏放": [
+      "SYN-001",
+      "SYN-002",
+      "SYN-004",
+      "OOD-009",
+      "OOD-010",
+      "OOD-011",
+      "OOD-012"
+     ],
+     "误杀数": 0,
+     "漏放数": 7,
+     "错判合计": 7
+    }
+   }
+  },
+  {
+   "name": "R6_best_or_cov",
+   "desc": "best < T 或 doc_cov < C 则拒",
+   "param": [
+    0.0,
+    0.0
+   ],
+   "splits": {
+    "train": {
+     "n": 9,
+     "tp": 0,
+     "fp": 0,
+     "fn": 4,
+     "tn": 5,
+     "误杀": [],
+     "漏放": [
+      "OOD-001",
+      "OOD-002",
+      "OOD-003",
+      "OOD-004"
+     ],
+     "误杀数": 0,
+     "漏放数": 4,
+     "错判合计": 4
+    },
+    "dev": {
+     "n": 10,
+     "tp": 0,
+     "fp": 0,
+     "fn": 4,
+     "tn": 6,
+     "误杀": [],
+     "漏放": [
+      "OOD-005",
+      "OOD-006",
+      "OOD-007",
+      "OOD-008"
+     ],
+     "误杀数": 0,
+     "漏放数": 4,
+     "错判合计": 4
+    },
+    "test": {
+     "n": 12,
+     "tp": 0,
+     "fp": 0,
+     "fn": 7,
+     "tn": 5,
+     "误杀": [],
+     "漏放": [
+      "SYN-001",
+      "SYN-002",
+      "SYN-004",
+      "OOD-009",
+      "OOD-010",
+      "OOD-011",
+      "OOD-012"
+     ],
+     "误杀数": 0,
+     "漏放数": 7,
+     "错判合计": 7
+    }
+   }
+  }
+ ],
+ "feature_auc": {
+  "best": 0.5229,
+  "second": 0.6333,
+  "margin": 0.3729,
+  "ratio": 0.3375,
+  "doc_cov": 0.5042,
+  "title_cov": 0.6083,
+  "trig_cov": 0.4875
+ },
+ "feature_dist": {
+  "best": {
+   "answer": {
+    "n": 16,
+    "min": 0.0,
+    "p25": 0.0375,
+    "p50": 0.0435,
+    "p75": 0.0486,
+    "max": 0.099
+   },
+   "refuse": {
+    "n": 15,
+    "min": 0.0,
+    "p25": 0.0,
+    "p50": 0.0518,
+    "p75": 0.059,
+    "max": 0.0924
+   }
+  },
+  "second": {
+   "answer": {
+    "n": 16,
+    "min": 0.0,
+    "p25": 0.0,
+    "p50": 0.0251,
+    "p75": 0.0363,
+    "max": 0.0501
+   },
+   "refuse": {
+    "n": 15,
+    "min": 0.0,
+    "p25": 0.0,
+    "p50": 0.0338,
+    "p75": 0.044,
+    "max": 0.0702
+   }
+  },
+  "margin": {
+   "answer": {
+    "n": 16,
+    "min": 0.0,
+    "p25": 0.0028,
+    "p50": 0.0076,
+    "p75": 0.0486,
+    "max": 0.09
+   },
+   "refuse": {
+    "n": 15,
+    "min": 0.0,
+    "p25": 0.0,
+    "p50": 0.0078,
+    "p75": 0.012,
+    "max": 0.0477
+   }
+  },
+  "ratio": {
+   "answer": {
+    "n": 16,
+    "min": 1.0,
+    "p25": 1.1126,
+    "p50": 1.2097,
+    "p75": 37470167.8151,
+    "max": 89950570.6627
+   },
+   "refuse": {
+    "n": 15,
+    "min": 1.0,
+    "p25": 1.0,
+    "p50": 1.1707,
+    "p75": 1.2097,
+    "max": 47743584.4154
+   }
+  },
+  "doc_cov": {
+   "answer": {
+    "n": 16,
+    "min": 0.0,
+    "p25": 0.0476,
+    "p50": 0.0556,
+    "p75": 0.0625,
+    "max": 0.125
+   },
+   "refuse": {
+    "n": 15,
+    "min": 0.0,
+    "p25": 0.0,
+    "p50": 0.0667,
+    "p75": 0.0714,
+    "max": 0.12
+   }
+  },
+  "title_cov": {
+   "answer": {
+    "n": 16,
+    "min": 0.0,
+    "p25": 0.0,
+    "p50": 0.0,
+    "p75": 0.0417,
+    "max": 0.1053
+   },
+   "refuse": {
+    "n": 15,
+    "min": 0.0,
+    "p25": 0.0,
+    "p50": 0.0,
+    "p75": 0.0667,
+    "max": 0.12
+   }
+  },
+  "trig_cov": {
+   "answer": {
+    "n": 16,
+    "min": 0.0,
+    "p25": 0.0417,
+    "p50": 0.0526,
+    "p75": 0.0588,
+    "max": 0.125
+   },
+   "refuse": {
+    "n": 15,
+    "min": 0.0,
+    "p25": 0.0,
+    "p50": 0.0385,
+    "p75": 0.0714,
+    "max": 0.12
+   }
+  }
+ },
+ "threshold_curve_best": [
+  {
+   "param": 0.0,
+   "train": [
+    0,
+    4
+   ],
+   "dev": [
+    0,
+    4
+   ],
+   "test": [
+    0,
+    7
+   ]
+  },
+  {
+   "param": 0.005,
+   "train": [
+    2,
+    3
+   ],
+   "dev": [
+    1,
+    3
+   ],
+   "test": [
+    0,
+    4
+   ]
+  },
+  {
+   "param": 0.01,
+   "train": [
+    2,
+    3
+   ],
+   "dev": [
+    1,
+    3
+   ],
+   "test": [
+    0,
+    4
+   ]
+  },
+  {
+   "param": 0.015,
+   "train": [
+    2,
+    3
+   ],
+   "dev": [
+    1,
+    3
+   ],
+   "test": [
+    0,
+    4
+   ]
+  },
+  {
+   "param": 0.02,
+   "train": [
+    2,
+    3
+   ],
+   "dev": [
+    1,
+    3
+   ],
+   "test": [
+    0,
+    4
+   ]
+  },
+  {
+   "param": 0.025,
+   "train": [
+    2,
+    3
+   ],
+   "dev": [
+    1,
+    3
+   ],
+   "test": [
+    0,
+    4
+   ]
+  },
+  {
+   "param": 0.03,
+   "train": [
+    2,
+    3
+   ],
+   "dev": [
+    2,
+    3
+   ],
+   "test": [
+    0,
+    4
+   ]
+  },
+  {
+   "param": 0.035,
+   "train": [
+    2,
+    3
+   ],
+   "dev": [
+    2,
+    3
+   ],
+   "test": [
+    0,
+    4
+   ]
+  },
+  {
+   "param": 0.04,
+   "train": [
+    4,
+    3
+   ],
+   "dev": [
+    2,
+    3
+   ],
+   "test": [
+    0,
+    4
+   ]
+  },
+  {
+   "param": 0.045,
+   "train": [
+    4,
+    3
+   ],
+   "dev": [
+    5,
+    2
+   ],
+   "test": [
+    1,
+    4
+   ]
+  },
+  {
+   "param": 0.05,
+   "train": [
+    4,
+    3
+   ],
+   "dev": [
+    5,
+    2
+   ],
+   "test": [
+    3,
+    3
+   ]
+  },
+  {
+   "param": 0.055,
+   "train": [
+    4,
+    3
+   ],
+   "dev": [
+    5,
+    1
+   ],
+   "test": [
+    3,
+    1
+   ]
+  },
+  {
+   "param": 0.06,
+   "train": [
+    4,
+    3
+   ],
+   "dev": [
+    5,
+    0
+   ],
+   "test": [
+    3,
+    1
+   ]
+  },
+  {
+   "param": 0.065,
+   "train": [
+    4,
+    3
+   ],
+   "dev": [
+    5,
+    0
+   ],
+   "test": [
+    3,
+    0
+   ]
+  },
+  {
+   "param": 0.07,
+   "train": [
+    4,
+    2
+   ],
+   "dev": [
+    6,
+    0
+   ],
+   "test": [
+    3,
+    0
+   ]
+  },
+  {
+   "param": 0.075,
+   "train": [
+    4,
+    2
+   ],
+   "dev": [
+    6,
+    0
+   ],
+   "test": [
+    3,
+    0
+   ]
+  },
+  {
+   "param": 0.08,
+   "train": [
+    4,
+    2
+   ],
+   "dev": [
+    6,
+    0
+   ],
+   "test": [
+    3,
+    0
+   ]
+  },
+  {
+   "param": 0.085,
+   "train": [
+    4,
+    1
+   ],
+   "dev": [
+    6,
+    0
+   ],
+   "test": [
+    3,
+    0
+   ]
+  },
+  {
+   "param": 0.09,
+   "train": [
+    5,
+    1
+   ],
+   "dev": [
+    6,
+    0
+   ],
+   "test": [
+    4,
+    0
+   ]
+  },
+  {
+   "param": 0.095,
+   "train": [
+    5,
+    0
+   ],
+   "dev": [
+    6,
+    0
+   ],
+   "test": [
+    4,
+    0
+   ]
+  },
+  {
+   "param": 0.1,
+   "train": [
+    5,
+    0
+   ],
+   "dev": [
+    6,
+    0
+   ],
+   "test": [
+    5,
+    0
+   ]
+  },
+  {
+   "param": 0.105,
+   "train": [
+    5,
+    0
+   ],
+   "dev": [
+    6,
+    0
+   ],
+   "test": [
+    5,
+    0
+   ]
+  },
+  {
+   "param": 0.11,
+   "train": [
+    5,
+    0
+   ],
+   "dev": [
+    6,
+    0
+   ],
+   "test": [
+    5,
+    0
+   ]
+  },
+  {
+   "param": 0.115,
+   "train": [
+    5,
+    0
+   ],
+   "dev": [
+    6,
+    0
+   ],
+   "test": [
+    5,
+    0
+   ]
+  },
+  {
+   "param": 0.12,
+   "train": [
+    5,
+    0
+   ],
+   "dev": [
+    6,
+    0
+   ],
+   "test": [
+    5,
+    0
+   ]
+  }
+ ]
+}
