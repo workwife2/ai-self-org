@@ -202,6 +202,140 @@ def main():
         code, out, _ = g.run([probe], tmp)
         check("忽略：子进程 PYTHONDONTWRITEBYTECODE=1", "NOBYTE=1" in out, out[:80])
 
+    # 八、已有 ignored 目录内部变化（P2-01C）
+    fs_manifest = getattr(g, "fs_manifest", None)
+    diff_manifest = getattr(g, "diff_manifest", None)
+
+    # 红1/2/3/4/6/7/9：ignored 目录内部新增、同大小改写、嵌套，跑前已有文件不误判
+    with tempfile.TemporaryDirectory(prefix="hygiene-igndir-") as tmp:
+        git(["init", "-q"], tmp)
+        with open(os.path.join(tmp, ".gitignore"), "w", encoding="utf-8") as f:
+            f.write("cache/\n")
+        os.makedirs(os.path.join(tmp, "cache"))
+        with open(os.path.join(tmp, "cache", "old.txt"), "w", encoding="utf-8") as f:
+            f.write("AAAA")
+        with open(os.path.join(tmp, "cache", "keep.txt"), "w", encoding="utf-8") as f:
+            f.write("KKKK")
+        if fs_manifest is None:
+            check("清单：ignored 目录跑前存在", False, "fs_manifest 未实现")
+            check("清单：目录内已有 old.txt", False, "fs_manifest 未实现")
+            check("清单：.git 内部不进入扫描", False, "fs_manifest 未实现")
+        else:
+            before, berr = fs_manifest(tmp)
+            b_keys = list((before or {}).keys())
+            check("清单：ignored 目录跑前存在",
+                  before is not None and "cache" in b_keys, b_keys or berr)
+            check("清单：目录内已有 old.txt", "cache/old.txt" in b_keys, b_keys)
+            check("清单：.git 内部不进入扫描",
+                  not any(k == ".git" or k.startswith(".git/") for k in b_keys), b_keys)
+        # 测试动作：新增 new.txt、同大小改写 old.txt、新增嵌套文件，keep.txt 不动
+        with open(os.path.join(tmp, "cache", "new.txt"), "w", encoding="utf-8") as f:
+            f.write("BB")
+        with open(os.path.join(tmp, "cache", "old.txt"), "w", encoding="utf-8") as f:
+            f.write("BBBB")
+        os.makedirs(os.path.join(tmp, "cache", "nested"))
+        with open(os.path.join(tmp, "cache", "nested", "deep.tmp"), "w", encoding="utf-8") as f:
+            f.write("C")
+        if fs_manifest is None or diff_manifest is None:
+            check("清单：新增 new.txt 必须发现", False, "fs_manifest/diff_manifest 未实现")
+            check("清单：old.txt 同大小改写必须发现", False, "diff_manifest 未实现")
+            check("清单：嵌套子目录文件必须发现", False, "diff_manifest 未实现")
+            check("清单：跑前已有文件自身不判污染", False, "diff_manifest 未实现")
+        else:
+            after, aerr = fs_manifest(tmp)
+            added, modified, removed = diff_manifest(before or {}, after or {})
+            check("清单：新增 new.txt 必须发现", "cache/new.txt" in added, (added, modified, removed))
+            check("清单：old.txt 同大小改写必须发现", "cache/old.txt" in modified,
+                  (added, modified, removed))
+            check("清单：嵌套子目录文件必须发现", "cache/nested/deep.tmp" in added,
+                  (added, modified, removed))
+            check("清单：跑前已有文件自身不判污染",
+                  "cache/keep.txt" not in added and "cache/keep.txt" not in modified,
+                  (added, modified, removed))
+
+    # 红5：删除 old.txt 必须发现
+    with tempfile.TemporaryDirectory(prefix="hygiene-igndel-") as tmp:
+        git(["init", "-q"], tmp)
+        with open(os.path.join(tmp, ".gitignore"), "w", encoding="utf-8") as f:
+            f.write("cache/\n")
+        os.makedirs(os.path.join(tmp, "cache"))
+        with open(os.path.join(tmp, "cache", "old.txt"), "w", encoding="utf-8") as f:
+            f.write("AAAA")
+        if fs_manifest is None or diff_manifest is None:
+            check("清单：删除 old.txt 必须发现", False, "fs_manifest/diff_manifest 未实现")
+        else:
+            before, _ = fs_manifest(tmp)
+            os.remove(os.path.join(tmp, "cache", "old.txt"))
+            after, _ = fs_manifest(tmp)
+            added, modified, removed = diff_manifest(before, after)
+            check("清单：删除 old.txt 必须发现", "cache/old.txt" in removed, (added, modified, removed))
+
+    # 红8：ignored 目录内新增/修改文件判 hygiene failure（不是排除项）
+    bad, kept = g.hygiene_split(["cache/new.txt", "cache/old.txt"])
+    check("卫生：ignored 目录内变化判 hygiene failure",
+          sorted(bad) == ["cache/new.txt", "cache/old.txt"], bad)
+
+    # 红10：系统临时目录不进入扫描
+    with tempfile.TemporaryDirectory(prefix="hygiene-fsroot-") as tmp:
+        git(["init", "-q"], tmp)
+        sys_tmp = tempfile.gettempdir()
+        sentinel = os.path.join(sys_tmp, "alita_p2_01c_sentinel_zzz.txt")
+        with open(sentinel, "w", encoding="utf-8") as f:
+            f.write("x")
+        try:
+            if fs_manifest is None:
+                check("清单：系统临时目录不进入扫描", False, "fs_manifest 未实现")
+            else:
+                man, _ = fs_manifest(tmp)
+                m_keys = list((man or {}).keys())
+                check("清单：系统临时目录不进入扫描",
+                      not any(k.startswith(sys_tmp) or k == sentinel for k in m_keys), m_keys)
+        finally:
+            if os.path.exists(sentinel):
+                os.remove(sentinel)
+
+    # 红16：SQLite WAL/journal 副产物不进入清单（打开库的必然产物，不是测试写文件）
+    with tempfile.TemporaryDirectory(prefix="hygiene-sqlite2-") as tmp:
+        for fn in ("data.db", "data.db-shm", "data.db-wal", "data.db-journal", "keep.txt"):
+            with open(os.path.join(tmp, fn), "w", encoding="utf-8") as f:
+                f.write("x")
+        if fs_manifest is None:
+            check("清单：SQLite WAL/journal 副产物不进入清单", False, "fs_manifest 未实现")
+        else:
+            man, _ = fs_manifest(tmp)
+            m_keys = set((man or {}).keys())
+            check("清单：SQLite WAL/journal 副产物不进入清单",
+                  m_keys == {"data.db", "keep.txt"}, sorted(m_keys))
+
+    # 红11：PYTHONDONTWRITEBYTECODE=1 继续生效
+    with tempfile.TemporaryDirectory(prefix="hygiene-nobyte2-") as tmp:
+        probe = os.path.join(tmp, "probe_env2.py")
+        with open(probe, "w", encoding="utf-8") as f:
+            f.write("import os; print('NOBYTE=' + str(os.environ.get('PYTHONDONTWRITEBYTECODE')))\n")
+        code, out, _ = g.run([probe], tmp)
+        check("清单：PYTHONDONTWRITEBYTECODE 继续生效", "NOBYTE=1" in out, out[:80])
+
+    # 红12：普通未跟踪文件规则不回退
+    check("清单：普通未跟踪文件规则不回退",
+          g.hygiene_split(["untracked.tmp"])[0] == ["untracked.tmp"],
+          g.hygiene_split(["untracked.tmp"]))
+
+    # 红13：未登记测试扫描不回退
+    check("清单：未登记测试扫描不回退",
+          g.unregistered(["test_ghost.py", "test_real.py"], ["test_real.py"]) == ["test_ghost.py"])
+
+    # 红14：双跑比较不回退
+    rep_a = {"verdict": "PASS", "total_pass": 10, "total_fail": 0, "total_skip": 0,
+             "total_unparsed": 0, "expected_total": 10,
+             "suites": [{"suite": "t.py", "pass": 10}]}
+    check("清单：双跑比较不回退",
+          g.compare_reports(rep_a, dict(rep_a, suites=[{"suite": "t.py", "pass": 10}])) == [])
+
+    # 红15：无 Git 仓库仍明确失败
+    with tempfile.TemporaryDirectory(prefix="hygiene-nogit2-") as tmp:
+        items, err = g.tree_snapshot(tmp)
+        check("清单：无 Git 仓库仍明确失败", items is None and bool(err), err)
+
     print(f"\n通过 {len(PASS)} 项 / 失败 {len(FAIL)} 项")
     if FAIL:
         print("失败项：" + "；".join(FAIL))

@@ -3,6 +3,7 @@
 用法: python tools/check_all.py [--json out.json]
 退出码: 0 = 全部通过；1 = 有失败；2 = 环境或文件缺失
 """
+import hashlib
 import json
 import os
 import platform
@@ -43,7 +44,7 @@ EXPECTED = {"test_txn.py": 14, "test_draft.py": 19, "test_regression.py": 38,
             "test_task_runner.py": 42, "test_tool_status.py": 18,
             "test_eval_tasks.py": 52,
             "test_route_causality.py": 16, "test_run_outcome.py": 19,
-            "test_gate_hygiene.py": 37}
+            "test_gate_hygiene.py": 53}
 
 # 字节码缓存是测试运行的必然产物：不清会让敏感项扫描假命中，
 # 但清掉又要留下证据——先记进 test-created，再清，报告里两边都留着。
@@ -130,6 +131,72 @@ def split_pre_existing_ignored(base_items):
     ignored = sorted(p for s, p in base_items if s == "!!")
     rest = sorted(p for s, p in base_items if s != "!!")
     return rest, ignored
+
+
+def _sha256(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(65536), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def fs_manifest(root=None):
+    """(清单, 错误)。清单是 {相对路径: {type,size,mtime_ns,sha256}}。
+
+    Git 对「已经存在的 ignored 目录」只报目录名（!! cache/），不展开内部，
+    所以光靠 git status 看不见测试往 ignored 目录里新写/改写的文件。
+    这里直接走文件系统，把每个文件（含 ignored 目录内部）都记下来，
+    跑前跑后一比就能发现新增、同大小改写、删除。
+    """
+    base = Path(root or ROOT).resolve()
+    if not base.is_dir():
+        return None, f"目录不存在: {base}"
+    sys_tmp = Path(tempfile.gettempdir()).resolve()
+    manifest = {}
+    for dirpath, dirnames, filenames in os.walk(str(base)):
+        cur = Path(dirpath)
+        # .git 内部不是工作树；系统临时目录本身不在 root 内，但防御性跳过。
+        dirnames[:] = [d for d in dirnames
+                       if d != ".git"
+                       and (cur / d).resolve() != sys_tmp]
+        for name in filenames:
+            if name.endswith(("-shm", "-wal", "-journal")):
+                continue  # SQLite 打开库时的 WAL/journal 副产物，运行必然产物
+            fp = cur / name
+            rel = fp.relative_to(base).as_posix()
+            try:
+                st = fp.stat()
+            except OSError:
+                continue
+            manifest[rel] = {"type": "file", "size": st.st_size,
+                             "mtime_ns": st.st_mtime_ns, "sha256": _sha256(fp)}
+        for name in dirnames:
+            fp = cur / name
+            rel = fp.relative_to(base).as_posix()
+            try:
+                st = fp.stat()
+            except OSError:
+                continue
+            manifest[rel] = {"type": "directory", "size": 0,
+                             "mtime_ns": st.st_mtime_ns, "sha256": ""}
+    return manifest, ""
+
+
+def diff_manifest(before, after):
+    """两张文件系统清单一比：新增、修改、删除。修改靠 sha256，同大小改写也发现。"""
+    b = set((before or {}).keys())
+    a = set((after or {}).keys())
+    added = sorted(a - b)
+    removed = sorted(b - a)
+    modified = []
+    for k in sorted(b & a):
+        if before[k].get("type") != after[k].get("type"):
+            modified.append(k)
+            continue
+        if before[k].get("sha256") != after[k].get("sha256"):
+            modified.append(k)
+    return added, modified, removed
 
 
 def compare_reports(r1, r2):
@@ -282,6 +349,7 @@ def main():
 
     # 跑测试前先照一张工作树基线：跑完后才分得清「本来就脏」和「测试弄脏」
     base_items, base_err = tree_snapshot()
+    base_manifest, base_manifest_err = fs_manifest()
     report["worktree_baseline"] = None if base_items is None else len(base_items)
     if base_items is None:
         print(f"[worktree] 跑前读不到 git 状态 -> FAIL：{base_err}")
@@ -362,24 +430,34 @@ def main():
 
     # 跑完再照第二张：两张一比，才分得清「本来就脏」和「测试新弄脏的」
     after_items, after_err = tree_snapshot()
+    after_manifest, after_manifest_err = fs_manifest()
     git_ok = after_items is not None and base_items is not None
     # 跑前就有的 ignored 文件是环境，不冤枉测试，单独拆出
     pre_existing, pre_existing_ignored = split_pre_existing_ignored(base_items or [])
     _, created, removed = split_snapshot(base_items or [], after_items or [])
     bad_new, excluded_new = hygiene_split(created)
+    # 文件系统清单：补上 git status 看不见的 ignored 目录内部变化
+    fs_added, fs_modified, fs_removed = diff_manifest(base_manifest or {}, after_manifest or {})
+    fs_changes = sorted(set(fs_added + fs_modified + fs_removed))
+    fs_bad, fs_excluded = hygiene_split(fs_changes)
     report["worktree_pre_existing"] = pre_existing
     report["worktree_pre_existing_ignored"] = pre_existing_ignored
     report["worktree_test_created"] = created
     report["worktree_test_removed"] = removed
     report["worktree_hygiene_violations"] = bad_new
     report["worktree_excluded"] = excluded_new
+    report["worktree_fs_added"] = fs_added
+    report["worktree_fs_modified"] = fs_modified
+    report["worktree_fs_removed"] = fs_removed
+    report["worktree_fs_violations"] = fs_bad
+    report["worktree_fs_excluded"] = fs_excluded
     # 判 FAIL 的只有两种：跑前就脏（不含 ignored）、测试往源码树里写东西。排除项要留证据，不算掩盖。
-    dirty = pre_existing + bad_new
+    dirty = sorted(set(pre_existing + bad_new + fs_bad))
     report["worktree_dirty"] = dirty
     report["worktree_checked"] = git_ok
     if not git_ok:
         print(f"[worktree] 读不到 git 状态 -> FAIL：{after_err or base_err}")
-    elif not (pre_existing or pre_existing_ignored or created or removed):
+    elif not (pre_existing or pre_existing_ignored or created or removed or fs_changes):
         print("[worktree] clean")
     else:
         if pre_existing_ignored:
@@ -400,6 +478,14 @@ def main():
                   f"不当事后删除就抹平）：{' | '.join(bad_new[:20])}")
         elif created:
             print("[worktree] 新增全部落在排除项内：已记录并清理，报不算干净，也不算掩盖")
+        if fs_added:
+            print(f"[worktree] fs 新增 {len(fs_added)} 条（含 ignored 目录内部）：{' | '.join(fs_added[:20])}")
+        if fs_modified:
+            print(f"[worktree] fs 修改 {len(fs_modified)} 条（同大小改写靠 hash 发现）：{' | '.join(fs_modified[:20])}")
+        if fs_removed:
+            print(f"[worktree] fs 删除 {len(fs_removed)} 条：{' | '.join(fs_removed[:20])}")
+        if fs_bad:
+            print(f"[worktree] fs 卫生失败 {len(fs_bad)} 条（测试动了 ignored 目录内部）：{' | '.join(fs_bad[:20])}")
 
     report["total_pass"] = total_pass
     report["total_fail"] = total_fail
