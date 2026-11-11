@@ -40,8 +40,13 @@ SCOPE_AUTOLOG = "autolog"      # autolog 脚本按四维打分回填
 SCOPE_MCP = "mcp"              # MCP 客户端显式反馈
 SCOPE_SYNTHETIC = "synthetic"  # 合成数据 / 测试
 SCOPE_UNSPECIFIED = "unspecified"
+SCOPE_RUN_OUTCOME = "run_outcome"  # run 结果落定 / 改判的审计事件
 SCOPES = (SCOPE_USER, SCOPE_IMPLICIT, SCOPE_PICK, SCOPE_TOOL, SCOPE_AUTOLOG,
-          SCOPE_MCP, SCOPE_SYNTHETIC, SCOPE_UNSPECIFIED)
+          SCOPE_MCP, SCOPE_SYNTHETIC, SCOPE_UNSPECIFIED, SCOPE_RUN_OUTCOME)
+
+# 任务结果：unknown 是"还没判"，不是"判成失败"；非 unknown 必须说明谁验的
+RUN_OUTCOMES = ("success", "partial", "failed", "unknown")
+RUN_VERIFIED_BY = ("user", "tool", "fact", "none")
 
 # 工具调用显式状态：唯一状态来源，detail 只作审计文本
 TOOL_STATUSES = ("pending", "running", "success", "failed", "denied", "expired")
@@ -88,6 +93,10 @@ CREATE TABLE IF NOT EXISTS runs (
     evidence TEXT NOT NULL DEFAULT '[]',
     pool TEXT NOT NULL DEFAULT '[]',
     best_similarity REAL NOT NULL DEFAULT 0.0,
+    outcome TEXT NOT NULL DEFAULT 'unknown',
+    verified_by TEXT NOT NULL DEFAULT 'none',
+    duration_ms INTEGER,
+    corrections INTEGER,
     created_at REAL NOT NULL
 );
 CREATE TABLE IF NOT EXISTS tool_calls (
@@ -157,7 +166,7 @@ CREATE INDEX IF NOT EXISTS idx_events_run ON events(run_id);
 CREATE INDEX IF NOT EXISTS idx_events_scope ON events(scope);
 """
 
-SCHEMA_VERSION = 8
+SCHEMA_VERSION = 9
 
 # 旧库升级：(表, 列, 列定义)
 MIGRATIONS = [
@@ -169,6 +178,10 @@ MIGRATIONS = [
     ("runs", "evidence", "TEXT NOT NULL DEFAULT '[]'"),
     ("runs", "pool", "TEXT NOT NULL DEFAULT '[]'"),
     ("runs", "best_similarity", "REAL NOT NULL DEFAULT 0.0"),
+    ("runs", "outcome", "TEXT NOT NULL DEFAULT 'unknown'"),
+    ("runs", "verified_by", "TEXT NOT NULL DEFAULT 'none'"),
+    ("runs", "duration_ms", "INTEGER"),
+    ("runs", "corrections", "INTEGER"),
     ("events", "call_id", "INTEGER"),
     ("tool_calls", "status", "TEXT NOT NULL DEFAULT 'pending'"),
 ]
@@ -676,6 +689,63 @@ class Store:
             "SELECT tool, COUNT(*) n, SUM(ok) ok FROM tool_calls GROUP BY tool"
             " ORDER BY n DESC").fetchall()
         return [dict(r) for r in rows]
+
+    def set_run_outcome(self, run_id: int, outcome: str, verified_by: str,
+                        duration_ms: Optional[int] = None,
+                        corrections: Optional[int] = None,
+                        reason: str = "") -> dict:
+        """落定任务结果，与审计事件同事务：任一步失败，两者都不落库。
+
+        unknown 是"还没判"，只能配 none；非 unknown 必须说明谁验的。
+        NULL 表示未知，不得伪装成 0。重复写入相同结果幂等；
+        已定结果改判必须带原因，另记 run_outcome_corrected。
+        事件权重固定 0：结果落定不是反馈信号，权重归 feedback_auto。
+        """
+        if outcome not in RUN_OUTCOMES:
+            raise ValueError(f"未知 outcome {outcome!r}，只允许 {RUN_OUTCOMES}")
+        if verified_by not in RUN_VERIFIED_BY:
+            raise ValueError(f"未知 verified_by {verified_by!r}，只允许 {RUN_VERIFIED_BY}")
+        if outcome == "unknown" and verified_by != "none":
+            raise ValueError("outcome=unknown 只能配 verified_by=none")
+        if outcome != "unknown" and verified_by == "none":
+            raise ValueError(f"outcome={outcome} 必须给出验证来源，不能是 none")
+        for name, val in (("duration_ms", duration_ms), ("corrections", corrections)):
+            if val is None:
+                continue
+            if isinstance(val, bool) or not isinstance(val, int):
+                raise ValueError(f"{name} 必须是整数或 None，收到 {val!r}")
+            if val < 0:
+                raise ValueError(f"{name} 不能为负：{val}")
+        row = self.conn.execute("SELECT * FROM runs WHERE id=?", (run_id,)).fetchone()
+        if not row:
+            raise LookupError(f"run#{run_id} 不存在")
+        cur = (row["outcome"], row["verified_by"], row["duration_ms"], row["corrections"])
+        new = (outcome, verified_by, duration_ms, corrections)
+        if cur == new:
+            return {"changed": False, "event_id": None, "outcome": outcome,
+                    "verified_by": verified_by}
+        settled = row["outcome"] != "unknown"
+        text = (reason or "").strip()[:400]
+        if settled and not text:
+            raise ValueError("已定结果改判必须给出原因")
+        kind = "run_outcome_corrected" if settled else "run_outcome"
+        detail = (f"run#{run_id} {row['outcome']}/{row['verified_by']} -> "
+                  f"{outcome}/{verified_by}"
+                  f" duration={duration_ms} corrections={corrections}")
+        if text:
+            detail += f" 原因：{text}"
+        try:
+            self.conn.execute(
+                "UPDATE runs SET outcome=?, verified_by=?, duration_ms=?, corrections=?"
+                " WHERE id=?", (outcome, verified_by, duration_ms, corrections, run_id))
+            eid = self.add_event(run_id, None, kind, SCOPE_RUN_OUTCOME, 0.0,
+                                 detail, commit=False)
+            self.conn.commit()
+        except Exception:
+            self.conn.rollback()
+            raise
+        return {"changed": True, "event_id": eid, "outcome": outcome,
+                "verified_by": verified_by}
 
     # ---- 信号事件：三类反馈分栏留痕，供验收按来源分开统计 ----
 

@@ -139,7 +139,8 @@ def main():
         st = fresh(tmp, "schema.db")
         cols = {r["name"] for r in st.conn.execute("PRAGMA table_info(events)").fetchall()}
         check("D1 events 有 call_id 列", "call_id" in cols, f"cols={sorted(cols)}")
-        check("D2 schema_version=8", st.schema_version() == 8, f"ver={st.schema_version()}")
+        check("D2 schema_version 与代码常量一致",
+              st.schema_version() == m.SCHEMA_VERSION, f"ver={st.schema_version()}")
         st.close()
 
         legacy = os.path.join(tmp, "legacy.db")
@@ -159,7 +160,8 @@ def main():
         check("D3 旧事件迁移后 call_id 为 NULL（不伪造归因）",
               old is not None and old["call_id"] is None, f"call_id={old['call_id']!r}")
         check("D4 迁移后完整性检查仍为 ok", st.integrity_check() == "ok")
-        check("D5 迁移后版本升到 8", st.schema_version() == 8, f"ver={st.schema_version()}")
+        check("D5 迁移后版本升到代码常量",
+              st.schema_version() == m.SCHEMA_VERSION, f"ver={st.schema_version()}")
         st.close()
     finally:
         pass

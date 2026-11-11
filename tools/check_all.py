@@ -29,7 +29,7 @@ SUITES = ["test_txn.py", "test_draft.py", "test_regression.py",
           "test_autolog_e2e.py", "test_gate_judge.py",
           "test_real_result_chain.py", "test_task_runner.py",
           "test_tool_status.py", "test_eval_tasks.py",
-          "test_route_causality.py"]
+          "test_route_causality.py", "test_run_outcome.py"]
 EXPECTED = {"test_txn.py": 14, "test_draft.py": 19, "test_regression.py": 38,
             "test_cli_contract.py": 20, "test_from_pick.py": 27,
             "test_feedback_contract.py": 48, "test_route_status.py": 24,
@@ -38,7 +38,7 @@ EXPECTED = {"test_txn.py": 14, "test_draft.py": 19, "test_regression.py": 38,
             "test_gate_judge.py": 29, "test_real_result_chain.py": 17,
             "test_task_runner.py": 42, "test_tool_status.py": 18,
             "test_eval_tasks.py": 52,
-            "test_route_causality.py": 16}
+            "test_route_causality.py": 16, "test_run_outcome.py": 19}
 def purge_pycache():
     # 测试运行会留 __pycache__，不清掉就会变成敏感项扫描的假命中
     removed = 0
