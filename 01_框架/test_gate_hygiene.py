@@ -1,0 +1,147 @@
+# -*- coding: utf-8 -*-
+"""P2-01A：门禁卫生自测（P2-01 补验，不是下一张 P2-02 检查点）。
+
+要证明四件事：
+  跑前跑后两张快照能分清「本来就脏」和「测试弄脏」；
+  测试往源码树里写东西判失败，排除项必须带理由；
+  磁盘上有未登记的 test_*.py 判失败，不静默漏跑；
+  同一提交跑两次，结论与逐项计数必须可比。
+
+用法：python test_gate_hygiene.py
+"""
+import importlib.util
+import json
+import os
+import subprocess
+import sys
+import tempfile
+
+try:
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+except Exception:
+    pass
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+GATE = os.path.join(os.path.dirname(HERE), "tools", "check_all.py")
+
+PASS = []
+FAIL = []
+
+
+def check(name, cond, info=""):
+    # 回显压成一行：套件输出里的 SKIP 行会被门禁误当成跳过
+    info = str(info).replace("\n", " / ") if info else ""
+    (PASS if cond else FAIL).append(name)
+    print(("PASS | " if cond else "FAIL | ") + name + ((" | " + info) if info else ""))
+
+
+def load_gate():
+    spec = importlib.util.spec_from_file_location("gate_hygiene_under_test", GATE)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def git(args, cwd):
+    return subprocess.run(["git"] + args, cwd=cwd, capture_output=True,
+                          text=True, encoding="utf-8", errors="replace")
+
+
+def main():
+    g = load_gate()
+
+    # 一、磁盘清单与登记表：手写清单漏一个，那套测试就从没被门禁跑过
+    found = g.discover_suites(HERE)
+    check("扫描：能扫到本套件自身", "test_gate_hygiene.py" in found, len(found))
+    check("扫描：结果按名字排序", found == sorted(found))
+    check("登记：磁盘上没有漏登记的测试文件",
+          g.unregistered(found, g.SUITES) == [], g.unregistered(found, g.SUITES))
+    check("登记：多一个未声明就报出来",
+          g.unregistered(["a.py", "b.py"], ["a.py"]) == ["b.py"])
+    check("登记：全都声明了就为空",
+          g.unregistered(["a.py"], ["a.py", "b.py"]) == [])
+    check("登记：夹具模块显式排除且写明理由",
+          "test_fixtures.py" not in g.unregistered(found, g.SUITES)
+          and bool(g.NOT_SUITES.get("test_fixtures.py")),
+          g.NOT_SUITES.get("test_fixtures.py"))
+    check("登记：清单里写了磁盘上却没有要报出来",
+          g.stale_entries(["ghost.py"], ["real.py"]) == ["ghost.py"])
+    check("登记：清单每一条磁盘上都有",
+          g.stale_entries(g.SUITES + list(g.NOT_SUITES), found) == [],
+          g.stale_entries(g.SUITES + list(g.NOT_SUITES), found))
+
+    # 二、排除规则：排除项不算干净，但必须写明理由
+    why_pyc = g.exclude_reason("01_框架/__pycache__/x.cpython-312.pyc")
+    check("排除：__pycache__ 有明确理由", bool(why_pyc), why_pyc)
+    check("排除：测试源文件不算排除", g.exclude_reason("01_框架/test_x.py") == "")
+    check("排除：数据产物不算排除", g.exclude_reason("05_运行数据/gate.json") == "")
+
+    bad, kept = g.hygiene_split(["01_框架/__pycache__/a.pyc", "01_框架/x.db"])
+    check("卫生：源码树里冒出的 .db 判失败", bad == ["01_框架/x.db"], bad)
+    check("卫生：__pycache__ 进排除清单且带理由",
+          len(kept) == 1 and bool(kept[0]["why"]), kept)
+
+    # 三、两张快照的差分
+    pre, created, removed = g.split_snapshot(
+        [("??", "a.txt")], [("??", "a.txt"), ("??", "b.db")])
+    check("差分：跑前就脏的单独归到 pre-existing", pre == ["a.txt"], pre)
+    check("差分：测试新弄的归到 test-created", created == ["b.db"], created)
+    check("差分：跑前有、跑完没了归到 test-removed",
+          g.split_snapshot([("??", "a.txt")], [])[2] == ["a.txt"])
+    check("差分：两张都空时三组全空", g.split_snapshot([], []) == ([], [], []))
+
+    # 四、真仓库上取快照，不是替身
+    items, err = g.tree_snapshot(g.ROOT)
+    check("快照：真仓库读得到状态", items is not None, err)
+    check("快照：条目是 (状态, 路径) 两元组",
+          items is not None and all(len(t) == 2 for t in items),
+          items[:3] if items else None)
+
+    with tempfile.TemporaryDirectory(prefix="hygiene-repo-") as tmp:
+        git(["init", "-q"], tmp)
+        with open(os.path.join(tmp, "dirty.txt"), "w", encoding="utf-8") as f:
+            f.write("x")
+        items, err = g.tree_snapshot(tmp)
+        paths = [p for _s, p in (items or [])]
+        check("快照：临时仓库里的未跟踪文件读得到", paths == ["dirty.txt"], paths or err)
+
+    with tempfile.TemporaryDirectory(prefix="hygiene-nogit-") as tmp:
+        items, err = g.tree_snapshot(tmp)
+        check("快照：不是仓库时如实返回原因，不假装干净",
+              items is None and bool(err), err)
+
+    # 五、同一提交跑两次：耗时可以不同，结论与逐项计数必须一致
+    a = {"verdict": "PASS", "total_pass": 10, "total_fail": 0, "total_skip": 0,
+         "total_unparsed": 0, "expected_total": 10,
+         "suites": [{"suite": "t.py", "pass": 10}]}
+    check("两次跑：完全一致时无差异",
+          g.compare_reports(a, dict(a, suites=[{"suite": "t.py", "pass": 10}])) == [])
+    check("两次跑：结论变了要报出来",
+          any("verdict" in d for d in g.compare_reports(a, dict(a, verdict="FAIL"))))
+    check("两次跑：逐项通过数变了要报出来",
+          any("套件" in d for d in g.compare_reports(
+              a, dict(a, suites=[{"suite": "t.py", "pass": 9}]))))
+
+    # 六、对比入口要真能跑：口头说「跑两次一致」不算，得有一条命令能用
+    with tempfile.TemporaryDirectory(prefix="hygiene-cmp-") as tmp:
+        p1, p2, p3 = (os.path.join(tmp, n) for n in ("a.json", "b.json", "c.json"))
+        for p, rep in ((p1, a), (p2, dict(a)), (p3, dict(a, verdict="FAIL"))):
+            with open(p, "w", encoding="utf-8") as f:
+                json.dump(rep, f, ensure_ascii=False)
+        r = subprocess.run([sys.executable, GATE, "--compare", p1, p2],
+                           capture_output=True, text=True, encoding="utf-8", errors="replace")
+        check("入口：两份一致的报告退出 0", r.returncode == 0,
+              (r.stdout or "").strip().splitlines()[-1:] or (r.stderr or "")[:80])
+        r = subprocess.run([sys.executable, GATE, "--compare", p1, p3],
+                           capture_output=True, text=True, encoding="utf-8", errors="replace")
+        check("入口：结论不同时退出 1 并指出哪一项",
+              r.returncode == 1 and "verdict" in (r.stdout or ""), (r.stdout or "")[:120])
+
+    print(f"\n通过 {len(PASS)} 项 / 失败 {len(FAIL)} 项")
+    if FAIL:
+        print("失败项：" + "；".join(FAIL))
+    return 1 if FAIL else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

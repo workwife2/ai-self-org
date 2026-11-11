@@ -29,7 +29,8 @@ SUITES = ["test_txn.py", "test_draft.py", "test_regression.py",
           "test_autolog_e2e.py", "test_gate_judge.py",
           "test_real_result_chain.py", "test_task_runner.py",
           "test_tool_status.py", "test_eval_tasks.py",
-          "test_route_causality.py", "test_run_outcome.py"]
+          "test_route_causality.py", "test_run_outcome.py",
+          "test_gate_hygiene.py"]
 EXPECTED = {"test_txn.py": 14, "test_draft.py": 19, "test_regression.py": 38,
             "test_cli_contract.py": 20, "test_from_pick.py": 27,
             "test_feedback_contract.py": 48, "test_route_status.py": 24,
@@ -38,7 +39,115 @@ EXPECTED = {"test_txn.py": 14, "test_draft.py": 19, "test_regression.py": 38,
             "test_gate_judge.py": 29, "test_real_result_chain.py": 17,
             "test_task_runner.py": 42, "test_tool_status.py": 18,
             "test_eval_tasks.py": 52,
-            "test_route_causality.py": 16, "test_run_outcome.py": 19}
+            "test_route_causality.py": 16, "test_run_outcome.py": 19,
+            "test_gate_hygiene.py": 26}
+
+# 字节码缓存是测试运行的必然产物：不清会让敏感项扫描假命中，
+# 但清掉又要留下证据——先记进 test-created，再清，报告里两边都留着。
+EXCLUDE_RULES = [("__pycache__", "解释器字节码缓存，测试运行的必然产物，记录后清理")]
+
+
+# 磁盘上叫 test_*.py 却不是套件的，必须在这里写明理由，不能靠放宽扫描规则绕开
+NOT_SUITES = {"test_fixtures.py": "共用夹具模块，被其他套件 import，本身没有 main 入口"}
+
+
+def discover_suites(fw=None):
+    """磁盘上真实存在的测试文件。手写清单漏一个，门禁就静默少跑一套。"""
+    return sorted(p.name for p in Path(fw or FW).glob("test_*.py"))
+
+
+def unregistered(discovered, declared, not_suites=None):
+    skip = set((NOT_SUITES if not_suites is None else not_suites).keys())
+    return sorted(set(discovered) - set(declared) - skip)
+
+
+def stale_entries(registered, discovered):
+    """清单里写了、磁盘上却没有：清单自己在撒谎，同样不能放过。"""
+    return sorted(set(registered) - set(discovered))
+
+
+def exclude_reason(path, rules=None):
+    segs = path.replace("\\", "/").split("/")
+    for pat, why in (rules or EXCLUDE_RULES):
+        if pat in segs:
+            return why
+    return ""
+
+
+def hygiene_split(created, rules=None):
+    """created 里哪些算测试污染源码树，哪些是有理由的排除项。"""
+    bad, kept = [], []
+    for p in created:
+        why = exclude_reason(p, rules)
+        if why:
+            kept.append({"path": p, "why": why})
+        else:
+            bad.append(p)
+    return sorted(bad), kept
+
+
+def tree_snapshot(root=None):
+    """(条目, 错误)。条目是 [(状态, 路径)]；-z 取原样路径，不吃中文转义。"""
+    base = Path(root or ROOT)
+    r = subprocess.run(["git", "-c", f"safe.directory={base.as_posix()}",
+                        "status", "--porcelain", "-z", "--untracked-files=all"],
+                       cwd=str(base), capture_output=True)
+    if r.returncode != 0:
+        err = (r.stderr or b"").decode("utf-8", "replace").strip().splitlines()
+        return None, (err[0] if err else "未知原因")
+    items, skip = [], False
+    for entry in [x for x in r.stdout.decode("utf-8", "replace").split("\0") if x]:
+        if skip:  # rename/copy 条目多带一个源路径，不当新增
+            skip = False
+            continue
+        status, path = entry[:2], entry[3:]
+        items.append((status, path))
+        if "R" in status or "C" in status:
+            skip = True
+    return items, ""
+
+
+def split_snapshot(before, after):
+    """两张快照一比：本来就脏的、测试新弄的、测试删掉的。"""
+    b = [p for _s, p in before]
+    a = [p for _s, p in after]
+    return sorted(set(b)), sorted(set(a) - set(b)), sorted(set(b) - set(a))
+
+
+def compare_reports(r1, r2):
+    """同一提交跑两次：耗时可以不同，结论与计数必须一模一样。"""
+    diffs = []
+    for k in ("verdict", "total_pass", "total_fail", "total_skip",
+              "total_unparsed", "expected_total"):
+        if r1.get(k) != r2.get(k):
+            diffs.append(f"{k}: {r1.get(k)} != {r2.get(k)}")
+    s1 = {s.get("suite"): s.get("pass") for s in r1.get("suites", [])}
+    s2 = {s.get("suite"): s.get("pass") for s in r2.get("suites", [])}
+    if s1 != s2:
+        diffs.append("套件逐项通过数不同")
+    return diffs
+
+
+def compare_cli(paths):
+    """两次门禁报告的对比入口：结论与逐项计数必须一致。"""
+    if len(paths) < 2:
+        print("用法：check_all.py --compare A.json B.json")
+        return 2
+    try:
+        r1 = json.loads(Path(paths[0]).read_text(encoding="utf-8"))
+        r2 = json.loads(Path(paths[1]).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        # 读不到或不是 JSON：不能判成「一致」，也不能判成「不一致」
+        print(f"[compare] 读不到报告 -> FAIL：{e}")
+        return 2
+    diffs = compare_reports(r1, r2)
+    print(f"[compare] {Path(paths[0]).name} vs {Path(paths[1]).name}")
+    for d in diffs:
+        print("  " + d)
+    print(f"[compare] {len(diffs)} 处不同")
+    return 0 if not diffs else 1
+
+
 def purge_pycache():
     # 测试运行会留 __pycache__，不清掉就会变成敏感项扫描的假命中
     removed = 0
@@ -144,11 +253,38 @@ def probe(path):
 def main():
     if "--probe" in sys.argv:
         return probe(sys.argv[sys.argv.index("--probe") + 1])
+    if "--compare" in sys.argv:
+        return compare_cli(sys.argv[sys.argv.index("--compare") + 1:])
     report = {"python": sys.version.split()[0], "sqlite": sqlite3.sqlite_version,
               "platform": platform.platform(), "checks": [], "suites": []}
     if not ENGINE.exists():
         print(f"missing: {ENGINE}")
         return 2
+
+    # 跑测试前先照一张工作树基线：跑完后才分得清「本来就脏」和「测试弄脏」
+    base_items, base_err = tree_snapshot()
+    report["worktree_baseline"] = None if base_items is None else len(base_items)
+    if base_items is None:
+        print(f"[worktree] 跑前读不到 git 状态 -> FAIL：{base_err}")
+    else:
+        print(f"[worktree] 跑前基线 {len(base_items)} 条"
+              + ("（pre-existing dirty）" if base_items else "（干净）"))
+
+    # 手写清单会漏登记：磁盘上有、门禁里没有，等于那套测试从没被门禁跑过
+    discovered = discover_suites(FW)
+    pending = unregistered(discovered, SUITES)
+    stale = stale_entries(list(SUITES) + list(NOT_SUITES), discovered)
+    report["suites_discovered"] = discovered
+    report["suites_unregistered"] = pending
+    report["suites_stale"] = stale
+    report["suites_not_suites"] = NOT_SUITES
+    if pending:
+        print(f"[suites] 发现 {len(pending)} 个未登记套件 -> 判 FAIL：{'、'.join(pending)}")
+    if stale:
+        print(f"[suites] 清单里 {len(stale)} 项磁盘上不存在 -> 判 FAIL：{'、'.join(stale)}")
+    if not pending and not stale:
+        print(f"[suites] 磁盘 {len(discovered)} 个测试文件：{len(SUITES)} 个已登记，"
+              f"{len(NOT_SUITES)} 个显式排除（均写明理由）")
 
     # 门禁自己不许往仓库里建库：check 固定跑在一次性临时库上
     sys.path.insert(0, str(FW))
@@ -205,21 +341,41 @@ def main():
             if tail:
                 print("  " + tail.replace("\n", "\n  "))
 
-    # 仓库可能落在可移动盘上，git 会判 dubious ownership。只给这一次调用放行，
-    # 不改全局配置。读不到状态就判门禁失败，绝不当成「干净」——看不见的判据比红灯更危险。
-    tree = subprocess.run(["git", "-c", f"safe.directory={ROOT.as_posix()}",
-                           "status", "--porcelain", "--untracked-files=all"],
-                          cwd=str(ROOT), capture_output=True, text=True,
-                          encoding="utf-8", errors="replace")
-    git_ok = tree.returncode == 0
-    dirty = [l.strip() for l in (tree.stdout or "").splitlines() if l.strip()] if git_ok else []
+    # 跑完再照第二张：两张一比，才分得清「本来就脏」和「测试新弄脏的」
+    after_items, after_err = tree_snapshot()
+    git_ok = after_items is not None and base_items is not None
+    pre_existing, created, removed = split_snapshot(base_items or [], after_items or [])
+    bad_new, excluded_new = hygiene_split(created)
+    report["worktree_pre_existing"] = pre_existing
+    report["worktree_test_created"] = created
+    report["worktree_test_removed"] = removed
+    report["worktree_hygiene_violations"] = bad_new
+    report["worktree_excluded"] = excluded_new
+    # 判 FAIL 的只有两种：跑前就脏、测试往源码树里写东西。排除项要留证据，不算掩盖。
+    dirty = pre_existing + bad_new
     report["worktree_dirty"] = dirty
     report["worktree_checked"] = git_ok
     if not git_ok:
-        why = ((tree.stderr or "").strip().splitlines() or ["未知原因"])[0]
-        print(f"[worktree] 读不到 git 状态 -> FAIL：{why}")
+        print(f"[worktree] 读不到 git 状态 -> FAIL：{after_err or base_err}")
+    elif not (pre_existing or created or removed):
+        print("[worktree] clean")
     else:
-        print(f"[worktree] {'clean' if not dirty else 'DIRTY: ' + ' | '.join(dirty)}")
+        if pre_existing:
+            print(f"[worktree] pre-existing dirty {len(pre_existing)} 条（跑前就有，不是测试弄的）："
+                  f"{' | '.join(pre_existing[:20])}")
+        if created:
+            print(f"[worktree] test-created {len(created)} 条（跑完新增）："
+                  f"{' | '.join(created[:20])}")
+        for e in excluded_new[:5]:
+            print(f"[worktree] 排除项 {e['path']}：{e['why']}")
+        if removed:
+            print(f"[worktree] test-removed {len(removed)} 条（跑前有、跑完没了）："
+                  f"{' | '.join(removed[:20])}")
+        if bad_new:
+            print(f"[worktree] 测试卫生失败 {len(bad_new)} 条（测试往源码树里写了东西，"
+                  f"不当事后删除就抹平）：{' | '.join(bad_new[:20])}")
+        elif created:
+            print("[worktree] 新增全部落在排除项内：已记录并清理，报不算干净，也不算掩盖")
 
     report["total_pass"] = total_pass
     report["total_fail"] = total_fail
@@ -231,10 +387,11 @@ def main():
           and all(s["exit"] == 0 for s in report["suites"])
           and all(s["status"] == "OK" for s in report["suites"])
           and report["checks"][0]["exit"] == 0 and ck.get("integrity_check") == "ok"
-          and not missing and git_ok and not dirty)
+          and not missing and git_ok and not dirty and not pending and not stale)
     verdict = judge(total_fail, total_skip,
                     sum(1 for s in report["suites"]
-                        if s["exit"] != 0 or s["status"] in ("MISMATCH", "UNPARSED")),
+                        if s["exit"] != 0 or s["status"] in ("MISMATCH", "UNPARSED"))
+                    + (1 if pending else 0) + (1 if stale else 0),
                     report["checks"][0]["exit"], ck.get("integrity_check"),
                     git_ok, dirty, unparsed=total_unparsed, missing=len(missing))
     report["verdict"] = verdict
