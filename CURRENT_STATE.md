@@ -3,7 +3,7 @@
 > 建立日期：2026-11-09
 > 来源：2.x 已提交代码 `902177f`
 > 3.0 Git 基线：`d12eac6`
-> 状态：**阶段 0 完成；P1-01、P1-01A、P1-02、P1-03 完成；P1-04 MCP 本地接入完成；P1-05 真实数据闭环完成；P1-06 真实任务评测基础完成；P1-07 评测题去泄漏与 best_similarity 可观测化完成；P1-08 拒答判据对照实验完成（结论：现有特征不足以定阈值，生产默认未改）；P1-08R known-only 与五臂因果对照完成（结论：排序层无可测增量）；P2-01 runs 任务结果字段完成（outcome / verified_by / duration_ms / corrections，schema_version=9）；P2-01A 门禁卫生补验完成（跑前/跑后双快照、测试卫生、未登记套件扫描、双跑一致性入口）；P2-01B 门禁忽略文件盲区修复完成（tree_snapshot 覆盖 ignored 文件，15 条红测试）。核心仍零第三方依赖，MCP 为可选隔离适配器。**
+> 状态：**阶段 0 完成；P1-01、P1-01A、P1-02、P1-03 完成；P1-04 MCP 本地接入完成；P1-05 真实数据闭环完成；P1-06 真实任务评测基础完成；P1-07 评测题去泄漏与 best_similarity 可观测化完成；P1-08 拒答判据对照实验完成（结论：现有特征不足以定阈值，生产默认未改）；P1-08R known-only 与五臂因果对照完成（结论：排序层无可测增量）；P2-01 runs 任务结果字段完成（outcome / verified_by / duration_ms / corrections，schema_version=9）；P2-01A 门禁卫生补验完成（跑前/跑后双快照、测试卫生、未登记套件扫描、双跑一致性入口）；P2-01B 门禁忽略文件盲区修复完成（tree_snapshot 覆盖 ignored 文件，15 条红测试）；P2-01C 门禁忽略目录内部变化检测完成（文件系统清单快照 fs_manifest/diff_manifest，16 条红测试）。核心仍零第三方依赖，MCP 为可选隔离适配器。**
 
 ## 阶段 0 进度
 
@@ -31,8 +31,9 @@
 | P2-01 | runs 任务结果字段（outcome / verified_by / duration_ms / corrections） | 完成，schema 8 → 9 | `04_证据/P2-01_任务结果字段.md` |
 | P2-01A | 门禁卫生补验（双快照 / 测试卫生 / 未登记扫描 / 双跑一致性） | 完成 | `04_证据/P2-01A_门禁卫生.md` |
 | P2-01B | 门禁忽略文件盲区修复（tree_snapshot 覆盖 ignored） | 完成 | `04_证据/P2-01B_门禁忽略文件盲区.md` |
+| P2-01C | 门禁忽略目录内部变化检测（文件系统清单快照） | 完成 | `04_证据/P2-01C_门禁忽略目录内部变化.md` |
 
-门禁现状：19 个套件、**525 项**全部通过、0 失败、0 跳过、0 解析失败、`schema_version=9`、`integrity_check=ok`、退出码 0；工作树干净时 `[结论] PASS`。P1-08 把 `test_eval_tasks.py` 从 40 项扩到 52 项；P1-08R 新增 `test_route_causality.py` 16 项；P2-01 新增 `test_run_outcome.py` 19 项（四个结果字段、事务回滚、幂等、改判留痕、schema 8→9 迁移）；P2-01A 新增 `test_gate_hygiene.py` 26 项（双快照差分、卫生判定、未登记套件扫描、`--compare` 入口）；P2-01B 新增 `test_gate_hygiene.py` 11 项（ignored 文件可见、pre-existing ignored 区分、PYTHONDONTWRITEBYTECODE 生效）。
+门禁现状：19 个套件、**541 项**全部通过、0 失败、0 跳过、0 解析失败、`schema_version=9`、`integrity_check=ok`、退出码 0；工作树干净时 `[结论] PASS`。P1-08 把 `test_eval_tasks.py` 从 40 项扩到 52 项；P1-08R 新增 `test_route_causality.py` 16 项；P2-01 新增 `test_run_outcome.py` 19 项（四个结果字段、事务回滚、幂等、改判留痕、schema 8→9 迁移）；P2-01A 新增 `test_gate_hygiene.py` 26 项（双快照差分、卫生判定、未登记套件扫描、`--compare` 入口）；P2-01B 新增 `test_gate_hygiene.py` 11 项（ignored 文件可见、pre-existing ignored 区分、PYTHONDONTWRITEBYTECODE 生效）；P2-01C 新增 `test_gate_hygiene.py` 16 项（fs_manifest 文件系统清单、diff_manifest 差分、ignored 目录内新增/同大小改写/删除/嵌套检测、SQLite WAL/journal 跳过）。
 
 复现条件已收敛为「不设任何环境变量」。P1-04 变更需在当前目录和全新 Git 克隆中分别复跑 401 项核心门禁；MCP 官方客户端集成测试另行运行。
 
