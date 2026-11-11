@@ -137,6 +137,71 @@ def main():
         check("入口：结论不同时退出 1 并指出哪一项",
               r.returncode == 1 and "verdict" in (r.stdout or ""), (r.stdout or "")[:120])
 
+    # 七、忽略文件盲区（P2-01B）：.gitignore 忽略的文件也必须被快照看见
+    with tempfile.TemporaryDirectory(prefix="hygiene-ign-") as tmp:
+        git(["init", "-q"], tmp)
+        with open(os.path.join(tmp, ".gitignore"), "w", encoding="utf-8") as f:
+            f.write("*.tmp\n")
+        # 红2：跑前没有 ignored 文件
+        before, berr = g.tree_snapshot(tmp)
+        check("忽略：跑前无 ignored 文件",
+              before is not None and not any(s == "!!" for s, _ in before), before or berr)
+        # 红3：测试在仓库根创建 left-behind.tmp
+        with open(os.path.join(tmp, "left-behind.tmp"), "w", encoding="utf-8") as f:
+            f.write("x")
+        # 红9：嵌套 ignored 目录中的新文件也要可见
+        os.makedirs(os.path.join(tmp, "nested"))
+        with open(os.path.join(tmp, "nested", "deep.tmp"), "w", encoding="utf-8") as f:
+            f.write("x")
+        after, aerr = g.tree_snapshot(tmp)
+        seen = {p: s for s, p in (after or [])}
+        # 红4：第二张快照必须看到它，状态是 ignored(!!)
+        check("忽略：第二张快照看到 left-behind.tmp", "left-behind.tmp" in seen, seen)
+        check("忽略：left-behind.tmp 状态是 ignored(!!)",
+              seen.get("left-behind.tmp") == "!!", seen.get("left-behind.tmp"))
+        # 红9：嵌套 ignored 新文件可见
+        check("忽略：嵌套 ignored 文件 nested/deep.tmp 可见", "nested/deep.tmp" in seen, seen)
+        # 红10：.git 内部不被扫描
+        git_leak = [p for p in seen if p == ".git" or p.startswith(".git/")]
+        check("忽略：.git 目录不被扫描", git_leak == [], git_leak)
+        # 红5：left-behind.tmp 进入 test-created
+        pre, created, removed = g.split_snapshot(before or [], after or [])
+        check("忽略：left-behind.tmp 进入 test-created", "left-behind.tmp" in created, created)
+        # 红6：门禁 hygiene 判失败（不是排除项）
+        bad, kept = g.hygiene_split(created)
+        check("忽略：left-behind.tmp 判 FAIL（非排除项）", "left-behind.tmp" in bad, bad)
+
+    # 红7、8：跑前已有 ignored 文件不冤枉；删掉留痕
+    with tempfile.TemporaryDirectory(prefix="hygiene-preign-") as tmp:
+        git(["init", "-q"], tmp)
+        with open(os.path.join(tmp, ".gitignore"), "w", encoding="utf-8") as f:
+            f.write("*.tmp\n")
+        with open(os.path.join(tmp, "old.tmp"), "w", encoding="utf-8") as f:
+            f.write("x")
+        before, berr = g.tree_snapshot(tmp)
+        _spi = getattr(g, "split_pre_existing_ignored", None)
+        if _spi is None:
+            check("忽略：跑前 old.tmp 进 pre-existing ignored", False, "split_pre_existing_ignored 未实现")
+            check("忽略：跑前 old.tmp 不进 pre-existing dirty", False, "split_pre_existing_ignored 未实现")
+        else:
+            rest, pre_ignored = _spi(before or [])
+            # 红7：old.tmp 只进 pre-existing ignored，不进 pre-existing dirty
+            check("忽略：跑前 old.tmp 进 pre-existing ignored", pre_ignored == ["old.tmp"], pre_ignored)
+            check("忽略：跑前 old.tmp 不进 pre-existing dirty", "old.tmp" not in rest, rest)
+        # 红8：删掉 old.tmp 进 test-removed
+        os.remove(os.path.join(tmp, "old.tmp"))
+        after, _ = g.tree_snapshot(tmp)
+        _, _, removed = g.split_snapshot(before or [], after or [])
+        check("忽略：删掉 old.tmp 进 test-removed", "old.tmp" in removed, removed)
+
+    # 红11：PYTHONDONTWRITEBYTECODE 在子进程生效
+    with tempfile.TemporaryDirectory(prefix="hygiene-nobyte-") as tmp:
+        probe = os.path.join(tmp, "probe_env.py")
+        with open(probe, "w", encoding="utf-8") as f:
+            f.write("import os; print('NOBYTE=' + str(os.environ.get('PYTHONDONTWRITEBYTECODE')))\n")
+        code, out, _ = g.run([probe], tmp)
+        check("忽略：子进程 PYTHONDONTWRITEBYTECODE=1", "NOBYTE=1" in out, out[:80])
+
     print(f"\n通过 {len(PASS)} 项 / 失败 {len(FAIL)} 项")
     if FAIL:
         print("失败项：" + "；".join(FAIL))

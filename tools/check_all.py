@@ -14,6 +14,9 @@ import tempfile
 import time
 from pathlib import Path
 
+# 门禁主进程 import 引擎也不许写 .pyc，否则工作树被 __pycache__ 污染、跑完又得清理
+sys.dont_write_bytecode = True
+
 try:
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 except Exception:
@@ -40,7 +43,7 @@ EXPECTED = {"test_txn.py": 14, "test_draft.py": 19, "test_regression.py": 38,
             "test_task_runner.py": 42, "test_tool_status.py": 18,
             "test_eval_tasks.py": 52,
             "test_route_causality.py": 16, "test_run_outcome.py": 19,
-            "test_gate_hygiene.py": 26}
+            "test_gate_hygiene.py": 37}
 
 # 字节码缓存是测试运行的必然产物：不清会让敏感项扫描假命中，
 # 但清掉又要留下证据——先记进 test-created，再清，报告里两边都留着。
@@ -87,10 +90,15 @@ def hygiene_split(created, rules=None):
 
 
 def tree_snapshot(root=None):
-    """(条目, 错误)。条目是 [(状态, 路径)]；-z 取原样路径，不吃中文转义。"""
+    """(条目, 错误)。条目是 [(状态, 路径)]；-z 取原样路径，不吃中文转义。
+
+    --ignored=matching 让被 .gitignore 忽略的新文件也进快照（状态 !!），
+    否则测试留下 .tmp / 缓存会被门禁漏报成 clean。
+    """
     base = Path(root or ROOT)
     r = subprocess.run(["git", "-c", f"safe.directory={base.as_posix()}",
-                        "status", "--porcelain", "-z", "--untracked-files=all"],
+                        "status", "--porcelain", "-z", "--untracked-files=all",
+                        "--ignored=matching"],
                        cwd=str(base), capture_output=True)
     if r.returncode != 0:
         err = (r.stderr or b"").decode("utf-8", "replace").strip().splitlines()
@@ -101,6 +109,8 @@ def tree_snapshot(root=None):
             skip = False
             continue
         status, path = entry[:2], entry[3:]
+        if path == ".git" or path.startswith(".git/"):
+            continue  # .git 内部不是工作树，不扫描
         items.append((status, path))
         if "R" in status or "C" in status:
             skip = True
@@ -112,6 +122,14 @@ def split_snapshot(before, after):
     b = [p for _s, p in before]
     a = [p for _s, p in after]
     return sorted(set(b)), sorted(set(a) - set(b)), sorted(set(b) - set(a))
+
+
+def split_pre_existing_ignored(base_items):
+    """跑前快照里，ignored(!!) 是用户环境、不是测试造成的，单独拆出不冤枉测试；
+    其余（tracked 修改 + untracked）才是真正跑前就脏。"""
+    ignored = sorted(p for s, p in base_items if s == "!!")
+    rest = sorted(p for s, p in base_items if s != "!!")
+    return rest, ignored
 
 
 def compare_reports(r1, r2):
@@ -175,6 +193,7 @@ def run(args, cwd, timeout=600):
     env = dict(os.environ)
     env["PYTHONIOENCODING"] = "utf-8"
     env["PYTHONUTF8"] = "1"
+    env["PYTHONDONTWRITEBYTECODE"] = "1"
     t0 = time.time()
     p = subprocess.run([sys.executable] + args, cwd=str(cwd), timeout=timeout,
                        capture_output=True, text=True, encoding="utf-8", errors="replace",
@@ -344,22 +363,27 @@ def main():
     # 跑完再照第二张：两张一比，才分得清「本来就脏」和「测试新弄脏的」
     after_items, after_err = tree_snapshot()
     git_ok = after_items is not None and base_items is not None
-    pre_existing, created, removed = split_snapshot(base_items or [], after_items or [])
+    # 跑前就有的 ignored 文件是环境，不冤枉测试，单独拆出
+    pre_existing, pre_existing_ignored = split_pre_existing_ignored(base_items or [])
+    _, created, removed = split_snapshot(base_items or [], after_items or [])
     bad_new, excluded_new = hygiene_split(created)
     report["worktree_pre_existing"] = pre_existing
+    report["worktree_pre_existing_ignored"] = pre_existing_ignored
     report["worktree_test_created"] = created
     report["worktree_test_removed"] = removed
     report["worktree_hygiene_violations"] = bad_new
     report["worktree_excluded"] = excluded_new
-    # 判 FAIL 的只有两种：跑前就脏、测试往源码树里写东西。排除项要留证据，不算掩盖。
+    # 判 FAIL 的只有两种：跑前就脏（不含 ignored）、测试往源码树里写东西。排除项要留证据，不算掩盖。
     dirty = pre_existing + bad_new
     report["worktree_dirty"] = dirty
     report["worktree_checked"] = git_ok
     if not git_ok:
         print(f"[worktree] 读不到 git 状态 -> FAIL：{after_err or base_err}")
-    elif not (pre_existing or created or removed):
+    elif not (pre_existing or pre_existing_ignored or created or removed):
         print("[worktree] clean")
     else:
+        if pre_existing_ignored:
+            print(f"[worktree] pre-existing ignored {len(pre_existing_ignored)} 条（跑前被忽略的环境，不冤枉测试）")
         if pre_existing:
             print(f"[worktree] pre-existing dirty {len(pre_existing)} 条（跑前就有，不是测试弄的）："
                   f"{' | '.join(pre_existing[:20])}")
