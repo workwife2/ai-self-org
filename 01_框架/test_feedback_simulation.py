@@ -1,0 +1,229 @@
+# -*- coding: utf-8 -*-
+"""3.18 P3-02 三档控制实验套件。
+
+锁住这些行为：
+  - 仿真器与生产 record_feedback 逐项等价：信息素、逐节点改写次数、边权、检索排序；
+  - used_ids=[] 与 used_ids=None 都不许动权重（生产此时只记事件）；
+  - success 只奖励被采用节点，partial 中位不加不减，failed 只罚不奖；
+  - 未被采用的路径节点只减不增，绝不因为「走过这条路」拿正分；
+  - 世界可复现：同 seed/rep 两次完全一致，五种方法看到同一批输入；
+  - 判据在结果前固定，evaluate 对乱序/基线分离的数据能判否；
+  - 跑研究只碰临时库，clean_sample.db 字节不变；
+  - 本套件已登记进 check_all 门禁。
+
+P3_STUDY_PATH 环境变量只给变异验证用：把它指向一份改坏的副本，
+本套件必须报红——这是「先红后绿」里红的那一半。
+"""
+import hashlib
+import importlib.util
+import os
+import random
+import re
+import shutil
+import sys
+import tempfile
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent
+for p in (HERE, ROOT / "tools"):
+    if str(p) not in sys.path:
+        sys.path.insert(0, str(p))
+
+
+def _load_study():
+    override = os.environ.get("P3_STUDY_PATH")
+    if override:
+        spec = importlib.util.spec_from_file_location("p3_study_under_test", override)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        return mod
+    import feedback_simulation_study as mod
+    return mod
+
+
+fs = _load_study()
+
+PASS, FAIL = [], []
+
+
+def check(name, cond, detail=""):
+    if cond:
+        PASS.append(name)
+        print(f"[PASS] {name}")
+    else:
+        FAIL.append(name)
+        print(f"[FAIL] {name} {detail}")
+
+
+def run(tier="high", core=1, path=(1, 10, 11), used=None, outcome=None):
+    return {
+        "run_id": 1, "tier": tier, "core": core, "path": tuple(path),
+        "used_ids": list(used) if used is not None else None,
+        "outcome": outcome or fs.OUTCOME[tier],
+    }
+
+
+def delta_of(deltas, nid):
+    for n, d in deltas:
+        if n == nid:
+            return d
+    return None
+
+
+def main():
+    # ------------------------------------------------ 1 等价性
+    eq = fs.equivalence_check()
+    check("1 仿真器与生产 record_feedback 等价性通过", eq["passed"], eq)
+    check("2 信息素逐节点一致", eq["tau_max_diff"] < 1e-12, eq["tau_max_diff"])
+    check("3 边权逐键一致", eq["edge_max_diff"] < 1e-12, eq["edge_max_diff"])
+    check("4 逐节点改写次数一致", eq["changes_match"],
+          (eq["prod_changes"], eq["sim_changes"]))
+    check("5 检索排序一致", eq["prod_order"] == eq["sim_order"],
+          (eq["prod_order"], eq["sim_order"]))
+    check("6 检索分数一致", eq["score_max_diff"] is not None
+          and eq["score_max_diff"] < 1e-9, eq["score_max_diff"])
+
+    # ------------------------------------------------ 2 空采用的语义
+    check("7 used_ids=[] 时生产语义返回 None（不罚不奖）",
+          fs.credit_current_prod(run(used=[]), {}) is None)
+    check("8 used_ids 缺失时返回 None",
+          fs.credit_current_prod(run(used=None), {}) is None)
+
+    tau = {n: fs.TAU_INIT for n in fs.ALL_NODES}
+    edges = {}
+    empty_run = run(used=[], outcome="success")
+    fs.apply_run(tau, edges, empty_run, fs.credit_current_prod(empty_run, {}))
+    check("9 空采用的 run 一条信息素都不改",
+          all(abs(tau[n] - fs.TAU_INIT) < 1e-12 for n in fs.ALL_NODES))
+
+    # ------------------------------------------------ 3 增量符号
+    tau = {n: fs.TAU_INIT for n in fs.ALL_NODES}
+    edges = {}
+    succ = run(core=1, path=(1, 10, 11), used=[1], outcome="success")
+    deltas = fs.apply_run(tau, edges, succ, fs.credit_current_prod(succ, {}))
+    check("10 未采用的路径节点只减不增",
+          (delta_of(deltas, 10) or 0) < 0 and (delta_of(deltas, 11) or 0) < 0,
+          deltas)
+    check("11 成功 run 的采用节点拿到正增量", (delta_of(deltas, 1) or 0) > 0, deltas)
+
+    tau = {n: fs.TAU_INIT for n in fs.ALL_NODES}
+    edges = {}
+    mid = run(tier="mid", core=4, path=(4, 10, 11), used=[4], outcome="partial")
+    deltas = fs.apply_run(tau, edges, mid, fs.credit_current_prod(mid, {}))
+    check("12 partial 的采用节点中位不加不减",
+          abs(delta_of(deltas, 4) or 0) < 1e-12, deltas)
+
+    tau = {n: fs.TAU_INIT for n in fs.ALL_NODES}
+    edges = {}
+    low = run(tier="low", core=7, path=(7, 10, 11), used=[7], outcome="failed")
+    deltas = fs.apply_run(tau, edges, low, fs.credit_current_prod(low, {}))
+    check("13 failed 的采用节点只罚不奖", (delta_of(deltas, 7) or 0) < 0, deltas)
+
+    check("14 位置权重随位置单调递减",
+          fs.pos_weight(0, 3) > fs.pos_weight(1, 3) > fs.pos_weight(2, 3))
+
+    # ------------------------------------------------ 4 世界可复现
+    a = fs.build_runs(0, 0)
+    b = fs.build_runs(0, 0)
+    check("15 同 seed/rep 两次 build_runs 完全一致", a == b)
+    check("16 每批三档各 10 条、共 30 条",
+          len(a) == 30 and all(sum(1 for r in a if r["tier"] == t) == 10
+                               for t in fs.TIERS), len(a))
+    check("17 每条 run 路径都含档位节点与搭便车/失败源",
+          all(len(r["path"]) == 3 and fs.RIDER in r["path"] and fs.FAILSRC in r["path"]
+              for r in a))
+    sig = {repr(fs.to_input(r)) for r in a}
+    check("18 to_input 与归因方法无关（同一批输入指纹唯一）",
+          len(sig) == len(a), (len(sig), len(a)))
+
+    # ------------------------------------------------ 5 基线与判据
+    base = fs.simulate("no_learning", a)
+    check("19 基线 n-learning 三档都停在 tau_init",
+          all(abs(base["tau"][n] - fs.TAU_INIT) < 1e-12 for n in fs.ALL_NODES))
+
+    crit = fs.experiment_criteria()
+    check("20 主判据五项、键名固定",
+          list(crit) == ["C1_control", "C2_monotonic", "C3_gap",
+                         "C4_stability", "C5_no_error_reinforce"], list(crit))
+    check("21 判据阈值写死在模块常量里",
+          fs.GAP_MIN == 0.20 and fs.GAP_SPREAD_MAX == 0.30
+          and fs.MID_SPREAD_MAX == 0.10,
+          (fs.GAP_MIN, fs.GAP_SPREAD_MAX, fs.MID_SPREAD_MAX))
+
+    # ------------------------------------------------ 6 evaluate 的判定能力
+    def seed_stat(high, mid, low):
+        return {"tiers": {"high": high, "mid": mid, "low": low},
+                "gap": high - low,
+                "errors": {"rider": 0, "failsrc": 0, "lowtier": 0, "total": 0},
+                "reps": 100}
+
+    good = {"no_learning": {str(s): seed_stat(1.0, 1.0, 1.0) for s in (0, 1, 2)},
+            "current_prod": {str(s): seed_stat(1.6, 1.0, 0.4) for s in (0, 1, 2)}}
+    ev = fs.evaluate(good)
+    check("22 evaluate 对干净分离的数据判通过",
+          ev["C1_control"]["pass"] and ev["per_method"]["current_prod"]["pass"], ev)
+
+    bad = {"no_learning": good["no_learning"],
+           "current_prod": {str(s): seed_stat(1.0, 1.5, 0.4) for s in (0, 1, 2)}}
+    ev_bad = fs.evaluate(bad)
+    check("23 evaluate 对乱序数据判不通过",
+          not ev_bad["per_method"]["current_prod"]["pass"]
+          and not ev_bad["per_method"]["current_prod"]["C2_monotonic"], ev_bad["per_method"])
+
+    base_split = {"no_learning": {str(s): seed_stat(1.2, 1.0, 0.8) for s in (0, 1, 2)},
+                  "current_prod": good["current_prod"]}
+    check("24 基线自己分离时 C1 判失败（实验无效）",
+          fs.evaluate(base_split)["C1_control"]["pass"] is False)
+
+    # ------------------------------------------------ 7 错误强化计数
+    ev_run = [{"run": {"outcome": "failed"},
+               "deltas": [(fs.RIDER, 0.1), (fs.FAILSRC, 0.2), (7, 0.3), (1, -0.1)]}]
+    err = fs.error_events(ev_run)
+    check("25 error_events 抓到搭便车/失败源/低档正增量",
+          err["rider"] == 1 and err["failsrc"] == 1 and err["lowtier"] == 1
+          and err["total"] == 3, err)
+
+    clean_run = [{"run": {"outcome": "failed"},
+                  "deltas": [(fs.RIDER, -0.1), (fs.FAILSRC, 0.0), (1, -0.2)]}]
+    err0 = fs.error_events(clean_run)
+    check("26 只有负增量时错误强化计数为 0", err0["total"] == 0, err0)
+
+    # ------------------------------------------------ 8 可复现与只读
+    s1 = fs.simulate("path_model", a)
+    s2 = fs.simulate("path_model", a)
+    check("27 同输入两次 simulate 逐节点一致", s1["tau"] == s2["tau"])
+
+    state = random.getstate()
+    fs.simulate("beta_binomial", a)
+    check("28 跑仿真不动模块级 random 状态", random.getstate() == state)
+
+    clean_db = ROOT / "05_运行数据" / "clean_sample.db"
+    h0 = hashlib.sha256(clean_db.read_bytes()).hexdigest()
+    result = fs.run_study(seeds=(0,), repeats=1)
+    h1 = hashlib.sha256(clean_db.read_bytes()).hexdigest()
+    check("29 跑研究不碰干净的样本库", h0 == h1, (h0[:12], h1[:12]))
+
+    check("30 run_study 结构完整、六方法齐全",
+          set(result) >= {"equivalence", "criteria", "summary", "evaluation", "meta", "batches"}
+          and set(result["summary"]) == set(fs.METHODS)
+          and len(result["evaluation"]["per_method"]) == len(fs.METHODS) - 1,
+          list(result))
+
+    # ------------------------------------------------ 9 门禁已登记
+    csrc = (ROOT / "tools" / "check_all.py").read_text(encoding="utf-8")
+    check("31 本套件已登记进 check_all 的 SUITES",
+          "test_feedback_simulation.py" in csrc, "未登记")
+    m = re.search(r"EXPECTED\s*=\s*\{([^}]*)\}", csrc, re.S)
+    check("32 EXPECTED 里给本套件写了期望数",
+          m is not None and "test_feedback_simulation.py" in m.group(1),
+          m.group(1)[:200] if m else "未找到 EXPECTED")
+
+    print(f"\n通过 {len(PASS)} 项 / 失败 {len(FAIL)} 项")
+    if FAIL:
+        print("失败项：" + "；".join(FAIL))
+    return 0 if not FAIL else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
