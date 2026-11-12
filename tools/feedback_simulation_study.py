@@ -19,6 +19,8 @@
 from __future__ import annotations
 
 import argparse
+import gzip
+import hashlib
 import json
 import random
 import statistics
@@ -51,7 +53,12 @@ NEG = float(DEFAULT_PARAMS["neg_factor"])
 
 OUTCOME = {"high": "success", "mid": "partial", "low": "failed"}
 ADOPT_P = {"high": 0.85, "mid": 0.50, "low": 0.90}
-VALIDATION = {"high": "passed", "mid": "partial", "low": "failed"}
+# 检查点的 validation 必须落在 step_segment 认识的三种取值里。
+# 3.18 这里写成 "passed"，而 assign_step_segment 只认 success/partial/failed，
+# 于是 high 档整档没有可用检查点，静默退化成 used_only——P3-02 的读数由此失真。
+VALIDATION = {"high": "success", "mid": "partial", "low": "failed"}
+STEP_OK = ("success", "partial", "failed")
+TRAIN_QUERY = "三档对照查询"
 TRUE_QUALITY = {"high": 1.0, "mid": 0.5, "low": 0.0}
 
 CORE = {"high": (1, 2, 3), "mid": (4, 5, 6), "low": (7, 8, 9)}
@@ -61,6 +68,14 @@ ALL_NODES = tuple(range(1, 12))
 LOW_TRUTH = (RIDER, FAILSRC) + CORE["low"]
 
 SHARED_TEXT = "同构占位内容"
+
+TIER_OF = {nid: t for t, ids in CORE.items() for nid in ids}
+TIER_OF[RIDER] = "noise"
+TIER_OF[FAILSRC] = "noise"
+
+
+def tier_of(nid: int) -> str:
+    return TIER_OF[nid]
 
 
 # ------------------------------------------------------------------ 世界
@@ -90,18 +105,122 @@ def build_runs(seed: int, rep: int) -> list:
     return runs
 
 
+def step_validation(tier: str) -> str:
+    """档位 -> 检查点 validation。写错就当场报错，不许静默退化。"""
+    v = VALIDATION[tier]
+    if v not in STEP_OK:
+        raise ValueError(
+            f"档位 {tier} 的 validation={v!r} 不在 {STEP_OK} 里；"
+            "step_segment 认不出这种取值，会把整档静默退化成 used_only")
+    return v
+
+
 def to_input(run: dict):
     """把世界里的 run 变成 P3-01 的 AssignmentInput。"""
     tier = run["tier"]
     steps = (cas.StepRecord(step_index=1, node_ids=(run["core"],),
-                            validation=VALIDATION[tier]),)
+                            validation=step_validation(tier)),)
     rr = cas.RunRecord(
-        run_id=run["run_id"], query="三档对照查询",
+        run_id=run["run_id"], query=TRAIN_QUERY,
         path=tuple(run["path"]), used_ids=tuple(run["used_ids"]),
         steps=steps, tool_calls=(),
         outcome=run["outcome"], verified_by="user",
     )
     return cas.make_input(rr)
+
+
+# ------------------------------------------------------------ 独立冻结评价装置
+
+# 评价装置与训练世界共用 11 个节点，但内容一字不同：节点标题 = 同构占位内容 + 一个
+# 等长单字后缀，查询里不出现这些后缀，所以任何查询对任何节点的文本相似度完全相等。
+# 于是评价排序只由信息素决定——这正是要测的东西，而不是再测一遍文本检索。
+EVAL_SUFFIX = "甲乙丙丁戊己庚辛壬癸子"
+EVAL_QUERY_PER_TIER = 20
+EVAL_QUERIES = tuple(
+    f"{SHARED_TEXT}-{ti}-{i:02d}"
+    for ti in range(len(TIERS)) for i in range(EVAL_QUERY_PER_TIER)
+)
+EVAL_FINGERPRINT = "290281438200263ce5f1b29f1d0c3e232906fa490c9ac121cf181cb0b3de5a33"
+
+
+def eval_node_title(nid: int) -> str:
+    return f"{SHARED_TEXT}·{EVAL_SUFFIX[nid - 1]}"
+
+
+def eval_fingerprint() -> str:
+    payload = {
+        "per_tier": EVAL_QUERY_PER_TIER,
+        "queries": list(EVAL_QUERIES),
+        "titles": [eval_node_title(n) for n in ALL_NODES],
+    }
+    raw = json.dumps(payload, ensure_ascii=False, sort_keys=True).encode("utf-8")
+    return hashlib.sha256(raw).hexdigest()
+
+
+def _eval_tie(nid: int) -> str:
+    raw = f"{eval_node_title(nid)}\x00".encode("utf-8")
+    return hashlib.blake2b(raw, digest_size=8).hexdigest()
+
+
+def eval_rank(tau: dict) -> tuple:
+    """内容相似度全等时的检索排序：信息素降序，同分按内容指纹（与生产同算法）。"""
+    return tuple(sorted(ALL_NODES,
+                        key=lambda n: (-round(float(tau[n]), 12), _eval_tie(n))))
+
+
+def eval_snapshot(tau: dict, k: int = 5) -> dict:
+    order = eval_rank(tau)
+    top5 = order[:k]
+    counts = {"high": 0, "mid": 0, "low": 0, "noise": 0}
+    for nid in top5:
+        counts[tier_of(nid)] += 1
+    return {"top1": order[0], "top1_tier": tier_of(order[0]),
+            "top5": list(top5), "top5_tiers": counts,
+            "top1_high": order[0] in CORE["high"]}
+
+
+def core_rank(tau: dict) -> list:
+    """九个档位节点内部的排序，不含搭便车/失败源。"""
+    core = set(ALL_NODES) - {RIDER, FAILSRC}
+    return [n for n in eval_rank(tau) if n in core]
+
+
+def eval_rig_equivalence(samples=(None, "learned")) -> dict:
+    """评价装置 vs 真实 Engine.route：同一组信息素下 top-k 是否对得上。
+
+    真实检索的排序由 0.5*蚂蚁票 + 0.5*相似度 决定，相似度全等时票数才是变量；
+    本函数只证明「按信息素排序」这个廉价代理与真实检索同向，不声称逐位相同。
+    """
+    out = []
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
+        db = Store(Path(d) / "eval.db")
+        for nid in ALL_NODES:
+            db.add_node(eval_node_title(nid), "", body=SHARED_TEXT)
+        rng = random.Random(20261112)
+        taus = {}
+        for tag in samples:
+            if tag is None:
+                taus["init"] = {n: TAU_INIT for n in ALL_NODES}
+            else:
+                taus[str(tag)] = {n: TAU_INIT + (1.2 if n in CORE["high"] else
+                                                0.6 if n in CORE["mid"] else 0.0)
+                                  + rng.random() * 0.05 for n in ALL_NODES}
+        for tag, tau in taus.items():
+            for nid, v in tau.items():
+                db.set_pheromone(nid, v, touch=False)
+            eng = Engine(db, seed=7)
+            res = eng.route(EVAL_QUERIES[0], k=5)
+            prod = [n["id"] for n in res.nodes]
+            mine = list(eval_snapshot(tau)["top5"])
+            out.append({"tau": tag, "prod_top1": prod[0] if prod else None,
+                        "eval_top1": mine[0],
+                        "top1_match": bool(prod) and prod[0] == mine[0],
+                        "top1_tier_match": bool(prod) and tier_of(prod[0]) == tier_of(mine[0]),
+                        "prod_top5": prod, "eval_top5": mine})
+        db.conn.close()
+    return {"samples": out,
+            "top1_match_all": all(s["top1_match"] for s in out),
+            "top1_tier_match_all": all(s["top1_tier_match"] for s in out)}
 
 
 # ------------------------------------------------------------------ 翻译层
