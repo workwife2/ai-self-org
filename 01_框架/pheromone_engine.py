@@ -2306,8 +2306,7 @@ def cmd_task(args) -> int:
 
     db = Path(args.db)
     if not db.exists():
-        print(f"库不存在: {db}")
-        return 2
+        raise DBError(db, "库不存在")
     store = Store(args.db)
     try:
         if args.action == "read":
@@ -2363,8 +2362,7 @@ def cmd_task(args) -> int:
 def cmd_check(args) -> int:
     db = Path(args.db)
     if not db.exists():
-        print(f"库不存在: {db}")
-        return 2
+        raise DBError(db, "库不存在")
     store = Store(args.db)
     ver = store.schema_version()
     ok = store.integrity_check()
@@ -2397,8 +2395,7 @@ def cmd_check(args) -> int:
 def cmd_backup(args) -> int:
     src = Path(args.db)
     if not src.exists():
-        print(f"库不存在: {src}")
-        return 2
+        raise DBError(src, "库不存在")
     stamp = time.strftime("%Y%m%d-%H%M%S")
     out = Path(args.out) if args.out else src.with_name(f"{src.stem}-{stamp}.bak.db")
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -2492,8 +2489,7 @@ def cmd_eval(args) -> int:
     import tempfile
     src = Path(args.db)
     if not src.exists():
-        print(f"库不存在: {src}")
-        return 2
+        raise DBError(src, "库不存在")
     work = Path(tempfile.mkdtemp(prefix="phero-eval-"))
     k = args.k
     try:

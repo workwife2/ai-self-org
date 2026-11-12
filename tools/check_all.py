@@ -37,7 +37,7 @@ SUITES = ["test_txn.py", "test_draft.py", "test_regression.py",
           "test_route_causality.py", "test_run_outcome.py",
           "test_run_steps.py", "test_gate_hygiene.py"]
 EXPECTED = {"test_txn.py": 14, "test_draft.py": 19, "test_regression.py": 38,
-            "test_cli_contract.py": 33, "test_from_pick.py": 27,
+            "test_cli_contract.py": 43, "test_from_pick.py": 27,
             "test_feedback_contract.py": 48, "test_route_status.py": 24,
             "test_undo_feedback.py": 31, "test_feedback_auto_contract.py": 17,
             "test_settle_event_contract.py": 18, "test_autolog_e2e.py": 39,

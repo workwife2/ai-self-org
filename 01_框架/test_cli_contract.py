@@ -183,6 +183,20 @@ try:
     check("dbdir 退出码=2", code == 2, f"exit={code}")
     check("dbdir 无 traceback", "Traceback" not in so + se, (so + se).strip()[:80])
 
+    # 22-31. 四个子命令的数据库错误行为必须一致（旧版 ls/route/add 吐 traceback 且 exit=1，check 是 exit=2）
+    codes = {"ls": code}
+    for name, argv in (("route", ["route", "测试查询"]),
+                       ("add", ["add", "测试标题", "测试触发"]),
+                       ("check", ["check"])):
+        c0, s0, e0 = run_split(["--db", dead_db] + argv)
+        codes[name] = c0
+        check(f"{name} 退出码=2 与 ls 一致", c0 == 2, f"exit={c0}")
+        check(f"{name} 无 traceback", "Traceback" not in s0 + e0, (s0 + e0).strip()[:80])
+        check(f"{name} stderr 说明原因",
+              e0.strip().startswith("数据库无法使用") and str(dead_db) in e0,
+              e0.strip()[:120])
+    check("四个子命令数据库错误码一致（全为 2）", set(codes.values()) == {2}, str(codes))
+
 finally:
     shutil.rmtree(tmp, ignore_errors=True)
     shutil.rmtree(other_cwd, ignore_errors=True)
