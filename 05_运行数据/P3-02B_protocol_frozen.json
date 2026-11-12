@@ -1,0 +1,109 @@
+{
+  "protocol_id": "P3-02B-v1",
+  "status": "frozen_before_new_results",
+  "frozen_at": "2026-11-12",
+  "task_card_sha256": "7be6035c516a5b4169580fb4f54fef88c1a1453d203679b6a76048e0f74c3cb7",
+  "prior_results_seen": true,
+  "confirmatory_blind_test": false,
+  "purpose": "纠偏工程复跑；恢复实现正确性和可审计性，不宣称严格盲测",
+  "hypotheses": {
+    "null": "在质量相同且有冲突的世界中，学习策略不会制造稳定的三档分离或检索提升。",
+    "alternative": "在质量有重叠但可学习的世界中，至少一种策略能让独立评价集更常把高价值节点排到前面，同时不强化低价值节点。"
+  },
+  "worlds": {
+    "null": {
+      "quality": {
+        "high": 0.5,
+        "mid": 0.5,
+        "low": 0.5
+      },
+      "adoption_probability": 0.75,
+      "purpose": "假阳性控制"
+    },
+    "overlap": {
+      "quality": {
+        "high": 0.8,
+        "mid": 0.5,
+        "low": 0.2
+      },
+      "adoption_probability": 0.75,
+      "outcome_formula": "q=mean(quality of used nodes); success=(0.15+0.7*q); partial=0.25; failed=remaining",
+      "purpose": "主实验；结果分布允许好坏重叠"
+    },
+    "easy": {
+      "quality": {
+        "high": 0.9,
+        "mid": 0.5,
+        "low": 0.1
+      },
+      "adoption_probability": 0.75,
+      "outcome_formula": "success=quality; partial=0.05; failed=remaining",
+      "purpose": "只检查实现是否能学习，不用于选赢家"
+    }
+  },
+  "path_structure": {
+    "primary_tier_feedback_per_rep": 10,
+    "primary_node_always_in_used": true,
+    "decoy_node_different_tier": true,
+    "decoy_in_used_probability": 0.5,
+    "rider_and_failsrc_present": true,
+    "position_randomized": true,
+    "unknown_outcome_rate": 0.05,
+    "missing_used_ids_rate": 0.1,
+    "empty_used_ids_rate": 0.1
+  },
+  "run_budget": {
+    "seeds": [
+      0,
+      1,
+      2
+    ],
+    "repeats_per_seed": 100,
+    "feedback_per_tier_per_rep": 10,
+    "bootstrap_iterations": 2000,
+    "bootstrap_confidence": 0.95
+  },
+  "evaluation": {
+    "queries_per_tier": 20,
+    "training_eval_overlap_allowed": false,
+    "initial_similarity_equal": true,
+    "metrics": [
+      "top1_high_rate",
+      "top5_high_recall",
+      "top1_low_rate",
+      "wrong_reinforcement_count"
+    ]
+  },
+  "primary_endpoint": {
+    "name": "heldout_top1_high_gain",
+    "definition": "overlap_world_top1_high_rate(method)-overlap_world_top1_high_rate(no_learning)",
+    "direction": "higher_is_better",
+    "candidate_requirement": "paired_bootstrap_95pct_lower_bound>0_and_all_three_seeds_same_positive_direction_and_wrong_reinforcement_count==0",
+    "unique_winner_rule": "exactly_one_candidate"
+  },
+  "diagnostics": {
+    "high_mid_low_pheromone_gap_min": 0.1,
+    "only_for_sanity_check": true,
+    "do_not_select_winner_from_this_metric": true
+  },
+  "falsifiers": [
+    "null world produces high-low tier gap >= 0.10 or held-out high-top1 gain > 0 with 95% CI excluding zero",
+    "overlap world has no method with positive held-out learning gain",
+    "all learning methods are numerically identical in overlap-world top1_high_rate",
+    "easy world fails the >= 0.10 pheromone sanity gap",
+    "any seed reverses the sign of the primary endpoint",
+    "any low-quality or failure-source node receives a positive pheromone update"
+  ],
+  "decision_table": {
+    "invalid_world": "实验无效，不推进合同",
+    "no_learning_effect": "没有任何方法证明学习收益，不推进合同",
+    "zero_candidates": "无法决定，不推进合同",
+    "multiple_candidates": "无法选出唯一候选，不推进合同",
+    "one_candidate": "报告唯一候选；仍不得直接接生产"
+  },
+  "immutability": {
+    "after_first_new_result": "read_only",
+    "criterion_change_requires_new_version": true,
+    "gate_must_verify_protocol_sha256": true
+  }
+}
