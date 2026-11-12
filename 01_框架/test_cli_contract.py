@@ -2,6 +2,8 @@
 
 只走 CLI 黑盒 + 文件系统事实，不 import 引擎内部函数（除一条：确认 DB_PATH 解析结果）。
 """
+import ctypes
+import ctypes.wintypes as wintypes
 import json
 import os
 import shutil
@@ -33,6 +35,12 @@ def run(args, cwd=HERE, timeout=300):
     p = subprocess.run([PY, ENGINE] + args, cwd=cwd, capture_output=True, text=True,
                        encoding="utf-8", errors="replace", timeout=timeout)
     return p.returncode, (p.stdout or "") + (p.stderr or "")
+
+
+def run_split(args, cwd=HERE, timeout=300):
+    p = subprocess.run([PY, ENGINE] + args, cwd=cwd, capture_output=True, text=True,
+                       encoding="utf-8", errors="replace", timeout=timeout)
+    return p.returncode, (p.stdout or ""), (p.stderr or "")
 
 
 def main_mtime():
@@ -196,6 +204,68 @@ try:
               e0.strip().startswith("数据库无法使用") and str(dead_db) in e0,
               e0.strip()[:120])
     check("四个子命令数据库错误码一致（全为 2）", set(codes.values()) == {2}, str(codes))
+
+    # 32-52. 全 CLI 错误矩阵：多类不可用库 × 四个子命令，统一 stderr / 退出码 / 无 traceback
+    # 真实 ACL 拒绝写这一路在本机被安全策略挡住（不许改文件权限），
+    # 这里用三类操作系统层拒绝：父路径是文件、目录当库、非法路径字符与设备名。
+    classes = {
+        "父路径是文件": dead_db,
+        "坏库字节": corrupt,
+        "目录当库": tmp,
+        "非法字符": os.path.join(tmp, "bad<>name.db"),
+        "设备名": "NUL",
+    }
+    subs = {"ls": ["ls"], "route": ["route", "测试查询"],
+            "add": ["add", "测试标题", "测试触发"], "check": ["check"]}
+    for cname, cpath in classes.items():
+        for sname, argv in subs.items():
+            c, so, se = run_split(["--db", cpath] + argv)
+            ok = (c == 2 and se.strip().startswith("数据库无法使用")
+                  and "Traceback" not in so + se and not so.strip())
+            check(f"矩阵 {cname}×{sname}：exit=2、stderr 统一、无 traceback、stdout 空",
+                  ok, f"exit={c} out={so.strip()[:60]} err={se.strip()[:80]}")
+    check("矩阵覆盖含 ls 的全部四个子命令", set(subs) == {"ls", "route", "add", "check"})
+
+    # 53-58. 「拒绝访问」类：文件被独占打开（ShareMode=0），二次打开必被 OS 拒
+    # 注：Windows 下 deny-read ACL 连 icacls /reset 都会被拒，会留下撤不掉的残障，
+    # 故用独占句柄造同级别的操作系统拒绝，释放即恢复。
+    acl_db = os.path.join(tmp, "denied.db")
+    run_split(["--db", acl_db, "add", "权限标题", "权限触发"])
+    holder = None
+    denied = False
+    if os.path.exists(acl_db):
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        k32.CreateFileW.restype = wintypes.HANDLE
+        k32.CreateFileW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD,
+                                    wintypes.LPVOID, wintypes.DWORD, wintypes.DWORD,
+                                    wintypes.HANDLE]
+        holder = k32.CreateFileW(acl_db, 0x80000000 | 0x40000000, 0, None, 3, 0x80, None)
+        invalid = wintypes.HANDLE(-1).value
+        if holder not in (None, invalid):
+            try:
+                with open(acl_db, "rb") as fh:
+                    fh.read(1)
+                denied = False
+            except OSError:
+                denied = True
+    check("拒绝访问真实生效（独占期间文件打不开）", denied, f"denied={denied}")
+    if denied:
+        for sname, argv in subs.items():
+            c, so, se = run_split(["--db", acl_db] + argv)
+            ok = (c == 2 and se.strip().startswith("数据库无法使用")
+                  and "Traceback" not in so + se and not so.strip())
+            check(f"无权限×{sname}：exit=2、stderr 统一、无 traceback、stdout 空",
+                  ok, f"exit={c} out={so.strip()[:60]} err={se.strip()[:80]}")
+    released = False
+    if holder not in (None, wintypes.HANDLE(-1).value):
+        ctypes.WinDLL("kernel32").CloseHandle(holder)
+    try:
+        with open(acl_db, "rb") as fh:
+            fh.read(1)
+        released = True
+    except OSError:
+        released = False
+    check("释放独占后可再次打开（用例不留残障）", released)
 
 finally:
     shutil.rmtree(tmp, ignore_errors=True)

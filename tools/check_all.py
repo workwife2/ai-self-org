@@ -36,9 +36,10 @@ SUITES = ["test_txn.py", "test_draft.py", "test_regression.py",
           "test_tool_status.py", "test_eval_tasks.py",
           "test_route_causality.py", "test_run_outcome.py",
           "test_run_steps.py", "test_gate_hygiene.py",
-          "test_credit_assignment.py", "test_feedback_simulation.py"]
+          "test_credit_assignment.py", "test_feedback_simulation.py",
+          "test_production_reachability.py"]
 EXPECTED = {"test_txn.py": 14, "test_draft.py": 19, "test_regression.py": 38,
-            "test_cli_contract.py": 43, "test_from_pick.py": 27,
+            "test_cli_contract.py": 70, "test_from_pick.py": 27,
             "test_feedback_contract.py": 48, "test_route_status.py": 24,
             "test_undo_feedback.py": 31, "test_feedback_auto_contract.py": 17,
             "test_settle_event_contract.py": 18, "test_autolog_e2e.py": 39,
@@ -48,7 +49,12 @@ EXPECTED = {"test_txn.py": 14, "test_draft.py": 19, "test_regression.py": 38,
             "test_route_causality.py": 22, "test_run_outcome.py": 19,
             "test_run_steps.py": 24, "test_gate_hygiene.py": 60,
             "test_credit_assignment.py": 46,
-            "test_feedback_simulation.py": 33}
+            "test_feedback_simulation.py": 54,
+            "test_production_reachability.py": 9}
+
+# 预注册协议冻结后的指纹：结果一旦落盘，协议即只读；改一个字门禁当场红
+PROTOCOL_SHA256 = "a40c6855a00f2f801a7031e63ef338b8bc5885f33a1764910089f6ee0ec8b128"
+PROTOCOL_PATH = ROOT / "05_运行数据" / "P3-02B_protocol_frozen.json"
 
 # 字节码缓存是测试运行的必然产物：不清会让敏感项扫描假命中，
 # 但清掉又要留下证据——先记进 test-created，再清，报告里两边都留着。
@@ -458,6 +464,16 @@ def main():
         print(f"[check] 指标解析不到 {len(missing)} 项：{'、'.join(missing)}"
               f" -> 判 FAIL（引擎输出与门禁解析对不上，不当作通过）")
 
+    # 预注册协议冻结后的指纹进闸：结果落盘后协议只读，改一个字立刻红
+    proto_sha = hashlib.sha256(PROTOCOL_PATH.read_bytes()).hexdigest() if PROTOCOL_PATH.exists() else ""
+    proto_ok = proto_sha == PROTOCOL_SHA256
+    report["checks"].append({"cmd": "预注册协议 sha256", "exit": 0 if proto_ok else 1,
+                             "seconds": 0.0,
+                             "values": {"sha256": proto_sha, "expected": PROTOCOL_SHA256},
+                             "missing": [] if proto_sha else ["protocol"]})
+    print(f"[protocol] {'sha256 一致' if proto_ok else 'sha256 不一致或缺失'} {proto_sha[:16]}")
+    check_exit = 0 if all(c["exit"] == 0 for c in report["checks"]) else 1
+
     total_pass = total_fail = total_skip = total_unparsed = 0
     for name in SUITES:
         f = FW / name
@@ -562,13 +578,13 @@ def main():
     ok = (total_fail == 0 and total_skip == 0 and total_unparsed == 0
           and all(s["exit"] == 0 for s in report["suites"])
           and all(s["status"] == "OK" for s in report["suites"])
-          and report["checks"][0]["exit"] == 0 and ck.get("integrity_check") == "ok"
+          and check_exit == 0 and ck.get("integrity_check") == "ok"
           and not missing and git_ok and not dirty and not pending and not stale)
     verdict = judge(total_fail, total_skip,
                     sum(1 for s in report["suites"]
                         if s["exit"] != 0 or s["status"] in ("MISMATCH", "UNPARSED"))
                     + (1 if pending else 0) + (1 if stale else 0),
-                    report["checks"][0]["exit"], ck.get("integrity_check"),
+                    check_exit, ck.get("integrity_check"),
                     git_ok, dirty, unparsed=total_unparsed, missing=len(missing))
     report["verdict"] = verdict
     print(f"[合计] 通过 {total_pass} / 期望 {report['expected_total']} "

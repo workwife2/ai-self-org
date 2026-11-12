@@ -37,6 +37,19 @@ for _p in (ROOT / "01_框架", ROOT / "tools"):
 from pheromone_engine import DEFAULT_PARAMS, Engine, Store  # noqa: E402
 import credit_assignment_study as cas  # noqa: E402
 
+# 冻结协议的本地副本：门禁只用这份，不依赖 3.19 目录是否存在。
+PROTOCOL_PATH = ROOT / "05_运行数据" / "P3-02B_protocol_frozen.json"
+PROTOCOL_SHA256 = "a40c6855a00f2f801a7031e63ef338b8bc5885f33a1764910089f6ee0ec8b128"
+
+
+def protocol_sha256(path=None) -> str:
+    return hashlib.sha256(Path(path or PROTOCOL_PATH).read_bytes()).hexdigest()
+
+
+def protocol_ok(path=None) -> bool:
+    p = Path(path or PROTOCOL_PATH)
+    return p.exists() and protocol_sha256(p) == PROTOCOL_SHA256
+
 SEEDS = (0, 1, 2)
 REPEATS = 100
 PER_TIER = 10
@@ -58,6 +71,8 @@ ADOPT_P = {"high": 0.85, "mid": 0.50, "low": 0.90}
 # 于是 high 档整档没有可用检查点，静默退化成 used_only——P3-02 的读数由此失真。
 VALIDATION = {"high": "success", "mid": "partial", "low": "failed"}
 STEP_OK = ("success", "partial", "failed")
+VALIDATION_BY_OUTCOME = {"success": "success", "partial": "partial", "failed": "failed"}
+STEP_MODE = "tier"
 TRAIN_QUERY = "三档对照查询"
 TRUE_QUALITY = {"high": 1.0, "mid": 0.5, "low": 0.0}
 
@@ -80,24 +95,87 @@ def tier_of(nid: int) -> str:
 
 # ------------------------------------------------------------------ 世界
 
-def build_runs(seed: int, rep: int) -> list:
-    """同一 seed/rep 必得同一批输入——跨方法输入完全一致。"""
-    rng = random.Random((seed * 1_000_003 + rep) * 2_654_435_761)
+# ------------------------------------------------------------------ 三实验世界
+
+WORLDS = ("null", "overlap", "easy")
+PRIMARY_WORLD = "overlap"
+WORLD_SPEC = {
+    "null": {"quality": {"high": 0.5, "mid": 0.5, "low": 0.5}, "formula": "fixed"},
+    "overlap": {"quality": {"high": 0.8, "mid": 0.5, "low": 0.2}, "formula": "overlap"},
+    "easy": {"quality": {"high": 0.9, "mid": 0.5, "low": 0.1}, "formula": "easy"},
+}
+ADOPT_WORLD = 0.75
+UNKNOWN_RATE = 0.05
+MISSING_USED_RATE = 0.10
+EMPTY_USED_RATE = 0.10
+DECOY_USED_P = 0.50
+
+
+def node_quality(nid: int, world: str) -> float:
+    t = tier_of(nid)
+    return 0.0 if t == "noise" else WORLD_SPEC[world]["quality"][t]
+
+
+def outcome_probs(q: float, world: str) -> tuple:
+    """世界的成功概率公式：q 是被采用节点的平均质量。"""
+    f = WORLD_SPEC[world]["formula"]
+    if f == "fixed":
+        return 0.50, 0.25, 0.25
+    if f == "overlap":
+        ps, pp = 0.15 + 0.7 * q, 0.25
+    else:
+        ps, pp = q, 0.05
+    ps = min(max(ps, 0.0), 1.0)
+    pp = min(max(pp, 0.0), 1.0 - ps)
+    return ps, pp, max(0.0, 1.0 - ps - pp)
+
+
+def build_runs(seed: int, rep: int, world: str = PRIMARY_WORLD) -> list:
+    """同一 (world, seed, rep) 必得同一批输入——跨方法输入完全一致。
+
+    路径四个节点：主档节点 + 一个不同档的诱饵 + 搭便车 R + 失败源 F，位置随机。
+    结果按世界公式抽样，不由档位一对一决定——所以高档会失败、低档会成功。
+    """
+    tag = int(hashlib.blake2b(f"{world}|{seed}|{rep}".encode("utf-8"),
+                              digest_size=8).hexdigest(), 16)
+    rng = random.Random((tag ^ (seed * 1_000_003 + rep)) * 2_654_435_761)
     runs = []
     for tier in TIERS:
+        others = [t for t in TIERS if t != tier]
         for i in range(PER_TIER):
             core = CORE[tier][i % 3]
-            path = [core, RIDER, FAILSRC]
+            decoy_tier = others[i % len(others)]
+            decoy = CORE[decoy_tier][i % 3]
+            path = [core, decoy, RIDER, FAILSRC]
             rng.shuffle(path)
-            adopted = rng.random() < ADOPT_P[tier]
+            adopted = rng.random() < ADOPT_WORLD
+            true_used = []
+            if adopted:
+                true_used = [core]
+                if rng.random() < DECOY_USED_P:
+                    true_used.append(decoy)
+            q = (statistics.fmean(node_quality(n, world) for n in true_used)
+                 if true_used else node_quality(core, world))
+            ps, pp, _pf = outcome_probs(q, world)
+            u = rng.random()
+            outcome = "success" if u < ps else ("partial" if u < ps + pp else "failed")
+            r = rng.random()
+            if r < MISSING_USED_RATE:
+                used_ids = None
+            elif r < MISSING_USED_RATE + EMPTY_USED_RATE:
+                used_ids = []
+            else:
+                used_ids = list(true_used)
+            if rng.random() < UNKNOWN_RATE:
+                outcome = "unknown"
             runs.append({
-                "run_id": 0,
-                "tier": tier,
-                "core": core,
-                "path": tuple(path),
-                "used_ids": [core] if adopted else [],
-                "outcome": OUTCOME[tier],
-                "adopted": adopted,
+                "run_id": 0, "world": world, "tier": tier, "core": core,
+                "decoy": decoy, "decoy_tier": decoy_tier,
+                "path": tuple(path), "used_ids": used_ids,
+                "true_used": list(true_used), "outcome": outcome,
+                "adopted": adopted, "quality": q,
+                "conflict": ((tier == "high" and outcome == "failed")
+                             or (tier == "low" and outcome == "success")),
             })
     for idx, r in enumerate(runs, start=1):
         r["run_id"] = idx
@@ -105,9 +183,20 @@ def build_runs(seed: int, rep: int) -> list:
     return runs
 
 
-def step_validation(tier: str) -> str:
-    """档位 -> 检查点 validation。写错就当场报错，不许静默退化。"""
-    v = VALIDATION[tier]
+def step_validation(tier: str, outcome: str = None) -> str:
+    """档位 -> 检查点 validation。写错就当场报错，不许静默退化。
+
+    STEP_MODE="tier"（默认，任务卡 §1 口径）：检查点状态按档位固定映射，
+    与 P3-02 的写法一致；
+    STEP_MODE="outcome"（无泄漏诊断口径）：检查点记录这一条 run 的真实结果，
+    不再把档位塞进方法输入。
+    """
+    if STEP_MODE == "outcome" and outcome is not None:
+        v = VALIDATION_BY_OUTCOME.get(outcome)
+        if v is None:
+            raise ValueError(f"结果 {outcome!r} 没有对应的检查点状态")
+    else:
+        v = VALIDATION[tier]
     if v not in STEP_OK:
         raise ValueError(
             f"档位 {tier} 的 validation={v!r} 不在 {STEP_OK} 里；"
@@ -119,10 +208,11 @@ def to_input(run: dict):
     """把世界里的 run 变成 P3-01 的 AssignmentInput。"""
     tier = run["tier"]
     steps = (cas.StepRecord(step_index=1, node_ids=(run["core"],),
-                            validation=step_validation(tier)),)
+                            validation=step_validation(tier, run.get("outcome"))),)
     rr = cas.RunRecord(
         run_id=run["run_id"], query=TRAIN_QUERY,
-        path=tuple(run["path"]), used_ids=tuple(run["used_ids"]),
+        path=tuple(run["path"]),
+        used_ids=None if run["used_ids"] is None else tuple(run["used_ids"]),
         steps=steps, tool_calls=(),
         outcome=run["outcome"], verified_by="user",
     )
@@ -157,19 +247,24 @@ def eval_fingerprint() -> str:
     return hashlib.sha256(raw).hexdigest()
 
 
-def _eval_tie(nid: int) -> str:
-    raw = f"{eval_node_title(nid)}\x00".encode("utf-8")
+def _eval_tie(nid: int, query: str) -> str:
+    raw = f"{query}\x00{eval_node_title(nid)}\x00".encode("utf-8")
     return hashlib.blake2b(raw, digest_size=8).hexdigest()
 
 
-def eval_rank(tau: dict) -> tuple:
-    """内容相似度全等时的检索排序：信息素降序，同分按内容指纹（与生产同算法）。"""
+def eval_rank(tau: dict, query: str = None) -> tuple:
+    """内容相似度全等时的检索排序：信息素降序，同分按「查询×节点」内容指纹。
+
+    生产检索在同分时由蚂蚁抽样决定先后；这里用查询相关的指纹破平局，
+    作用等价但可复现——不同查询得到不同的基线排序，正是我们要的对照。
+    """
+    q = EVAL_QUERIES[0] if query is None else query
     return tuple(sorted(ALL_NODES,
-                        key=lambda n: (-round(float(tau[n]), 12), _eval_tie(n))))
+                        key=lambda n: (-round(float(tau[n]), 12), _eval_tie(n, q))))
 
 
-def eval_snapshot(tau: dict, k: int = 5) -> dict:
-    order = eval_rank(tau)
+def eval_snapshot(tau: dict, k: int = 5, query: str = None) -> dict:
+    order = eval_rank(tau, query)
     top5 = order[:k]
     counts = {"high": 0, "mid": 0, "low": 0, "noise": 0}
     for nid in top5:
@@ -179,10 +274,36 @@ def eval_snapshot(tau: dict, k: int = 5) -> dict:
             "top1_high": order[0] in CORE["high"]}
 
 
-def core_rank(tau: dict) -> list:
+def eval_metrics(tau: dict) -> dict:
+    """冻结评价集上的四个指标：60 条查询逐条排序后汇总。"""
+    top1_high = top1_low = 0
+    recall = []
+    comp1 = {"high": 0, "mid": 0, "low": 0, "noise": 0}
+    comp5 = {"high": 0, "mid": 0, "low": 0, "noise": 0}
+    for q in EVAL_QUERIES:
+        snap = eval_snapshot(tau, query=q)
+        t1 = snap["top1_tier"]
+        top1_high += 1 if t1 == "high" else 0
+        top1_low += 1 if t1 == "low" else 0
+        comp1[t1] += 1
+        for t, c in snap["top5_tiers"].items():
+            comp5[t] += c
+        recall.append(snap["top5_tiers"]["high"] / float(len(CORE["high"])))
+    n = float(len(EVAL_QUERIES))
+    return {
+        "queries": int(len(EVAL_QUERIES)),
+        "top1_high_rate": top1_high / n,
+        "top5_high_recall": statistics.fmean(recall),
+        "top1_low_rate": top1_low / n,
+        "top1_composition": comp1,
+        "top5_composition": comp5,
+    }
+
+
+def core_rank(tau: dict, query: str = None) -> list:
     """九个档位节点内部的排序，不含搭便车/失败源。"""
     core = set(ALL_NODES) - {RIDER, FAILSRC}
-    return [n for n in eval_rank(tau) if n in core]
+    return [n for n in eval_rank(tau, query) if n in core]
 
 
 def eval_rig_equivalence(samples=(None, "learned")) -> dict:
@@ -305,7 +426,9 @@ def credit_current_prod(run, stats):
     used = run["used_ids"]
     if not used:
         return None
-    s = cas.OUTCOME_SCORE[run["outcome"]]
+    s = cas.OUTCOME_SCORE.get(run["outcome"])
+    if s is None:
+        return None
     n = len(run["path"])
     used_set = set(used)
     out = {}
@@ -337,7 +460,9 @@ def update_stats(stats: dict, run: dict) -> None:
     used = run["used_ids"]
     if not used:
         return
-    s = cas.OUTCOME_SCORE[run["outcome"]]
+    s = cas.OUTCOME_SCORE.get(run["outcome"])
+    if s is None:
+        return
     for nid in set(used):
         st = stats.setdefault(nid, {"seen": 0, "used": 0, "succ": 0, "fail": 0})
         st["seen"] += 1
@@ -348,22 +473,52 @@ def update_stats(stats: dict, run: dict) -> None:
             st["fail"] += 1
 
 
+def credit_detail(method: str, run: dict, stats: dict) -> tuple:
+    """返回 (credits, status, note)。credits=None 表示这条 run 不学习。"""
+    if run.get("outcome") == "unknown":
+        return None, "excluded_unknown", "unknown 结果被排除，不学习"
+    if run.get("used_ids") is None:
+        return None, "excluded_missing_used", "used_ids 缺失，不猜，整条不学"
+    if method == "no_learning":
+        return None, "no_learning", "基线不学习"
+    if method == "current_prod":
+        c = credit_current_prod(run, stats)
+        if c is None:
+            return None, "no_used_signal", "used_ids 缺失或为空，生产只记事件"
+        return c, "credited", ""
+    inp = to_input(run)
+    params = {}
+    if method in ("path_model", "beta_binomial"):
+        params["_stats"] = stats
+    if method == "path_model":
+        params.setdefault("m", 2.0)
+        params.setdefault("q0", 0.5)
+    if method == "beta_binomial":
+        params.setdefault("a0", 1.0)
+        params.setdefault("b0", 1.0)
+    res = cas.ASSIGNERS[method](inp, params)
+    note = getattr(res, "note", "") or ""
+    if res.status in ("excluded_unknown", "no_attribution"):
+        return None, res.status, note
+    return dict(res.credits), res.status, note
+
+
 def simulate(method: str, runs: list) -> dict:
     tau = {nid: TAU_INIT for nid in ALL_NODES}
     edges = {}
     stats = {}
     per_run = []
     for run in runs:
-        if method == "no_learning":
-            credits = None
-        elif method == "current_prod":
-            credits = credit_current_prod(run, stats)
-        else:
-            credits = credit_from_assigner(method, run, stats)
+        before = eval_snapshot(tau)
+        credits, status, note = credit_detail(method, run, stats)
         deltas = apply_run(tau, edges, run, credits)
-        per_run.append({"run": run, "credits": credits, "deltas": deltas})
+        after = eval_snapshot(tau)
+        per_run.append({"run": run, "credits": credits, "deltas": deltas,
+                        "status": status, "note": note,
+                        "eval_before": before, "eval_after": after})
         update_stats(stats, run)
-    return {"tau": dict(tau), "edges": dict(edges), "per_run": per_run}
+    return {"tau": dict(tau), "edges": dict(edges), "per_run": per_run,
+            "eval": eval_metrics(tau)}
 
 
 def tier_median(tau: dict, tier: str) -> float:
@@ -527,7 +682,9 @@ def equivalence_check(seed: int = 0, rep: int = 0) -> dict:
             real.add_node(f"节点{nid}", SHARED_TEXT, body=SHARED_TEXT)
         eng = Engine(real, seed=7)
         prod_changes = {n: 0 for n in ALL_NODES}
-        for run in runs:
+        eligible = [r for r in runs
+                    if r["used_ids"] is not None and r["outcome"] in cas.OUTCOME_SCORE]
+        for run in eligible:
             rid = real.log_run(probe, list(run["path"]), [], len(ALL_NODES), 0.25, False)
             before = {n: real.get_node(n)["pheromone"] for n in run["path"]}
             eng.record_feedback(rid, cas.OUTCOME_SCORE[run["outcome"]],
@@ -540,7 +697,7 @@ def equivalence_check(seed: int = 0, rep: int = 0) -> dict:
         edges = {}
         stats = {}
         sim_changes = {n: 0 for n in ALL_NODES}
-        for run in runs:
+        for run in eligible:
             credits = credit_current_prod(run, stats)
             before = dict(tau)
             apply_run(tau, edges, run, credits)
@@ -593,131 +750,394 @@ def equivalence_check(seed: int = 0, rep: int = 0) -> dict:
         }
 
 
-# ------------------------------------------------------------------ 主流程
+# ------------------------------------------------------------------ 三世界驱动
 
-def run_study(seeds=SEEDS, repeats=REPEATS) -> dict:
+BOOT_ITERS = 2000
+BOOT_CONF = 0.95
+PRIMARY = "heldout_top1_high_gain"
+
+
+def wrong_reinforcement(per_run: list) -> dict:
+    """低档节点或纯噪声源（搭便车/失败源）拿到正增量，计一次错误强化。"""
+    noise = {RIDER, FAILSRC}
+    low = set(CORE["low"])
+    out = {"lowtier": 0, "rider": 0, "failsrc": 0, "total": 0}
+    for item in per_run:
+        for nid, d in item["deltas"]:
+            if d <= 0:
+                continue
+            if nid == RIDER:
+                out["rider"] += 1
+            elif nid == FAILSRC:
+                out["failsrc"] += 1
+            elif nid in low:
+                out["lowtier"] += 1
+            else:
+                continue
+            out["total"] += 1
+    return out
+
+
+def evidence_lines(world, method, seed, rep, per_run) -> list:
+    """逐 run 证据：路径、采用、结果、信用、增量、状态、评价前后。"""
+    lines = []
+    for item in per_run:
+        run = item["run"]
+        lines.append({
+            "world": world, "method": method, "seed": seed, "rep": rep,
+            "run_id": run["run_id"], "tier": run["tier"],
+            "path": list(run["path"]), "used_ids": run["used_ids"],
+            "true_used": run.get("true_used"),
+            "outcome": run["outcome"], "status": item["status"],
+            "note": item["note"],
+            "credits": ({str(k): round(float(v), 6) for k, v in item["credits"].items()}
+                        if item["credits"] else None),
+            "deltas": [[int(n), round(float(d), 6)] for n, d in item["deltas"]],
+            "eval_before": {"top1": item["eval_before"]["top1"],
+                            "top1_tier": item["eval_before"]["top1_tier"],
+                            "top5_tiers": item["eval_before"]["top5_tiers"]},
+            "eval_after": {"top1": item["eval_after"]["top1"],
+                           "top1_tier": item["eval_after"]["top1_tier"],
+                           "top5_tiers": item["eval_after"]["top5_tiers"]},
+        })
+    return lines
+
+
+def run_world(world, methods, seeds, repeats, sink=None) -> list:
     batches = []
-    for method in METHODS:
+    for method in methods:
         for seed in seeds:
             for rep in range(repeats):
-                runs = build_runs(seed, rep)
+                runs = build_runs(seed, rep, world)
                 sim = simulate(method, runs)
                 batches.append({
-                    "method": method, "seed": seed, "rep": rep,
+                    "world": world, "method": method, "seed": seed, "rep": rep,
+                    "eval": sim["eval"],
                     "tiers": {t: tier_median(sim["tau"], t) for t in TIERS},
                     "errors": error_events(sim["per_run"]),
+                    "wrong": wrong_reinforcement(sim["per_run"]),
+                    "conflicts": sum(1 for r in runs if r.get("conflict")),
                 })
-    summary = summarize(batches)
-    return {
+                if sink is not None:
+                    for line in evidence_lines(world, method, seed, rep, sim["per_run"]):
+                        sink.write(json.dumps(line, ensure_ascii=False) + "\n")
+    return batches
+
+
+def _boot_lower(values: list, rng: random.Random) -> tuple:
+    n = len(values)
+    if n == 0:
+        return 0.0, 0.0
+    boots = []
+    for _ in range(BOOT_ITERS):
+        total = 0.0
+        for _k in range(n):
+            total += values[rng.randrange(n)]
+        boots.append(total / n)
+    boots.sort()
+    lo = boots[int((1.0 - BOOT_CONF) / 2.0 * BOOT_ITERS)]
+    hi = boots[min(BOOT_ITERS - 1, int((1.0 + BOOT_CONF) / 2.0 * BOOT_ITERS))]
+    return lo, hi
+
+
+def world_summary(batches: list, world: str = None, baseline: str = BASELINE) -> dict:
+    """逐方法汇总：评价集指标、相对基线的配对增益与 bootstrap 下界、三档信息素间距。"""
+    by_method = {}
+    for b in batches:
+        by_method.setdefault(b["method"], []).append(b)
+    base = {(b["seed"], b["rep"]): b["eval"] for b in batches if b["method"] == baseline}
+    rng = random.Random(20_261_112)
+    out = {"world": world, "baseline": baseline, "methods": {}}
+    for method, bs in by_method.items():
+        gains = [b["eval"]["top1_high_rate"] - base[(b["seed"], b["rep"])]["top1_high_rate"]
+                 for b in bs]
+        lo, hi = _boot_lower(gains, rng)
+        seeds = {}
+        for b in bs:
+            s = seeds.setdefault(str(b["seed"]), [])
+            s.append(b["eval"]["top1_high_rate"] - base[(b["seed"], b["rep"])]["top1_high_rate"])
+        comp1 = {"high": 0, "mid": 0, "low": 0, "noise": 0}
+        comp5 = {"high": 0, "mid": 0, "low": 0, "noise": 0}
+        for b in bs:
+            for t, c in b["eval"]["top1_composition"].items():
+                comp1[t] += c
+            for t, c in b["eval"]["top5_composition"].items():
+                comp5[t] += c
+        gaps = [b["tiers"]["high"] - b["tiers"]["low"] for b in bs]
+        out["methods"][method] = {
+            "top1_high_rate": statistics.fmean(b["eval"]["top1_high_rate"] for b in bs),
+            "top5_high_recall": statistics.fmean(b["eval"]["top5_high_recall"] for b in bs),
+            "top1_low_rate": statistics.fmean(b["eval"]["top1_low_rate"] for b in bs),
+            "gain": statistics.fmean(gains),
+            "gain_ci_lower": lo,
+            "gain_ci_upper": hi,
+            "seed_gains": {k: statistics.fmean(v) for k, v in sorted(seeds.items())},
+            "seeds_all_positive": all(statistics.fmean(v) > 0 for v in seeds.values()),
+            "wrong_reinforcement": {k: sum(b["wrong"][k] for b in bs)
+                                    for k in ("lowtier", "rider", "failsrc", "total")},
+            "pheromone_gap_mean": statistics.fmean(gaps),
+            "pheromone_gap_min": min(gaps),
+            "conflicts_total": sum(b["conflicts"] for b in bs),
+            "tier_median_mean": {t: statistics.fmean(b["tiers"][t] for b in bs) for t in TIERS},
+            "top1_composition": comp1,
+            "top5_composition": comp5,
+            "batches": len(bs),
+        }
+    return out
+
+
+def baseline_metrics() -> dict:
+    """学习前的评价集组成（tau 全为初值），作为「学习前后」的前一半。"""
+    return eval_metrics({n: TAU_INIT for n in ALL_NODES})
+
+
+def decide(worlds: dict) -> dict:
+    """按协议决策表判定：先排世界级证伪，再看候选个数。"""
+    learning = [m for m in METHODS if m != BASELINE]
+    checks = []
+
+    null = worlds["null"]["summary"]["methods"]
+    null_gap = max(abs(null[m]["pheromone_gap_mean"]) for m in learning)
+    null_gain_ci = max((null[m]["gain"] for m in learning), default=0.0)
+    null_gain_lo = max((null[m]["gain_ci_lower"] for m in learning), default=0.0)
+    f1 = null_gap >= 0.10 or (null_gain_ci > 0 and null_gain_lo > 0)
+    checks.append({"id": "F1", "world": "null", "hit": bool(f1),
+                   "detail": f"空世界高-低档信息素间距最大 {null_gap:.4f}（门槛 0.10）；"
+                             f"评价增益最大 {null_gain_ci:.4f}，下界 {null_gain_lo:.4f}"})
+
+    ov = worlds["overlap"]["summary"]["methods"]
+    any_positive = any(ov[m]["gain"] > 0 for m in learning)
+    checks.append({"id": "F2", "world": "overlap", "hit": not any_positive,
+                   "detail": "重叠世界没有任何方法取得正增益" if not any_positive
+                             else "重叠世界存在正增益方法"})
+
+    rates = [ov[m]["top1_high_rate"] for m in learning]
+    identical = max(rates) - min(rates) < 1e-12
+    checks.append({"id": "F3", "world": "overlap", "hit": bool(identical),
+                   "detail": f"各方法 top1_high_rate 极差 {max(rates) - min(rates):.12g}"})
+
+    ez = worlds["easy"]["summary"]["methods"]
+    ez_bad = [m for m in learning if ez[m]["pheromone_gap_mean"] < 0.10]
+    checks.append({"id": "F4", "world": "easy", "hit": bool(ez_bad),
+                   "detail": ("易世界信息素间距不足 0.10：" + "、".join(ez_bad)) if ez_bad
+                             else f"易世界各方法间距最小 {min(ez[m]['pheromone_gap_mean'] for m in learning):.4f}"})
+
+    seed_rev = [m for m in learning
+                if ov[m]["gain"] > 0 and any(v < 0 for v in ov[m]["seed_gains"].values())]
+    checks.append({"id": "F5", "world": "overlap", "hit": bool(seed_rev),
+                   "detail": ("种子方向反转：" + "、".join(seed_rev)) if seed_rev
+                             else "三种子方向未反转"})
+
+    wrong = {m: ov[m]["wrong_reinforcement"]["total"] for m in learning}
+    checks.append({"id": "F6", "world": "overlap", "hit": any(v > 0 for v in wrong.values()),
+                   "detail": "；".join(f"{m}={wrong[m]}" for m in learning)})
+
+    candidates = [m for m in learning
+                  if ov[m]["gain"] > 0 and ov[m]["gain_ci_lower"] > 0
+                  and ov[m]["seeds_all_positive"]
+                  and ov[m]["wrong_reinforcement"]["total"] == 0]
+    invalid = any(c["hit"] for c in checks if c["id"] in ("F1", "F4"))
+    if invalid:
+        verdict = "实验无效，不推进合同"
+    elif not any_positive:
+        verdict = "没有任何方法证明学习收益，不推进合同"
+    elif not candidates:
+        verdict = "无法决定，不推进合同"
+    elif len(candidates) == 1:
+        verdict = f"报告唯一候选 {candidates[0]}；仍不得直接接生产"
+    else:
+        verdict = "无法选出唯一候选，不推进合同"
+    return {"primary_endpoint": PRIMARY, "checks": checks, "candidates": candidates,
+            "verdict": verdict,
+            "note": "纠偏后复跑，不是严格盲测；协议 prior_results_seen=true"}
+
+
+# ------------------------------------------------------------------ 主流程
+
+def run_study(seeds=SEEDS, repeats=REPEATS, worlds=WORLDS, evidence_path=None,
+              step_mode: str = "tier") -> dict:
+    global STEP_MODE
+    prev_mode = STEP_MODE
+    STEP_MODE = step_mode
+    sink = None
+    gz = None
+    if evidence_path is not None:
+        gz = gzip.open(str(evidence_path), "wt", encoding="utf-8")
+        sink = gz
+    try:
+        per_world = {}
+        for world in worlds:
+            batches = run_world(world, METHODS, seeds, repeats, sink=sink)
+            per_world[world] = {
+                "batches": batches,
+                "summary": world_summary(batches, world=world),
+            }
+    finally:
+        if gz is not None:
+            gz.close()
+        STEP_MODE = prev_mode
+
+    settlement = decide(per_world)
+    primary = per_world[PRIMARY_WORLD]["batches"]
+    summary = summarize(primary)
+    result = {
+        "protocol": {"id": "P3-02B-v1", "sha256": PROTOCOL_SHA256,
+                     "eval_fingerprint": EVAL_FINGERPRINT,
+                     "confirmatory_blind_test": False,
+                     "label": "纠偏后复跑（非严格盲测）"},
+        "worlds": {w: {"summary": per_world[w]["summary"],
+                       "node_quality": WORLD_SPEC[w]["quality"],
+                       "formula": WORLD_SPEC[w]["formula"]} for w in worlds},
+        "primary_world": PRIMARY_WORLD,
+        "primary": per_world[PRIMARY_WORLD]["summary"],
+        "eval_before": baseline_metrics(),
+        "decision": settlement,
         "equivalence": equivalence_check(),
         "criteria": experiment_criteria(),
         "summary": summary,
-        "evaluation": evaluate(summary, batches),
+        "evaluation": evaluate(summary, primary),
         "meta": {
-            "seeds": list(seeds), "repeats": repeats,
+            "seeds": list(seeds), "repeats": repeats, "worlds": list(worlds),
             "methods": list(METHODS), "per_tier": PER_TIER,
-            "adopt_p": ADOPT_P, "outcome": OUTCOME,
+            "adopt_p": ADOPT_WORLD, "outcome": OUTCOME,
+            "rates": {"unknown": UNKNOWN_RATE, "missing_used": MISSING_USED_RATE,
+                      "empty_used": EMPTY_USED_RATE, "decoy_used": DECOY_USED_P},
+            "eval_queries": len(EVAL_QUERIES), "eval_per_tier": EVAL_QUERY_PER_TIER,
             "params": {"eta": ETA, "neg_factor": NEG, "tau_init": TAU_INIT},
         },
-        "batches": batches,
+        "batches": primary,
     }
+    if evidence_path is not None:
+        raw = Path(evidence_path).read_bytes()
+        with gzip.open(str(evidence_path), "rt", encoding="utf-8") as f:
+            count = sum(1 for _ in f)
+        result["evidence"] = {"path": str(evidence_path),
+                              "sha256": hashlib.sha256(raw).hexdigest(),
+                              "bytes": len(raw), "lines": count}
+    return result
 
 
 def render_md(result: dict) -> str:
-    ev = result["evaluation"]
-    eq = result["equivalence"]
     meta = result["meta"]
-    out = ["# P3-02 三档控制实验（离线仿真）", ""]
-    out.append(f"- 设计：{meta['per_tier']} 条/档 × 3 档 = {meta['per_tier'] * 3} 条 run/批；"
-               f"{len(meta['seeds'])} 个 seed × {meta['repeats']} 次独立重复")
-    out.append(f"- 方法：{'、'.join(meta['methods'])}（基线 {BASELINE}）")
-    out.append(f"- 参数：eta={meta['params']['eta']}、neg_factor={meta['params']['neg_factor']}、"
-               f"tau_init={meta['params']['tau_init']}")
+    dec = result["decision"]
+    out = ["# P3-02B 三世界纠偏复跑（离线仿真）", ""]
+    out.append("> **性质：纠偏后复跑，不是严格盲测。** 协议 prior_results_seen=true，"
+               "本报告不宣称严格盲测，也不据此推进合同。")
     out.append("")
-    out.append("## 等价性（仿真器 vs 生产 record_feedback）")
+    out.append(f"- 协议：{result['protocol']['id']}，SHA-256 `{result['protocol']['sha256']}`")
+    out.append(f"- 评价集指纹：`{result['protocol']['eval_fingerprint']}`"
+               f"（{meta['eval_queries']} 条查询，{meta['eval_per_tier']} 条/档）")
+    out.append(f"- 预算：{len(meta['seeds'])} seed × {meta['repeats']} 次重复 × "
+               f"{meta['per_tier'] * 3} 条 run/批；方法 {len(meta['methods'])} 个")
     out.append("")
-    out.append(f"- 结论：{'通过' if eq['passed'] else '未通过'}")
-    out.append(f"- 信息素最大差：{eq['tau_max_diff']:.3g}")
-    out.append(f"- 边权最大差：{eq['edge_max_diff']:.3g}")
-    out.append(f"- 逐节点改写次数：{'一致' if eq['changes_match'] else '不一致'}"
-               f"（生产 {list(eq['prod_changes'].values())}）")
-    out.append(f"- 检索排序：{'一致' if eq['prod_order'] == eq['sim_order'] else '不一致'}"
-               f"（{eq['prod_order']}）")
+    out.append("## 一、世界参数")
     out.append("")
-    out.append("## 五项主判据（结果前固定）")
+    out.append("| 世界 | high | mid | low | 结果公式 |")
+    out.append("|---|---|---|---|---|")
+    for w in meta["worlds"]:
+        q = result["worlds"][w]["node_quality"]
+        out.append(f"| {w} | {q['high']} | {q['mid']} | {q['low']} | "
+                   f"{result['worlds'][w]['formula']} |")
     out.append("")
-    for k, v in ev["criteria"].items():
-        out.append(f"- **{k}**：{v}")
+    out.append("## 二、独立评价集指标（每格为 300 批均值；基线 = no_learning）")
+    for w in meta["worlds"]:
+        out.append("")
+        out.append(f"### {w} 世界{'（主实验）' if w == PRIMARY_WORLD else '（只做健全性检查）'}")
+        out.append("")
+        out.append("| 方法 | top1_high | 增益 | 95% 下界 | top5_high_recall | top1_low | "
+                   "错误强化(low/rider/failsrc) | gap 均值 |")
+        out.append("|---|---|---|---|---|---|---|---|")
+        for m, v in result["worlds"][w]["summary"]["methods"].items():
+            wr = v["wrong_reinforcement"]
+            out.append(f"| {m} | {v['top1_high_rate']:.4f} | {v['gain']:+.4f} | "
+                       f"{v['gain_ci_lower']:+.4f} | {v['top5_high_recall']:.4f} | "
+                       f"{v['top1_low_rate']:.4f} | "
+                       f"{wr['lowtier']}/{wr['rider']}/{wr['failsrc']} | "
+                       f"{v['pheromone_gap_mean']:.4f} |")
     out.append("")
-    out.append(f"**对照有效性（前置校验）**：{'通过' if ev['control']['pass'] else '未通过'}"
-               f"（基线 no_learning 三档极差 {ev['control']['tier_spread_by_seed']}）")
+    out.append("## 三、Top-1 / Top-5 三档组成（重叠世界，60 条查询 × 300 批）")
     out.append("")
-    out.append("## 各方法结果（每格为重复批次的均值）")
+    before = result["eval_before"]
+    out.append("| 时点 | Top-1 high | Top-1 mid | Top-1 low | Top-5 high | Top-5 mid | Top-5 low | Top-5 noise |")
+    out.append("|---|---|---|---|---|---|---|---|")
+    c1, c5 = before["top1_composition"], before["top5_composition"]
+    out.append(f"| 学习前（基线） | {c1['high']} | {c1['mid']} | {c1['low']} | "
+               f"{c5['high']} | {c5['mid']} | {c5['low']} | {c5['noise']} |")
+    for m, v in result["primary"]["methods"].items():
+        c1, c5 = v["top1_composition"], v["top5_composition"]
+        out.append(f"| 学习后 {m} | {c1['high']} | {c1['mid']} | {c1['low']} | "
+                   f"{c5['high']} | {c5['mid']} | {c5['low']} | {c5['noise']} |")
     out.append("")
-    out.append("| 方法 | seed | high | mid | low | gap | 错误强化 |")
-    out.append("|---|---|---|---|---|---|---|")
-    for method, seeds in result["summary"].items():
-        for seed, s in seeds.items():
-            e = s["errors"]
-            out.append(f"| {method} | {seed} | {s['tiers']['high']:.4f} | "
-                       f"{s['tiers']['mid']:.4f} | {s['tiers']['low']:.4f} | "
-                       f"{s['gap']:.4f} | {e['rider']}/{e['failsrc']}/{e['lowtier']} |")
+    out.append("## 四、判定漏斗")
     out.append("")
-    out.append("## 判定（任务卡第六节五项，逐条对应）")
+    out.append("| 编号 | 世界 | 命中 | 依据 |")
+    out.append("|---|---|---|---|")
+    for c in dec["checks"]:
+        out.append(f"| {c['id']} | {c['world']} | {'是' if c['hit'] else '否'} | {c['detail']} |")
     out.append("")
-    out.append("| 方法 | P1 单调 | P2 幅度≥0.10 | P3 bootstrap 下界>0 | P4 三种子同向 | P5 无错误强化 | 通过 |")
-    out.append("|---|---|---|---|---|---|---|")
-    for method, v in ev["per_method"].items():
-        out.append(f"| {method} | {'✓' if v['P1_monotonic'] else '✗'} | "
-                   f"{'✓' if v['P2_gap'] else '✗'} | "
-                   f"{'✓' if v['P3_bootstrap'] else '✗'}（{v['bootstrap_lower']:.4f}） | "
-                   f"{'✓' if v['P4_direction'] else '✗'} | "
-                   f"{'✓' if v['P5_no_error_reinforce'] else '✗'} | "
-                   f"{'通过' if v['pass'] else '不通过'} |")
+    out.append(f"- 候选方法：{'、'.join(dec['candidates']) if dec['candidates'] else '无'}")
+    out.append(f"- **结论：{dec['verdict']}**")
+    out.append(f"- {dec['note']}")
     out.append("")
-    out.append("## 辅助指标（只解释主结论，不参与判定）")
+    if "evidence" in result:
+        e = result["evidence"]
+        out.append("## 五、逐 run 证据")
+        out.append("")
+        out.append(f"- 文件：`{e['path']}`（gzip JSONL）")
+        out.append(f"- 行数：{e['lines']}；字节：{e['bytes']}；SHA-256：`{e['sha256']}`")
+        out.append("")
+    out.append("## 六、仿真器 vs 生产等价性（辅助）")
     out.append("")
-    out.append("| 方法 | gap 均值 | gap 最小 | 跨 seed gap 极差 | 跨 seed mid 极差 | bootstrap 下界 |")
-    out.append("|---|---|---|---|---|---|")
-    for method, v in ev["per_method"].items():
-        out.append(f"| {method} | {v['gap_mean']:.4f} | {v['gap_min']:.4f} | "
-                   f"{v['gap_spread']:.4f} | {v['mid_spread']:.4f} | "
-                   f"{v['bootstrap_lower']:.4f} |")
-    out.append("")
-    out.append(f"**结论**：{ev['verdict']}")
+    eq = result["equivalence"]
+    out.append(f"- 结论：{'通过' if eq['passed'] else '未通过'}；"
+               f"信息素最大差 {eq['tau_max_diff']:.3g}；边权最大差 {eq['edge_max_diff']:.3g}")
     out.append("")
     return "\n".join(out)
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description="P3-02 三档控制实验（离线仿真）")
-    ap.add_argument("--json", default=str(ROOT / "05_运行数据" / "P3-02_feedback_simulation.json"))
-    ap.add_argument("--md", default=str(ROOT / "04_证据" / "P3-02_三档控制实验.md"))
+    ap = argparse.ArgumentParser(description="P3-02B 三世界纠偏复跑（离线仿真）")
+    ap.add_argument("--outdir-json", default=str(ROOT / "05_运行数据"))
+    ap.add_argument("--outdir-md", default=str(ROOT / "04_证据"))
+    ap.add_argument("--step-modes", default="tier,outcome")
     ap.add_argument("--repeats", type=int, default=REPEATS)
     ap.add_argument("--seeds", default=",".join(str(s) for s in SEEDS))
     ap.add_argument("--no-write", action="store_true")
     args = ap.parse_args(argv)
 
     seeds = tuple(int(x) for x in args.seeds.split(",") if x.strip())
-    t0 = time.time()
-    result = run_study(seeds=seeds, repeats=args.repeats)
-    result["meta"]["elapsed_sec"] = round(time.time() - t0, 2)
-
-    md = render_md(result)
-    if args.no_write:
-        print(md)
-    else:
-        jp = Path(args.json)
-        jp.parent.mkdir(parents=True, exist_ok=True)
-        jp.write_text(json.dumps(result, ensure_ascii=False, indent=1), encoding="utf-8")
-        mp = Path(args.md)
-        mp.parent.mkdir(parents=True, exist_ok=True)
-        mp.write_text(md, encoding="utf-8")
-        print(f"JSON -> {jp}")
-        print(f"MD   -> {mp}")
-    print("等价性:", "通过" if result["equivalence"]["passed"] else "未通过")
-    print(result["evaluation"]["verdict"])
-    return 0
+    modes = [m.strip() for m in args.step_modes.split(",") if m.strip()]
+    jd, md_dir = Path(args.outdir_json), Path(args.outdir_md)
+    jd.mkdir(parents=True, exist_ok=True)
+    md_dir.mkdir(parents=True, exist_ok=True)
+    rc = 0
+    for mode in modes:
+        tag = "confirmatory" if mode == "tier" else "diagnostic"
+        ev = None if args.no_write else jd / f"P3-02B_runs_{tag}.jsonl.gz"
+        t0 = time.time()
+        result = run_study(seeds=seeds, repeats=args.repeats,
+                           evidence_path=ev, step_mode=mode)
+        result["meta"]["elapsed_sec"] = round(time.time() - t0, 2)
+        result["meta"]["step_mode"] = mode
+        result["meta"]["role"] = ("确证口径（任务卡 §1：检查点状态按档位固定映射）"
+                                  if mode == "tier" else
+                                  "诊断口径（检查点记录真实结果，方法输入不含档位）")
+        md = render_md(result)
+        if args.no_write:
+            print(md)
+        else:
+            jp = jd / f"P3-02B_worlds_{tag}.json"
+            jp.write_text(json.dumps(result, ensure_ascii=False, indent=1), encoding="utf-8")
+            (md_dir / f"P3-02B_三世界复跑_{tag}.md").write_text(md, encoding="utf-8")
+            print(f"[{mode}] JSON -> {jp.name}")
+            print(f"[{mode}] MD   -> P3-02B_三世界复跑_{tag}.md")
+            if "evidence" in result:
+                e = result["evidence"]
+                print(f"[{mode}] EV   -> {Path(e['path']).name} 行 {e['lines']} "
+                      f"{e['bytes']}B {e['sha256'][:16]}…")
+        print(f"[{mode}] 等价性:", "通过" if result["equivalence"]["passed"] else "未通过")
+        print(f"[{mode}] {result['decision']['verdict']}")
+    return rc
 
 
 if __name__ == "__main__":

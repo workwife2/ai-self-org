@@ -43,6 +43,7 @@ def _load_study():
 
 
 fs = _load_study()
+import credit_assignment_study as cas
 
 PASS, FAIL = [], []
 
@@ -131,8 +132,8 @@ def main():
           len(a) == 30 and all(sum(1 for r in a if r["tier"] == t) == 10
                                for t in fs.TIERS), len(a))
     check("17 每条 run 路径都含档位节点与搭便车/失败源",
-          all(len(r["path"]) == 3 and fs.RIDER in r["path"] and fs.FAILSRC in r["path"]
-              for r in a))
+          all(len(r["path"]) == 4 and fs.RIDER in r["path"] and fs.FAILSRC in r["path"]
+              for r in a), sorted({len(r["path"]) for r in a}))
     sig = {repr(fs.to_input(r)) for r in a}
     check("18 to_input 与归因方法无关（同一批输入指纹唯一）",
           len(sig) == len(a), (len(sig), len(a)))
@@ -233,6 +234,108 @@ def main():
     check("32 EXPECTED 里给本套件写了期望数",
           m is not None and "test_feedback_simulation.py" in m.group(1),
           m.group(1)[:200] if m else "未找到 EXPECTED")
+
+    # ------------------------------------------------ 10 P3-02B 三世界与混合路径
+    many = [r for s in (0, 1, 2) for p in (0, 1, 2) for r in fs.build_runs(s, p)]
+    check("33 混合路径四段、含搭便车与失败源、两个质量节点不同档",
+          all(len(r["path"]) == 4 and fs.RIDER in r["path"] and fs.FAILSRC in r["path"]
+              and fs.tier_of(r["core"]) != fs.tier_of(r["decoy"]) for r in many))
+    rp = {tuple(r["path"]).index(fs.RIDER) for r in many}
+    fp = {tuple(r["path"]).index(fs.FAILSRC) for r in many}
+    check("34 搭便车与失败源的位置随机（四个位置都出现过）",
+          rp == {0, 1, 2, 3} and fp == {0, 1, 2, 3}, (sorted(rp), sorted(fp)))
+    check("35 结果不由档位一对一决定（高档出现失败、低档出现成功）",
+          any(r["tier"] == "high" and r["outcome"] == "failed" for r in many)
+          and any(r["tier"] == "low" and r["outcome"] == "success" for r in many))
+    check("36 冲突样本被如实标记",
+          all(r["conflict"] == ((r["tier"] == "high" and r["outcome"] == "failed")
+                                or (r["tier"] == "low" and r["outcome"] == "success"))
+              for r in many))
+    check("37 三世界齐备、主世界在列表里",
+          set(fs.WORLDS) == {"null", "overlap", "easy"} and fs.PRIMARY_WORLD in fs.WORLDS,
+          list(fs.WORLDS))
+    pn = {t: fs.outcome_probs(fs.node_quality(fs.CORE[t][0], "null"), "null")
+          for t in fs.TIERS}
+    check("38 空世界三档同一结果分布（没有可学的真实差异）",
+          len(set(pn.values())) == 1, pn)
+    oh = fs.outcome_probs(fs.node_quality(fs.CORE["high"][0], "overlap"), "overlap")
+    ol = fs.outcome_probs(fs.node_quality(fs.CORE["low"][0], "overlap"), "overlap")
+    check("39 重叠世界有可测区分力但不干净（高档仍会失败、低档仍会成功）",
+          oh[0] > ol[0] and oh[2] > 0 and ol[0] > 0, (oh, ol))
+    eh = fs.outcome_probs(fs.node_quality(fs.CORE["high"][0], "easy"), "easy")
+    el = fs.outcome_probs(fs.node_quality(fs.CORE["low"][0], "easy"), "easy")
+    check("40 易世界高档成功概率严格高于低档", eh[0] > el[0], (eh, el))
+
+    # ------------------------------------------------ 11 独立冻结评价集
+    check("41 评价查询与训练查询不相交、且无重复",
+          fs.TRAIN_QUERY not in fs.EVAL_QUERIES
+          and len(set(fs.EVAL_QUERIES)) == len(fs.EVAL_QUERIES),
+          len(fs.EVAL_QUERIES))
+    check("42 评价装置指纹与冻结值一致",
+          fs.eval_fingerprint() == fs.EVAL_FINGERPRINT, fs.eval_fingerprint()[:16])
+    tau_flat = {n: fs.TAU_INIT for n in fs.ALL_NODES}
+    tau_hi = dict(tau_flat)
+    tau_hi[fs.CORE["high"][0]] = fs.TAU_MAX
+    check("43 评价排序只由信息素决定（改信息素就改排序）",
+          fs.eval_rank(tau_flat) != fs.eval_rank(tau_hi))
+    check("44 不同评价查询给出不同基线排序（破平局是查询相关的对照）",
+          len({fs.eval_rank(tau_hi, q) for q in fs.EVAL_QUERIES[:20]}) > 1)
+    base = fs.eval_metrics(tau_flat)
+    check("45 评价集本身不偏向任何一档（基线 top1 高低档率都在 0.2~0.8）",
+          0.2 <= base["top1_high_rate"] <= 0.8
+          and 0.2 <= base["top1_low_rate"] <= 0.8,
+          (base["top1_high_rate"], base["top1_low_rate"]))
+    snap = fs.eval_snapshot(tau_hi)
+    check("46b 评价快照带 Top-1 与 Top-5 的三档组成",
+          snap["top1_tier"] in ("high", "mid", "low", "noise")
+          and set(snap["top5_tiers"]) == {"high", "mid", "low", "noise"}, snap)
+
+    # ------------------------------------------------ 12 passed 被拒与 high 不退化
+    check("46 当前代码 high 档 validation 是 success",
+          fs.step_validation("high") == "success", fs.step_validation("high"))
+    src = (ROOT / "tools" / "feedback_simulation_study.py").read_text(encoding="utf-8")
+    old_line = 'VALIDATION = {"high": "success", "mid": "partial", "low": "failed"}'
+    mut_src = src.replace(old_line,
+                          'VALIDATION = {"high": "passed", "mid": "partial", "low": "failed"}')
+    check("47 变异副本确实把 high 改回 passed", mut_src != src)
+    mut_dir = Path(tempfile.mkdtemp())
+    mut_path = mut_dir / "fs_mut.py"
+    mut_path.write_text(mut_src, encoding="utf-8")
+    spec = importlib.util.spec_from_file_location("fs_mut", mut_path)
+    fsm = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(fsm)
+    raised = False
+    try:
+        fsm.step_validation("high")
+    except ValueError as exc:
+        raised = "passed" in str(exc)
+    check("48 passed 被当场拒绝，不流进 step_segment", raised)
+
+    high_runs = [r for r in many if r["tier"] == "high"
+                 and r["outcome"] != "unknown" and r["used_ids"]]
+    degraded = 0
+    for r in high_runs:
+        inp = cas.make_input(cas.RunRecord(
+            run_id=r["run_id"], query=fs.TRAIN_QUERY, path=tuple(r["path"]),
+            used_ids=tuple(r["used_ids"]),
+            steps=(cas.StepRecord(step_index=1, node_ids=(r["core"],),
+                                  validation="passed"),),
+            tool_calls=(), outcome=r["outcome"], verified_by="user"))
+        if cas.assign_step_segment(inp).credits == cas.assign_used_only(inp).credits:
+            degraded += 1
+    check("49 一旦 validation=passed，step_segment 整档退化为 used_only（先红证据）",
+          degraded == len(high_runs), f"{degraded}/{len(high_runs)} 条相同")
+
+    fixed = [r for r in high_runs
+             if fs.credit_from_assigner("step_segment", r, {})
+             != fs.credit_from_assigner("used_only", r, {})]
+    check("50 修好之后 high 档 step_segment 不再等价于 used_only",
+          len(fixed) > 0, f"{len(fixed)}/{len(high_runs)} 条不同")
+
+    # ------------------------------------------------ 13 协议冻结
+    check("51 协议哈希与冻结值逐字一致",
+          fs.protocol_sha256() == fs.PROTOCOL_SHA256, fs.protocol_sha256()[:16])
+    check("52 冻结协议在盘上且 protocol_ok() 为真", fs.protocol_ok() is True)
 
     print(f"\n通过 {len(PASS)} 项 / 失败 {len(FAIL)} 项")
     if FAIL:
