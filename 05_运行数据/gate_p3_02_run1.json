@@ -6,7 +6,7 @@
     {
       "cmd": "pheromone_engine.py check",
       "exit": 0,
-      "seconds": 0.24,
+      "seconds": 0.22,
       "values": {
         "schema_version": "10",
         "integrity_check": "ok",
@@ -31,7 +31,7 @@
       "skipped": 0,
       "skip_reasons": [],
       "expected": 14,
-      "seconds": 0.31,
+      "seconds": 0.35,
       "status": "OK",
       "parsed": true
     },
@@ -43,7 +43,7 @@
       "skipped": 0,
       "skip_reasons": [],
       "expected": 19,
-      "seconds": 3.19,
+      "seconds": 3.54,
       "status": "OK",
       "parsed": true
     },
@@ -55,7 +55,7 @@
       "skipped": 0,
       "skip_reasons": [],
       "expected": 38,
-      "seconds": 8.13,
+      "seconds": 8.43,
       "status": "OK",
       "parsed": true
     },
@@ -67,7 +67,7 @@
       "skipped": 0,
       "skip_reasons": [],
       "expected": 43,
-      "seconds": 4.77,
+      "seconds": 5.31,
       "status": "OK",
       "parsed": true
     },
@@ -79,7 +79,7 @@
       "skipped": 0,
       "skip_reasons": [],
       "expected": 27,
-      "seconds": 2.7,
+      "seconds": 3.0,
       "status": "OK",
       "parsed": true
     },
@@ -91,7 +91,7 @@
       "skipped": 0,
       "skip_reasons": [],
       "expected": 48,
-      "seconds": 2.99,
+      "seconds": 3.12,
       "status": "OK",
       "parsed": true
     },
@@ -103,7 +103,7 @@
       "skipped": 0,
       "skip_reasons": [],
       "expected": 24,
-      "seconds": 0.62,
+      "seconds": 1.13,
       "status": "OK",
       "parsed": true
     },
@@ -115,7 +115,7 @@
       "skipped": 0,
       "skip_reasons": [],
       "expected": 31,
-      "seconds": 1.68,
+      "seconds": 1.78,
       "status": "OK",
       "parsed": true
     },
@@ -127,7 +127,7 @@
       "skipped": 0,
       "skip_reasons": [],
       "expected": 17,
-      "seconds": 0.23,
+      "seconds": 0.31,
       "status": "OK",
       "parsed": true
     },
@@ -139,7 +139,7 @@
       "skipped": 0,
       "skip_reasons": [],
       "expected": 18,
-      "seconds": 0.27,
+      "seconds": 0.33,
       "status": "OK",
       "parsed": true
     },
@@ -151,7 +151,7 @@
       "skipped": 0,
       "skip_reasons": [],
       "expected": 39,
-      "seconds": 2.57,
+      "seconds": 3.67,
       "status": "OK",
       "parsed": true
     },
@@ -163,7 +163,7 @@
       "skipped": 0,
       "skip_reasons": [],
       "expected": 29,
-      "seconds": 1.08,
+      "seconds": 1.13,
       "status": "OK",
       "parsed": true
     },
@@ -175,7 +175,7 @@
       "skipped": 0,
       "skip_reasons": [],
       "expected": 17,
-      "seconds": 0.31,
+      "seconds": 0.33,
       "status": "OK",
       "parsed": true
     },
@@ -187,7 +187,7 @@
       "skipped": 0,
       "skip_reasons": [],
       "expected": 51,
-      "seconds": 1.51,
+      "seconds": 1.75,
       "status": "OK",
       "parsed": true
     },
@@ -199,7 +199,7 @@
       "skipped": 0,
       "skip_reasons": [],
       "expected": 18,
-      "seconds": 0.19,
+      "seconds": 0.43,
       "status": "OK",
       "parsed": true
     },
@@ -211,7 +211,7 @@
       "skipped": 0,
       "skip_reasons": [],
       "expected": 52,
-      "seconds": 0.3,
+      "seconds": 0.43,
       "status": "OK",
       "parsed": true
     },
@@ -223,7 +223,7 @@
       "skipped": 0,
       "skip_reasons": [],
       "expected": 22,
-      "seconds": 0.37,
+      "seconds": 0.35,
       "status": "OK",
       "parsed": true
     },
@@ -235,7 +235,7 @@
       "skipped": 0,
       "skip_reasons": [],
       "expected": 19,
-      "seconds": 0.34,
+      "seconds": 0.45,
       "status": "OK",
       "parsed": true
     },
@@ -247,7 +247,7 @@
       "skipped": 0,
       "skip_reasons": [],
       "expected": 24,
-      "seconds": 0.44,
+      "seconds": 0.6,
       "status": "OK",
       "parsed": true
     },
@@ -259,7 +259,7 @@
       "skipped": 0,
       "skip_reasons": [],
       "expected": 60,
-      "seconds": 1.54,
+      "seconds": 1.58,
       "status": "OK",
       "parsed": true
     },
@@ -271,19 +271,19 @@
       "skipped": 0,
       "skip_reasons": [],
       "expected": 46,
-      "seconds": 0.41,
+      "seconds": 0.49,
       "status": "OK",
       "parsed": true
     },
     {
       "suite": "test_feedback_simulation.py",
       "exit": 0,
-      "pass": 32,
+      "pass": 33,
       "fail": 0,
       "skipped": 0,
       "skip_reasons": [],
-      "expected": 32,
-      "seconds": 0.34,
+      "expected": 33,
+      "seconds": 0.92,
       "status": "OK",
       "parsed": true
     }
@@ -316,7 +316,7 @@
     }
   ],
   "env_blocked": [],
-  "worktree_baseline": 7,
+  "worktree_baseline": 11,
   "suites_discovered": [
     "test_autolog_e2e.py",
     "test_cli_contract.py",
@@ -347,13 +347,18 @@
   "suites_not_suites": {
     "test_fixtures.py": "共用夹具模块，被其他套件 import，本身没有 main 入口"
   },
-  "worktree_pre_existing": [],
+  "worktree_pre_existing": [
+    "01_框架/test_feedback_simulation.py",
+    "04_证据/P3-02_三档控制实验.md",
+    "05_运行数据/P3-02_feedback_simulation.json",
+    "05_运行数据/gate_p3_02_run1.json",
+    "tools/check_all.py",
+    "tools/feedback_simulation_study.py"
+  ],
   "worktree_pre_existing_ignored": [
-    "01_框架/__pycache__/",
     "05_运行数据/clean_sample.pre-schema7.db",
     "05_运行数据/clean_sample.pre-schema8.db",
     "05_运行数据/clean_sample.pre-schema9.db",
-    "tools/__pycache__/",
     "tools/_add_reconfigure.py",
     "自组织_skills_2.0/"
   ],
@@ -366,12 +371,19 @@
   "worktree_fs_removed": [],
   "worktree_fs_violations": [],
   "worktree_fs_excluded": [],
-  "worktree_dirty": [],
+  "worktree_dirty": [
+    "01_框架/test_feedback_simulation.py",
+    "04_证据/P3-02_三档控制实验.md",
+    "05_运行数据/P3-02_feedback_simulation.json",
+    "05_运行数据/gate_p3_02_run1.json",
+    "tools/check_all.py",
+    "tools/feedback_simulation_study.py"
+  ],
   "worktree_checked": true,
-  "total_pass": 688,
+  "total_pass": 689,
   "total_fail": 0,
   "total_skip": 0,
   "total_unparsed": 0,
-  "expected_total": 688,
-  "verdict": "PASS"
+  "expected_total": 689,
+  "verdict": "FAIL"
 }

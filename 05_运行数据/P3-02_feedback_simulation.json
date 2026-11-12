@@ -76,11 +76,11 @@
   }
  },
  "criteria": {
-  "C1_control": "基线 no_learning 在三个 seed 上三档中位数两两相等（差 < 1e-12）",
-  "C2_monotonic": "除基线外每个方法 × 每个 seed：high > mid > low（严格）",
-  "C3_gap": "除基线外每个方法 × 每个 seed：high - low >= 0.2",
-  "C4_stability": "每个方法：3 个 seed 的 gap 极差 <= 0.3，mid 中位极差 <= 0.1",
-  "C5_no_error_reinforce": "每个方法，全部 {seeds}x{reps} 条 run 合计：搭便车节点正增量 = 0、失败源正增量 = 0、低档节点正增量 = 0"
+  "P1_monotonic": "三档中位信息素严格满足 high > mid > low（每个方法 × 每个 seed）",
+  "P2_gap": "high - low 的平均差至少 0.1（项目工程门槛）",
+  "P3_bootstrap": "配对 bootstrap 95% 区间下界 > 0（2000 次重采样，逐批 high-low 配对）",
+  "P4_direction": "三个固定种子的方向一致（每个 seed 的 gap > 0 且符号相同）",
+  "P5_no_error_reinforce": "相对 no_learning 错误强化不增加：搭便车节点正增量 = 0、失败源正增量 = 0、低档节点正增量 = 0（全部 {seeds}x{reps} 条 run 合计）"
  },
  "summary": {
   "no_learning": {
@@ -368,13 +368,13 @@
  },
  "evaluation": {
   "criteria": {
-   "C1_control": "基线 no_learning 在三个 seed 上三档中位数两两相等（差 < 1e-12）",
-   "C2_monotonic": "除基线外每个方法 × 每个 seed：high > mid > low（严格）",
-   "C3_gap": "除基线外每个方法 × 每个 seed：high - low >= 0.2",
-   "C4_stability": "每个方法：3 个 seed 的 gap 极差 <= 0.3，mid 中位极差 <= 0.1",
-   "C5_no_error_reinforce": "每个方法，全部 {seeds}x{reps} 条 run 合计：搭便车节点正增量 = 0、失败源正增量 = 0、低档节点正增量 = 0"
+   "P1_monotonic": "三档中位信息素严格满足 high > mid > low（每个方法 × 每个 seed）",
+   "P2_gap": "high - low 的平均差至少 0.1（项目工程门槛）",
+   "P3_bootstrap": "配对 bootstrap 95% 区间下界 > 0（2000 次重采样，逐批 high-low 配对）",
+   "P4_direction": "三个固定种子的方向一致（每个 seed 的 gap > 0 且符号相同）",
+   "P5_no_error_reinforce": "相对 no_learning 错误强化不增加：搭便车节点正增量 = 0、失败源正增量 = 0、低档节点正增量 = 0（全部 {seeds}x{reps} 条 run 合计）"
   },
-  "C1_control": {
+  "control": {
    "pass": true,
    "tier_spread_by_seed": {
     "0": 0.0,
@@ -384,13 +384,16 @@
   },
   "per_method": {
    "current_prod": {
-    "C2_monotonic": true,
-    "C3_gap": true,
-    "C4_stability": true,
-    "C5_no_error_reinforce": true,
+    "P1_monotonic": true,
+    "P2_gap": true,
+    "P3_bootstrap": true,
+    "P4_direction": true,
+    "P5_no_error_reinforce": true,
+    "gap_mean": 1.080306,
     "gap_min": 1.069,
     "gap_spread": 0.023,
     "mid_spread": 0.0,
+    "bootstrap_lower": 1.068444,
     "errors": {
      "rider": 0,
      "failsrc": 0,
@@ -399,13 +402,16 @@
     "pass": true
    },
    "used_only": {
-    "C2_monotonic": true,
-    "C3_gap": true,
-    "C4_stability": true,
-    "C5_no_error_reinforce": true,
+    "P1_monotonic": true,
+    "P2_gap": true,
+    "P3_bootstrap": true,
+    "P4_direction": true,
+    "P5_no_error_reinforce": true,
+    "gap_mean": 1.07375,
     "gap_min": 1.06175,
     "gap_spread": 0.02625,
     "mid_spread": 0.0,
+    "bootstrap_lower": 1.060722,
     "errors": {
      "rider": 0,
      "failsrc": 0,
@@ -414,13 +420,16 @@
     "pass": true
    },
    "step_segment": {
-    "C2_monotonic": true,
-    "C3_gap": true,
-    "C4_stability": true,
-    "C5_no_error_reinforce": true,
+    "P1_monotonic": true,
+    "P2_gap": true,
+    "P3_bootstrap": true,
+    "P4_direction": true,
+    "P5_no_error_reinforce": true,
+    "gap_mean": 1.496056,
     "gap_min": 1.485417,
     "gap_spread": 0.021833,
     "mid_spread": 0.011,
+    "bootstrap_lower": 1.483056,
     "errors": {
      "rider": 0,
      "failsrc": 0,
@@ -429,13 +438,16 @@
     "pass": true
    },
    "path_model": {
-    "C2_monotonic": true,
-    "C3_gap": true,
-    "C4_stability": true,
-    "C5_no_error_reinforce": true,
+    "P1_monotonic": true,
+    "P2_gap": true,
+    "P3_bootstrap": true,
+    "P4_direction": true,
+    "P5_no_error_reinforce": true,
+    "gap_mean": 1.07375,
     "gap_min": 1.06175,
     "gap_spread": 0.02625,
     "mid_spread": 0.0,
+    "bootstrap_lower": 1.060722,
     "errors": {
      "rider": 0,
      "failsrc": 0,
@@ -444,13 +456,16 @@
     "pass": true
    },
    "beta_binomial": {
-    "C2_monotonic": true,
-    "C3_gap": true,
-    "C4_stability": true,
-    "C5_no_error_reinforce": true,
+    "P1_monotonic": true,
+    "P2_gap": true,
+    "P3_bootstrap": true,
+    "P4_direction": true,
+    "P5_no_error_reinforce": true,
+    "gap_mean": 0.640148,
     "gap_min": 0.633528,
     "gap_spread": 0.015958,
     "mid_spread": 0.011,
+    "bootstrap_lower": 0.631569,
     "errors": {
      "rider": 0,
      "failsrc": 0,
@@ -466,7 +481,7 @@
    "path_model",
    "beta_binomial"
   ],
-  "verdict": "实验有效：基线未分离，方法 current_prod、used_only、step_segment、path_model、beta_binomial 同时满足 C2-C5"
+  "verdict": "实验有效：基线未分离，方法 current_prod、used_only、step_segment、path_model、beta_binomial 同时满足 P1-P5"
  },
  "meta": {
   "seeds": [
@@ -499,7 +514,7 @@
    "neg_factor": 1.6,
    "tau_init": 1.0
   },
-  "elapsed_sec": 0.53
+  "elapsed_sec": 1.65
  },
  "batches": [
   {

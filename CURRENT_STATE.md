@@ -36,8 +36,9 @@
 | P2-02A | 真接线与核心门禁去依赖（task_runner 三路径落 step/outcome、核心套件脱离 MCP、check_mcp 断言 get_run.steps） | 完成，schema 仍 10 | `04_证据/P2-02A_真实任务轨迹.md` |
 | P2-02B | 失败路径与可移植性（CLI 数据库错误边界、四处缺失库出口归一、四子命令一致性、测试脱离源库、门禁环境探针与 BLOCKED=4） | 完成，schema 仍 10 | `04_证据/P2-02B_失败路径与可移植性.md` |
 | P3-01 | 终点反馈分层（路径均分 / used_ids / 检查点分段 / 路径级统计模型 / Beta-Binomial 五种归因离线对照） | 完成，结论为「无法决定」，生产 `record_feedback` 与信息素参数未改 | `04_证据/P3-01_终点反馈分层.md`、`05_运行数据/eval/credit_assignment.md` |
+| P3-02 | 三档控制实验（五种信用分配策略在信息素层面的离线对照，3 seed × 100 重复，配对 bootstrap） | 完成，结论为「无法选出唯一候选」：五种方法全部满足 P1-P5，生产未改 | `04_证据/P3-02_三档控制实验.md`、`05_运行数据/P3-02_feedback_simulation.json` |
 
-门禁现状：21 个套件、**656 项**全部通过、0 失败、0 跳过、0 解析失败、`schema_version=10`、`integrity_check=ok`、退出码 0；工作树干净时 `[结论] PASS`。P1-08 把 `test_eval_tasks.py` 从 40 项扩到 52 项；P1-08R 新增 `test_route_causality.py` 16 项；P2-01 新增 `test_run_outcome.py` 19 项（四个结果字段、事务回滚、幂等、改判留痕、schema 8→9 迁移）；P2-01A 新增 `test_gate_hygiene.py` 26 项（双快照差分、卫生判定、未登记套件扫描、`--compare` 入口）；P2-01B 新增 `test_gate_hygiene.py` 11 项（ignored 文件可见、pre-existing ignored 区分、PYTHONDONTWRITEBYTECODE 生效）；P2-01C 新增 `test_gate_hygiene.py` 16 项（fs_manifest 文件系统清单、diff_manifest 差分、ignored 目录内新增/同大小改写/删除/嵌套检测、SQLite WAL/journal 跳过）；P2-02 新增 `test_run_steps.py` 20 项（schema 9→10、run_steps 表与唯一约束、node/tool 归属校验、validation 枚举、failed/partial 带 error、幂等与拒绝覆盖、摘要截断 200、正文哨兵不进摘要、检查点不改 outcome、CLI show 与 MCP get_run 返回有序 steps、clean_sample 迁移后 0/0/0）；P2-02A 把 MCP 的 `get_run.steps` 断言移入 `check_mcp.py`（25→27 项）、`test_run_steps.py` 脱离 MCP 并加「无检查点不许落定」硬校验（20→24 项）、`test_task_runner.py` 三路径接线（42→51 项）；`check_mcp.py` 独立运行 27/27；P2-02B 把 CLI 契约 33→43（ls/route/add/check 四子命令错误行为一致性、缺失库统一走 `DBError` → stderr）、`test_gate_hygiene.py` 53→60（环境能力探针 7 项），总期望 600→610。
+门禁现状：22 个套件、**689 项**全部通过、0 失败、0 跳过、0 解析失败、`schema_version=10`、`integrity_check=ok`、退出码 0；工作树干净时 `[结论] PASS`。P1-08 把 `test_eval_tasks.py` 从 40 项扩到 52 项；P1-08R 新增 `test_route_causality.py` 16 项；P2-01 新增 `test_run_outcome.py` 19 项（四个结果字段、事务回滚、幂等、改判留痕、schema 8→9 迁移）；P2-01A 新增 `test_gate_hygiene.py` 26 项（双快照差分、卫生判定、未登记套件扫描、`--compare` 入口）；P2-01B 新增 `test_gate_hygiene.py` 11 项（ignored 文件可见、pre-existing ignored 区分、PYTHONDONTWRITEBYTECODE 生效）；P2-01C 新增 `test_gate_hygiene.py` 16 项（fs_manifest 文件系统清单、diff_manifest 差分、ignored 目录内新增/同大小改写/删除/嵌套检测、SQLite WAL/journal 跳过）；P2-02 新增 `test_run_steps.py` 20 项（schema 9→10、run_steps 表与唯一约束、node/tool 归属校验、validation 枚举、failed/partial 带 error、幂等与拒绝覆盖、摘要截断 200、正文哨兵不进摘要、检查点不改 outcome、CLI show 与 MCP get_run 返回有序 steps、clean_sample 迁移后 0/0/0）；P2-02A 把 MCP 的 `get_run.steps` 断言移入 `check_mcp.py`（25→27 项）、`test_run_steps.py` 脱离 MCP 并加「无检查点不许落定」硬校验（20→24 项）、`test_task_runner.py` 三路径接线（42→51 项）；`check_mcp.py` 独立运行 27/27；P2-02B 把 CLI 契约 33→43（ls/route/add/check 四子命令错误行为一致性、缺失库统一走 `DBError` → stderr）、`test_gate_hygiene.py` 53→60（环境能力探针 7 项），总期望 600→610。P3-01 新增 `test_credit_assignment.py` 46 项（五种归因算法与主判据），总期望 610→656；P3-02 新增 `test_feedback_simulation.py` 33 项（仿真器对生产 `record_feedback` 逐项等价、预注册世界与参数、三档 × 3 seed × 100 重复、五项判据含配对 bootstrap 与对照有效性校验），总期望 656→689。
 
 复现条件已收敛为「不设任何环境变量」。P1-04 变更需在当前目录和全新 Git 克隆中分别复跑 401 项核心门禁；MCP 官方客户端集成测试另行运行。
 
@@ -85,7 +86,7 @@ py tools\check_all.py
 
 ## 下一步
 
-P2-02 已完成：一次 run 现在能按 `step_index` 复盘步骤轨迹（`run_steps` 表、`add_run_step/list_run_steps`、CLI `show --run`、MCP `get_run` 返回 `steps`），schema 9 → 10，20 条红测试，门禁 561/561 连续两跑一致。这一卡只解决「步骤有没有地方写、写了能不能按顺序读回来」，不产生学习效果——**生产路径仍没有任何自动调用 `add_run_step` 的写入点**，样本库 runs=0。按合同下一张是 **P3-01 终点反馈分层**。其余待拍板事项（优先级由用户定）：
+P3-02 已完成：五种终点信用分配策略在信息素层面的离线对照跑完，三档 × 3 seed × 100 重复，仿真器对生产 `record_feedback` 逐项等价。结论是**五种方法全部满足 P1-P5，无法选出唯一候选**——这一卡只证明「反馈如果进信息素，三档能稳定排开且不新增错误强化」，既不证明哪种归因更好，也没有接生产。按合同下一张讨论 **P3-03 行为弱标签与显式结果校准**。其余待拍板事项（优先级由用户定）：
 
 1. 结果谁来写：`set_run_outcome` 现在只能由调用方显式调用，没有任何生产路径会自动落定结果。接哪条（MCP 工具 / task_runner / 人工回填）必须先定，否则四个字段永远是 unknown；
 2. `verified_by=tool` 的口径：什么算工具自证（退出码 0？产物真的存在且非空？），需要写死，否则又退回「工具成功 = 任务成功」；

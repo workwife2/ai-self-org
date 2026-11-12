@@ -143,13 +143,14 @@ def main():
           all(abs(base["tau"][n] - fs.TAU_INIT) < 1e-12 for n in fs.ALL_NODES))
 
     crit = fs.experiment_criteria()
-    check("20 主判据五项、键名固定",
-          list(crit) == ["C1_control", "C2_monotonic", "C3_gap",
-                         "C4_stability", "C5_no_error_reinforce"], list(crit))
-    check("21 判据阈值写死在模块常量里",
-          fs.GAP_MIN == 0.20 and fs.GAP_SPREAD_MAX == 0.30
-          and fs.MID_SPREAD_MAX == 0.10,
-          (fs.GAP_MIN, fs.GAP_SPREAD_MAX, fs.MID_SPREAD_MAX))
+    check("20 主判据五项、键名与任务卡第六节逐条对应",
+          list(crit) == ["P1_monotonic", "P2_gap", "P3_bootstrap",
+                         "P4_direction", "P5_no_error_reinforce"], list(crit))
+    check("21 判据阈值写死在模块常量里（0.10 门槛 + 2000 次 bootstrap）",
+          fs.GAP_MIN == 0.10 and fs.BOOTSTRAP_ITERS == 2000
+          and fs.BOOTSTRAP_ALPHA == 0.05
+          and fs.GAP_SPREAD_MAX == 0.30 and fs.MID_SPREAD_MAX == 0.10,
+          (fs.GAP_MIN, fs.BOOTSTRAP_ITERS, fs.BOOTSTRAP_ALPHA))
 
     # ------------------------------------------------ 6 evaluate 的判定能力
     def seed_stat(high, mid, low):
@@ -158,23 +159,37 @@ def main():
                 "errors": {"rider": 0, "failsrc": 0, "lowtier": 0, "total": 0},
                 "reps": 100}
 
+    def batch_series(method, tiers, n=100):
+        return [{"method": method, "seed": 0, "rep": i, "tiers": dict(tiers)}
+                for i in range(n)]
+
     good = {"no_learning": {str(s): seed_stat(1.0, 1.0, 1.0) for s in (0, 1, 2)},
             "current_prod": {str(s): seed_stat(1.6, 1.0, 0.4) for s in (0, 1, 2)}}
-    ev = fs.evaluate(good)
+    good_batches = batch_series("current_prod", {"high": 1.6, "mid": 1.0, "low": 0.4})
+    ev = fs.evaluate(good, good_batches)
     check("22 evaluate 对干净分离的数据判通过",
-          ev["C1_control"]["pass"] and ev["per_method"]["current_prod"]["pass"], ev)
+          ev["control"]["pass"] and ev["per_method"]["current_prod"]["pass"], ev)
 
     bad = {"no_learning": good["no_learning"],
            "current_prod": {str(s): seed_stat(1.0, 1.5, 0.4) for s in (0, 1, 2)}}
-    ev_bad = fs.evaluate(bad)
+    ev_bad = fs.evaluate(bad, good_batches)
     check("23 evaluate 对乱序数据判不通过",
           not ev_bad["per_method"]["current_prod"]["pass"]
-          and not ev_bad["per_method"]["current_prod"]["C2_monotonic"], ev_bad["per_method"])
+          and not ev_bad["per_method"]["current_prod"]["P1_monotonic"],
+          ev_bad["per_method"])
 
     base_split = {"no_learning": {str(s): seed_stat(1.2, 1.0, 0.8) for s in (0, 1, 2)},
                   "current_prod": good["current_prod"]}
-    check("24 基线自己分离时 C1 判失败（实验无效）",
-          fs.evaluate(base_split)["C1_control"]["pass"] is False)
+    check("24 基线自己分离时对照校验判失败（实验无效）",
+          fs.evaluate(base_split, good_batches)["control"]["pass"] is False)
+
+    swing = (batch_series("current_prod", {"high": 2.2, "mid": 1.0, "low": 1.0}, 50)
+             + batch_series("current_prod", {"high": 1.0, "mid": 1.0, "low": 2.2}, 50))
+    check("24b 配对 bootstrap：全同批次下界≈真差，零均值波动批次下界<0",
+          abs(fs.paired_bootstrap_lower(good_batches, "current_prod") - 1.2) < 1e-9
+          and fs.paired_bootstrap_lower(swing, "current_prod") < 0,
+          (fs.paired_bootstrap_lower(good_batches, "current_prod"),
+           fs.paired_bootstrap_lower(swing, "current_prod")))
 
     # ------------------------------------------------ 7 错误强化计数
     ev_run = [{"run": {"outcome": "failed"},

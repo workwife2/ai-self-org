@@ -48,7 +48,7 @@ EXPECTED = {"test_txn.py": 14, "test_draft.py": 19, "test_regression.py": 38,
             "test_route_causality.py": 22, "test_run_outcome.py": 19,
             "test_run_steps.py": 24, "test_gate_hygiene.py": 60,
             "test_credit_assignment.py": 46,
-            "test_feedback_simulation.py": 32}
+            "test_feedback_simulation.py": 33}
 
 # 字节码缓存是测试运行的必然产物：不清会让敏感项扫描假命中，
 # 但清掉又要留下证据——先记进 test-created，再清，报告里两边都留着。

@@ -276,23 +276,40 @@ def error_events(per_run: list) -> dict:
 
 # ------------------------------------------------------------------ 判据
 
-GAP_MIN = 0.20          # C3：high 与 low 的中位差下限（信息素单位）
-GAP_SPREAD_MAX = 0.30   # C4：跨 seed 的 gap 极差上限
-MID_SPREAD_MAX = 0.10   # C4：跨 seed 的 mid 中位极差上限
+# 与任务卡第六节「预先固定的主判据」逐条对应；跑前固定，跑后不改。
+GAP_MIN = 0.10          # P2：high - low 平均差门槛，项目工程门槛，不是论文常数
+BOOTSTRAP_ITERS = 2000  # P3：配对 bootstrap 重采样次数
+BOOTSTRAP_ALPHA = 0.05  # P3：95% 区间
+BOOTSTRAP_SEED = 20261112
+GAP_SPREAD_MAX = 0.30   # 辅助指标：跨 seed 的 gap 极差上限（不参与判定）
+MID_SPREAD_MAX = 0.10   # 辅助指标：跨 seed 的 mid 中位极差上限（不参与判定）
 
 
 def experiment_criteria() -> dict:
     """五项主判据，跑之前固定，跑完只读不算。"""
     return {
-        "C1_control": "基线 no_learning 在三个 seed 上三档中位数两两相等（差 < 1e-12）",
-        "C2_monotonic": "除基线外每个方法 × 每个 seed：high > mid > low（严格）",
-        "C3_gap": f"除基线外每个方法 × 每个 seed：high - low >= {GAP_MIN}",
-        "C4_stability": (f"每个方法：3 个 seed 的 gap 极差 <= {GAP_SPREAD_MAX}，"
-                         f"mid 中位极差 <= {MID_SPREAD_MAX}"),
-        "C5_no_error_reinforce": ("每个方法，全部 {seeds}x{reps} 条 run 合计："
-                                  "搭便车节点正增量 = 0、失败源正增量 = 0、"
-                                  "低档节点正增量 = 0"),
+        "P1_monotonic": "三档中位信息素严格满足 high > mid > low（每个方法 × 每个 seed）",
+        "P2_gap": f"high - low 的平均差至少 {GAP_MIN}（项目工程门槛）",
+        "P3_bootstrap": (f"配对 bootstrap 95% 区间下界 > 0"
+                         f"（{BOOTSTRAP_ITERS} 次重采样，逐批 high-low 配对）"),
+        "P4_direction": "三个固定种子的方向一致（每个 seed 的 gap > 0 且符号相同）",
+        "P5_no_error_reinforce": ("相对 no_learning 错误强化不增加：搭便车节点正增量 = 0、"
+                                  "失败源正增量 = 0、低档节点正增量 = 0"
+                                  "（全部 {seeds}x{reps} 条 run 合计）"),
     }
+
+
+def paired_bootstrap_lower(batches: list, method: str) -> float:
+    """同一批 run 内 high 与 low 天然配对，对逐批差值重采样，取 95% 区间下界。"""
+    diffs = [b["tiers"]["high"] - b["tiers"]["low"]
+             for b in batches if b["method"] == method]
+    if not diffs:
+        return 0.0
+    rng = random.Random(BOOTSTRAP_SEED)
+    n = len(diffs)
+    means = sorted(sum(diffs[rng.randrange(n)] for _ in range(n)) / n
+                   for _ in range(BOOTSTRAP_ITERS))
+    return means[int(BOOTSTRAP_ALPHA / 2 * BOOTSTRAP_ITERS)]
 
 
 def summarize(batches: list) -> dict:
@@ -320,8 +337,8 @@ def summarize(batches: list) -> dict:
 
 
 
-def evaluate(summary: dict) -> dict:
-    """按五项判据逐条判定。只读 summary，不改任何数据。"""
+def evaluate(summary: dict, batches: list) -> dict:
+    """按任务卡第六节五项判据逐条判定。只读 summary/batches，不改任何数据。"""
     base = summary.get(BASELINE, {})
     base_flat = bool(base)
     base_detail = {}
@@ -337,40 +354,45 @@ def evaluate(summary: dict) -> dict:
         if method == BASELINE:
             continue
         tiers = {seed: s["tiers"] for seed, s in seeds.items()}
-        mono = all(t["high"] > t["mid"] > t["low"] for t in tiers.values())
         gaps = [s["gap"] for s in seeds.values()]
         mids = [s["tiers"]["mid"] for s in seeds.values()]
-        gap_ok = all(g >= GAP_MIN for g in gaps)
-        gap_spread = max(gaps) - min(gaps)
-        mid_spread = max(mids) - min(mids)
-        stable = gap_spread <= GAP_SPREAD_MAX and mid_spread <= MID_SPREAD_MAX
+        mono = all(t["high"] > t["mid"] > t["low"] for t in tiers.values())
+        gap_mean = statistics.fmean(gaps)
+        gap_ok = gap_mean >= GAP_MIN
+        boot_low = paired_bootstrap_lower(batches, method)
+        boot_ok = boot_low > 0
+        signs = {1 if g > 0 else -1 if g < 0 else 0 for g in gaps}
+        direction_ok = len(signs) == 1 and 0 not in signs
         errs = {"rider": 0, "failsrc": 0, "lowtier": 0}
         for s in seeds.values():
             for k in errs:
                 errs[k] += s["errors"][k]
         no_err = errs["rider"] == 0 and errs["failsrc"] == 0 and errs["lowtier"] == 0
         per_method[method] = {
-            "C2_monotonic": mono,
-            "C3_gap": gap_ok,
-            "C4_stability": stable,
-            "C5_no_error_reinforce": no_err,
+            "P1_monotonic": mono,
+            "P2_gap": gap_ok,
+            "P3_bootstrap": boot_ok,
+            "P4_direction": direction_ok,
+            "P5_no_error_reinforce": no_err,
+            "gap_mean": round(gap_mean, 6),
             "gap_min": round(min(gaps), 6),
-            "gap_spread": round(gap_spread, 6),
-            "mid_spread": round(mid_spread, 6),
+            "gap_spread": round(max(gaps) - min(gaps), 6),
+            "mid_spread": round(max(mids) - min(mids), 6),
+            "bootstrap_lower": round(boot_low, 6),
             "errors": errs,
-            "pass": mono and gap_ok and stable and no_err,
+            "pass": mono and gap_ok and boot_ok and direction_ok and no_err,
         }
 
     passed = [m for m, v in per_method.items() if v["pass"]]
     return {
         "criteria": experiment_criteria(),
-        "C1_control": {"pass": base_flat, "tier_spread_by_seed": base_detail},
+        "control": {"pass": base_flat, "tier_spread_by_seed": base_detail},
         "per_method": per_method,
         "methods_passing": passed,
-        "verdict": ("实验有效：基线未分离，方法 " + "、".join(passed) + " 同时满足 C2-C5")
+        "verdict": ("实验有效：基线未分离，方法 " + "、".join(passed) + " 同时满足 P1-P5")
                    if base_flat and passed else
                    ("实验无效：基线自己就分离了，世界或度量有偏" if not base_flat else
-                    "实验有效但无方法同时满足 C2-C5"),
+                    "实验有效但无方法同时满足 P1-P5"),
     }
 
 
@@ -471,7 +493,7 @@ def run_study(seeds=SEEDS, repeats=REPEATS) -> dict:
         "equivalence": equivalence_check(),
         "criteria": experiment_criteria(),
         "summary": summary,
-        "evaluation": evaluate(summary),
+        "evaluation": evaluate(summary, batches),
         "meta": {
             "seeds": list(seeds), "repeats": repeats,
             "methods": list(METHODS), "per_tier": PER_TIER,
@@ -508,8 +530,8 @@ def render_md(result: dict) -> str:
     for k, v in ev["criteria"].items():
         out.append(f"- **{k}**：{v}")
     out.append("")
-    out.append(f"**C1 对照有效性**：{'通过' if ev['C1_control']['pass'] else '未通过'}"
-               f"（基线三档极差 {ev['C1_control']['tier_spread_by_seed']}）")
+    out.append(f"**对照有效性（前置校验）**：{'通过' if ev['control']['pass'] else '未通过'}"
+               f"（基线 no_learning 三档极差 {ev['control']['tier_spread_by_seed']}）")
     out.append("")
     out.append("## 各方法结果（每格为重复批次的均值）")
     out.append("")
@@ -522,15 +544,26 @@ def render_md(result: dict) -> str:
                        f"{s['tiers']['mid']:.4f} | {s['tiers']['low']:.4f} | "
                        f"{s['gap']:.4f} | {e['rider']}/{e['failsrc']}/{e['lowtier']} |")
     out.append("")
-    out.append("## 判定")
+    out.append("## 判定（任务卡第六节五项，逐条对应）")
     out.append("")
-    out.append("| 方法 | C2 单调 | C3 幅度 | C4 稳健 | C5 无错误强化 | 通过 |")
+    out.append("| 方法 | P1 单调 | P2 幅度≥0.10 | P3 bootstrap 下界>0 | P4 三种子同向 | P5 无错误强化 | 通过 |")
+    out.append("|---|---|---|---|---|---|---|")
+    for method, v in ev["per_method"].items():
+        out.append(f"| {method} | {'✓' if v['P1_monotonic'] else '✗'} | "
+                   f"{'✓' if v['P2_gap'] else '✗'} | "
+                   f"{'✓' if v['P3_bootstrap'] else '✗'}（{v['bootstrap_lower']:.4f}） | "
+                   f"{'✓' if v['P4_direction'] else '✗'} | "
+                   f"{'✓' if v['P5_no_error_reinforce'] else '✗'} | "
+                   f"{'通过' if v['pass'] else '不通过'} |")
+    out.append("")
+    out.append("## 辅助指标（只解释主结论，不参与判定）")
+    out.append("")
+    out.append("| 方法 | gap 均值 | gap 最小 | 跨 seed gap 极差 | 跨 seed mid 极差 | bootstrap 下界 |")
     out.append("|---|---|---|---|---|---|")
     for method, v in ev["per_method"].items():
-        out.append(f"| {method} | {'✓' if v['C2_monotonic'] else '✗'} | "
-                   f"{'✓' if v['C3_gap'] else '✗'} | {'✓' if v['C4_stability'] else '✗'} | "
-                   f"{'✓' if v['C5_no_error_reinforce'] else '✗'} | "
-                   f"{'通过' if v['pass'] else '不通过'} |")
+        out.append(f"| {method} | {v['gap_mean']:.4f} | {v['gap_min']:.4f} | "
+                   f"{v['gap_spread']:.4f} | {v['mid_spread']:.4f} | "
+                   f"{v['bootstrap_lower']:.4f} |")
     out.append("")
     out.append(f"**结论**：{ev['verdict']}")
     out.append("")
