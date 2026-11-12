@@ -12,12 +12,12 @@
   重复提交相同检查点幂等，不同内容拒绝覆盖；
   summary 超长截断，正文哨兵不进入摘要；
   结果未知时可追加检查点，结果落定后检查点不改变最终结果；
-  unknown -> 最终结果至少 1 个检查点；
-  CLI show --run 与 MCP get_run 返回有序 steps。
+  unknown -> 最终结果至少 1 个检查点（硬校验，无检查点落定必须被拒）；
+  CLI show --run 返回有序 steps。
 
+核心套件不 import mcp：MCP 的 get_run.steps 断言在 check_mcp.py 的隔离环境里跑。
 全部在临时库上跑，不碰个人主库。
 """
-import asyncio
 import os
 import shutil
 import sqlite3
@@ -40,7 +40,6 @@ import pheromone_engine as m  # noqa: E402
 PASS, FAIL = [], []
 CLEAN = os.path.join(ROOT, "05_运行数据", "clean_sample.db")
 ENGINE = os.path.join(HERE, "pheromone_engine.py")
-MCP_SERVER = os.path.join(HERE, "mcp_server.py")
 
 SUMMARY_MAX = 200
 BODY_SENTINEL = "P202_BODY_SENTINEL_4f7a"
@@ -67,24 +66,6 @@ def run_cli(args, cwd=HERE, timeout=300):
     p = subprocess.run([sys.executable, ENGINE] + args, cwd=cwd, capture_output=True,
                        text=True, encoding="utf-8", errors="replace", timeout=timeout)
     return p.returncode, (p.stdout or "") + (p.stderr or "")
-
-
-def call_mcp_get_run(db, run_id):
-    """通过 MCP stdio 调 get_run，返回 (is_error, payload)；SDK 不可用返回 (True, None)。"""
-    try:
-        from mcp import Client, StdioServerParameters
-    except ModuleNotFoundError:
-        return True, None
-
-    async def _run():
-        server = StdioServerParameters(
-            command=sys.executable, args=[MCP_SERVER, "--db", db],
-            cwd=HERE, encoding="utf-8", encoding_error_handler="strict")
-        async with Client(server) as client:
-            result = await client.call_tool("get_run", {"run_id": run_id})
-            return result.is_error, getattr(result, "structured_content", None)
-
-    return asyncio.run(_run())
 
 
 def main():
@@ -260,22 +241,34 @@ def main():
         check("18 CLI show 能显示步骤", code == 0 and "检查点" in out,
               f"exit={code} out={out.strip()[:120]}")
 
-        # 19 MCP get_run 返回 steps
-        db_mcp = os.path.join(tmp, "mcp.db")
-        st_mcp = m.Store(db_mcp)
-        rid19 = st_mcp.log_run("MCP 步骤查询", [1], [0.5], 1, 0.0, False)
-        mcp_add = getattr(st_mcp, "add_run_step", None)
-        if mcp_add is not None:
-            mcp_add(rid19, 1, input_summary="读取", validation="success")
-        st_mcp.close()
-        is_err, payload = call_mcp_get_run(db_mcp, rid19)
-        has_steps = (not is_err) and isinstance(payload, dict) and "steps" in payload
-        keys = list(payload.keys()) if isinstance(payload, dict) else type(payload).__name__
-        check("19 MCP get_run 返回 steps", has_steps, f"err={is_err} keys={keys}")
+        # 19 无检查点时不允许从 unknown 直接落成成功（硬校验）
+        rid19 = new_run(st)
+        kind, msg = raises(lambda: st.set_run_outcome(rid19, "success", "tool"))
+        check("19 无检查点时 unknown -> success 被拒绝", kind == "ValueError", kind or "未抛异常")
+        check("19b 拒绝后 run 仍是 unknown", st.get_run(rid19).get("outcome") == "unknown",
+              f"outcome={st.get_run(rid19).get('outcome')}")
+        check("19c 拒绝不留审计事件", len(st.list_events(rid19)) == 0,
+              f"events={len(st.list_events(rid19))}")
 
-        # 20 clean sample 迁移后仍为 0 runs / 0 events / 0 tool_calls
+        # 20 无检查点时不允许从 unknown 直接落成失败
+        rid20 = new_run(st)
+        kind, msg = raises(lambda: st.set_run_outcome(rid20, "failed", "fact", duration_ms=0))
+        check("20 无检查点时 unknown -> failed 被拒绝", kind == "ValueError", kind or "未抛异常")
+
+        # 21 有检查点后可以正常落定，并回填检查点数
+        rid21 = new_run(st)
+        add_run_step(rid21, 1, input_summary="读取文档", validation="success")
+        res21 = st.set_run_outcome(rid21, "success", "tool", duration_ms=12, corrections=0)
+        r21 = st.get_run(rid21)
+        check("21 有检查点后可以正常落定",
+              res21.get("changed") is True and r21.get("outcome") == "success"
+              and res21.get("checkpoint_count") == 1,
+              f"changed={res21.get('changed')} outcome={r21.get('outcome')} "
+              f"cp={res21.get('checkpoint_count')}")
+
+        # 22 clean sample 迁移后仍为 0 runs / 0 events / 0 tool_calls
         if not os.path.exists(CLEAN):
-            check("20 clean sample 迁移后仍为 0 runs/0 events/0 tool_calls", False, f"缺少 {CLEAN}")
+            check("22 clean sample 迁移后仍为 0 runs/0 events/0 tool_calls", False, f"缺少 {CLEAN}")
         else:
             db_clean = os.path.join(tmp, "clean_mig.db")
             shutil.copyfile(CLEAN, db_clean)
@@ -284,7 +277,7 @@ def main():
             for t in ("runs", "events", "tool_calls"):
                 c[t] = st_clean.conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]
             st_clean.close()
-            check("20 clean sample 迁移后仍为 0 runs/0 events/0 tool_calls",
+            check("22 clean sample 迁移后仍为 0 runs/0 events/0 tool_calls",
                   c == {"runs": 0, "events": 0, "tool_calls": 0}, str(c))
 
     finally:

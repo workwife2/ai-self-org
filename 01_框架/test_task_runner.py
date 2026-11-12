@@ -15,6 +15,7 @@
 """
 from __future__ import annotations
 
+import json
 import sqlite3
 import subprocess
 import sys
@@ -72,7 +73,7 @@ def main() -> int:
     check("返回 run/call/node/event 四件套",
           all(res.get(k) for k in ("run_id", "call_id", "node_id", "event_id")))
     after = counts(db)
-    check("success 时 events 恰增 1", after[2] - base[2] == 1,
+    check("success 时 events 恰增 2（工具回填 + 结果落定）", after[2] - base[2] == 2,
           f"{base[2]} -> {after[2]}")
     check("success 时 tool_calls 恰增 1", after[1] - base[1] == 1)
     row = st.conn.execute("SELECT status, ok FROM tool_calls WHERE id=?",
@@ -88,10 +89,30 @@ def main() -> int:
     check("detail 带 sha256 前缀", "sha256=" in res["detail"])
     check("detail 带真实字节数", "字节" in res["detail"] and "行" in res["detail"])
 
+    # 成功路径必须留下可复盘的检查点与落定结果
+    steps1 = st.list_run_steps(res["run_id"])
+    run1 = st.get_run(res["run_id"])
+    check("成功路径落 1 个检查点", len(steps1) == 1, f"steps={len(steps1)}")
+    check("成功路径落定 success/tool",
+          (run1.get("outcome"), run1.get("verified_by")) == ("success", "tool"),
+          f"outcome={run1.get('outcome')} by={run1.get('verified_by')}")
+    check("检查点绑定本次 call 与节点",
+          bool(steps1) and json.loads(steps1[0]["tool_call_ids"]) == [res["call_id"]]
+          and json.loads(steps1[0]["node_ids"]) == [node],
+          str(steps1[0]["tool_call_ids"]) if steps1 else "无检查点")
+
     # ---- 2. 目标合法但读不成：一律 failed，不伪装成功 -----------------
     missing = sandbox / "nope.txt"
     r = tr.read_task(st, missing, node_id=node)
     check("文件不存在 -> failed", r["ok"] == 0 and "不存在" in r["detail"], r["detail"])
+    sf = st.list_run_steps(r["run_id"])
+    rf = st.get_run(r["run_id"])
+    check("失败路径也落 1 个 failed 检查点",
+          len(sf) == 1 and sf[0]["validation"] == "failed" and bool(sf[0]["error"]),
+          str(sf[:1]))
+    check("失败路径落定 failed/tool",
+          (rf.get("outcome"), rf.get("verified_by")) == ("failed", "tool"),
+          f"outcome={rf.get('outcome')} by={rf.get('verified_by')}")
 
     empty = sandbox / "empty.txt"
     empty.write_bytes(b"")
@@ -152,6 +173,14 @@ def main() -> int:
     dev = st.conn.execute(
         "SELECT kind FROM events WHERE call_id=?", (denied["call_id"],)).fetchone()
     check("denied 有事件", dev["kind"] == "tool_denied", str(dev["kind"]))
+    dsteps = st.list_run_steps(denied["run_id"])
+    drun = st.get_run(denied["run_id"])
+    check("denied 也落 failed 检查点",
+          len(dsteps) == 1 and dsteps[0]["validation"] == "failed"
+          and bool(dsteps[0]["error"]), str(dsteps[:1]))
+    check("denied 落定 failed/tool",
+          (drun.get("outcome"), drun.get("verified_by")) == ("failed", "tool"),
+          f"outcome={drun.get('outcome')} by={drun.get('verified_by')}")
 
     try:
         tr.resolve_target("relative.txt", tr.default_roots(db))
@@ -207,6 +236,14 @@ def main() -> int:
     check("恢复不碰已 success 的记录",
           st.conn.execute("SELECT status FROM tool_calls WHERE id=?",
                           (res["call_id"],)).fetchone()["status"] == "success")
+    run_after = st.get_run(res["run_id"])
+    steps_after = st.list_run_steps(res["run_id"])
+    check("中断收口追加 failed 检查点并绑定该 call",
+          len(steps_after) == 2 and steps_after[-1]["validation"] == "failed"
+          and orphan in json.loads(steps_after[-1]["tool_call_ids"]),
+          f"steps={len(steps_after)}")
+    check("中断收口不改已定结果",
+          run_after.get("outcome") == "success", f"outcome={run_after.get('outcome')}")
 
     # ---- 6. CLI 契约：退出码与输出是给人看的证据 ---------------------
     py = sys.executable

@@ -126,6 +126,7 @@ def main():
 
         # 7 NULL 保持 NULL，不能被转成 0
         rid7 = new_run(st, "夹具查询：文档校对")
+        st.add_run_step(rid7, 1, output_summary="预置检查点", validation="success")
         st.set_run_outcome(rid7, "success", "user", duration_ms=None, corrections=None)
         r7 = st.get_run(rid7)
         check("7 NULL 时长与修正保持 NULL",
@@ -139,6 +140,7 @@ def main():
 
         # 8 结果写入与审计事件同事务
         rid8 = new_run(st, "夹具查询：依赖升级")
+        st.add_run_step(rid8, 1, output_summary="预置检查点", validation="success")
         ev_before = len(st.list_events(rid8))
         st.set_run_outcome(rid8, "failed", "fact", duration_ms=1200, corrections=3)
         evs = st.list_events(rid8)
@@ -149,6 +151,7 @@ def main():
 
         # 9 强制事件写入失败时，run 结果整体回滚
         rid9 = new_run(st, "夹具查询：构建缓存")
+        st.add_run_step(rid9, 1, output_summary="预置检查点", validation="success")
         original = st.add_event
 
         def boom(*a, **kw):
@@ -164,6 +167,7 @@ def main():
 
         # 10 相同结果重复写入幂等，不产生重复事件
         rid10 = new_run(st, "夹具查询：编码转换")
+        st.add_run_step(rid10, 1, output_summary="预置检查点", validation="success")
         st.set_run_outcome(rid10, "success", "user", duration_ms=800)
         ev_once = len(st.list_events(rid10))
         again = st.set_run_outcome(rid10, "success", "user", duration_ms=800)
@@ -173,6 +177,7 @@ def main():
 
         # 11 已定最终结果不得被静默覆盖，改判必须带原因
         rid11 = new_run(st, "夹具查询：路径规范")
+        st.add_run_step(rid11, 1, output_summary="预置检查点", validation="success")
         st.set_run_outcome(rid11, "success", "user")
         kind, _ = raises(lambda: st.set_run_outcome(rid11, "failed", "fact"))
         still = st.get_run(rid11)["outcome"]

@@ -147,6 +147,14 @@ async def exercise_enabled(db: Path, node_id: int) -> dict:
             "get_run", {"run_id": task["run_id"]}))
         check("get_run 返回工具与事件",
               not is_error and trace["tool_calls"] and trace["events"], str(trace)[:300])
+        steps = (trace or {}).get("steps") or []
+        check("get_run 返回检查点轨迹",
+              bool(steps) and all(s["step_index"] >= 1 for s in steps),
+              str(steps)[:200])
+        check("检查点绑定本次工具调用",
+              any(task["call_id"] in json.loads(s["tool_call_ids"] or "[]")
+                  for s in steps),
+              str([s["tool_call_ids"] for s in steps]))
         result["task_run_id"] = task["run_id"]
         return result
 

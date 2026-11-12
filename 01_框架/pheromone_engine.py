@@ -798,8 +798,6 @@ class Store:
         row = self.conn.execute("SELECT * FROM runs WHERE id=?", (run_id,)).fetchone()
         if not row:
             raise LookupError(f"run#{run_id} 不存在")
-        # P2-02 一致性：新写入路径（先记录检查点再落定）要求至少 1 个检查点；
-        # 旧数据/旧用法（无检查点直接落定）按任务卡"旧数据迁移例外"放行，不改 P2-01 语义。
         n_steps = self.conn.execute(
             "SELECT COUNT(*) FROM run_steps WHERE run_id=?", (run_id,)).fetchone()[0]
         cur = (row["outcome"], row["verified_by"], row["duration_ms"], row["corrections"])
@@ -807,6 +805,11 @@ class Store:
         if cur == new:
             return {"changed": False, "event_id": None, "outcome": outcome,
                     "verified_by": verified_by, "checkpoint_count": n_steps}
+        # 没有检查点就没有"做过什么"的证据，任何状态变更都不许落定。
+        if n_steps == 0:
+            raise ValueError(
+                f"run#{run_id} 没有任何检查点，不能落定 {outcome}；"
+                "先 add_run_step 记录做过什么")
         settled = row["outcome"] != "unknown"
         text = (reason or "").strip()[:400]
         if settled and not text:

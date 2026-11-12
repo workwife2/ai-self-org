@@ -31,6 +31,37 @@ class TaskRejected(Exception):
     """请求本身不合法或目标不满足读取条件。"""
 
 
+def _record_step(store, run_id: int, *, validation: str, detail: str,
+                 node_id: Optional[int] = None,
+                 call_id: Optional[int] = None) -> int:
+    """追加检查点：step_index 接着已有的往后排，失败必须带原因。"""
+    index = len(store.list_run_steps(run_id)) + 1
+    return store.add_run_step(
+        run_id, index,
+        node_ids=[node_id] if node_id else None,
+        tool_call_ids=[call_id] if call_id else None,
+        output_summary=detail,
+        validation=validation,
+        error=detail if validation in ("failed", "partial") else "")
+
+
+def _settle_run(store, run_id: int, ok: bool, detail: str, *,
+                node_id: Optional[int] = None,
+                call_id: Optional[int] = None,
+                duration_ms: Optional[int] = None) -> dict:
+    """先记检查点再落定：没检查点不许落定，已落定的 run 不改判。"""
+    validation = "success" if ok else "failed"
+    _record_step(store, run_id, validation=validation, detail=detail,
+                 node_id=node_id, call_id=call_id)
+    run = store.get_run(run_id) or {}
+    if (run.get("outcome") or "unknown") == "unknown":
+        return store.set_run_outcome(
+            run_id, validation, "tool",
+            duration_ms=duration_ms, corrections=0)
+    return {"changed": False, "outcome": run.get("outcome"),
+            "verified_by": run.get("verified_by")}
+
+
 def default_roots(db_path: os.PathLike | str) -> list[Path]:
     """库同级 沙箱 目录：工作库在哪，允许根就在哪，不跨库共享。"""
     return [Path(db_path).resolve().parent / "沙箱"]
@@ -122,6 +153,7 @@ def read_task(store, target: Path, *, node_id: int,
         run_id, node_id, TOOL_NAME, False,
         f"待执行：读取 {target}", status="pending")
     store.start_tool_call(call_id)
+    started = time.monotonic()
 
     base = {"run_id": run_id, "call_id": call_id, "node_id": node_id,
             "target": str(target)}
@@ -130,11 +162,17 @@ def read_task(store, target: Path, *, node_id: int,
     except TaskRejected as exc:
         detail = f"读取失败：{exc}"
         settled = store.settle_tool_call(call_id, 0, detail)
+        _settle_run(store, run_id, False, settled["detail"], node_id=node_id,
+                    call_id=call_id,
+                    duration_ms=int((time.monotonic() - started) * 1000))
         return {**base, "ok": 0, "detail": settled["detail"],
                 "event_id": settled["event_id"]}
     except OSError as exc:
         detail = f"读取失败：{_describe_os_error(exc, target)}"
         settled = store.settle_tool_call(call_id, 0, detail)
+        _settle_run(store, run_id, False, settled["detail"], node_id=node_id,
+                    call_id=call_id,
+                    duration_ms=int((time.monotonic() - started) * 1000))
         return {**base, "ok": 0, "detail": settled["detail"],
                 "event_id": settled["event_id"]}
 
@@ -142,6 +180,9 @@ def read_task(store, target: Path, *, node_id: int,
     detail = (f"读取成功：{target.name} {facts['bytes']} 字节 "
               f"{facts['lines']} 行 sha256={digest}")
     settled = store.settle_tool_call(call_id, 1, detail)
+    _settle_run(store, run_id, True, settled["detail"], node_id=node_id,
+                call_id=call_id,
+                duration_ms=int((time.monotonic() - started) * 1000))
     return {**base, "ok": 1, "detail": settled["detail"],
             "event_id": settled["event_id"]}
 
@@ -169,20 +210,29 @@ def read_task_request(store, raw_target: str, roots: Iterable[os.PathLike | str]
         target = resolve_target(raw_target, roots)
     except TaskRejected as exc:
         ended = store.deny_tool_call(call_id, f"请求被拒绝：{exc}")
+        _settle_run(store, run_id, False, ended["detail"], node_id=node_id,
+                    call_id=call_id, duration_ms=0)
         return {**base, "ok": 0, "status": "denied",
                 "detail": ended["detail"], "event_id": ended["event_id"]}
 
     store.start_tool_call(call_id)
+    started = time.monotonic()
     try:
         _text, facts = _read_text(target, max_bytes)
     except TaskRejected as exc:
         detail = f"读取失败：{exc}"
         settled = store.settle_tool_call(call_id, 0, detail)
+        _settle_run(store, run_id, False, settled["detail"], node_id=node_id,
+                    call_id=call_id,
+                    duration_ms=int((time.monotonic() - started) * 1000))
         return {**base, "ok": 0, "status": "failed",
                 "detail": settled["detail"], "event_id": settled["event_id"]}
     except OSError as exc:
         detail = f"读取失败：{_describe_os_error(exc, target)}"
         settled = store.settle_tool_call(call_id, 0, detail)
+        _settle_run(store, run_id, False, settled["detail"], node_id=node_id,
+                    call_id=call_id,
+                    duration_ms=int((time.monotonic() - started) * 1000))
         return {**base, "ok": 0, "status": "failed",
                 "detail": settled["detail"], "event_id": settled["event_id"]}
 
@@ -190,6 +240,9 @@ def read_task_request(store, raw_target: str, roots: Iterable[os.PathLike | str]
     detail = (f"读取成功：{target.name} {facts['bytes']} 字节 "
               f"{facts['lines']} 行 sha256={digest}")
     settled = store.settle_tool_call(call_id, 1, detail)
+    _settle_run(store, run_id, True, settled["detail"], node_id=node_id,
+                call_id=call_id,
+                duration_ms=int((time.monotonic() - started) * 1000))
     return {**base, "ok": 1, "status": "success",
             "detail": settled["detail"], "event_id": settled["event_id"]}
 
@@ -208,6 +261,10 @@ def recover_stale(store, older_than: int = DEFAULT_STALE_SECONDS) -> list:
         detail = (f"执行中断：running 超过 {int(older_than)}s 无回填，"
                   f"按 expired 收口（tool={row['tool']}）")
         settled = store.expire_tool_call(row["id"], detail)
+        if row["run_id"]:
+            # 中断也是可复盘的一步：只绑 call，不猜节点；已落定的 run 不改判。
+            _settle_run(store, row["run_id"], False, settled["detail"],
+                        call_id=row["id"], duration_ms=0)
         done.append({"call_id": row["id"], "run_id": row["run_id"],
                      "node_id": row["node_id"], "event_id": settled["event_id"],
                      "detail": settled["detail"]})
