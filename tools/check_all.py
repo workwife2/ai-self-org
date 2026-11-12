@@ -34,7 +34,7 @@ SUITES = ["test_txn.py", "test_draft.py", "test_regression.py",
           "test_real_result_chain.py", "test_task_runner.py",
           "test_tool_status.py", "test_eval_tasks.py",
           "test_route_causality.py", "test_run_outcome.py",
-          "test_gate_hygiene.py"]
+          "test_run_steps.py", "test_gate_hygiene.py"]
 EXPECTED = {"test_txn.py": 14, "test_draft.py": 19, "test_regression.py": 38,
             "test_cli_contract.py": 20, "test_from_pick.py": 27,
             "test_feedback_contract.py": 48, "test_route_status.py": 24,
@@ -44,7 +44,7 @@ EXPECTED = {"test_txn.py": 14, "test_draft.py": 19, "test_regression.py": 38,
             "test_task_runner.py": 42, "test_tool_status.py": 18,
             "test_eval_tasks.py": 52,
             "test_route_causality.py": 16, "test_run_outcome.py": 19,
-            "test_gate_hygiene.py": 53}
+            "test_run_steps.py": 20, "test_gate_hygiene.py": 53}
 
 # 字节码缓存是测试运行的必然产物：不清会让敏感项扫描假命中，
 # 但清掉又要留下证据——先记进 test-created，再清，报告里两边都留着。

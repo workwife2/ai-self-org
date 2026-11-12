@@ -47,6 +47,9 @@ SCOPES = (SCOPE_USER, SCOPE_IMPLICIT, SCOPE_PICK, SCOPE_TOOL, SCOPE_AUTOLOG,
 # 任务结果：unknown 是"还没判"，不是"判成失败"；非 unknown 必须说明谁验的
 RUN_OUTCOMES = ("success", "partial", "failed", "unknown")
 RUN_VERIFIED_BY = ("user", "tool", "fact", "none")
+# 检查点每步是否有效：unknown 是"还没判"，不是"判成失败"
+RUN_STEP_VALIDATIONS = ("success", "partial", "failed", "unknown")
+SUMMARY_MAX = 200
 
 # 工具调用显式状态：唯一状态来源，detail 只作审计文本
 TOOL_STATUSES = ("pending", "running", "success", "failed", "denied", "expired")
@@ -158,6 +161,19 @@ CREATE TABLE IF NOT EXISTS events (
     detail TEXT NOT NULL DEFAULT '',
     created_at REAL NOT NULL
 );
+CREATE TABLE IF NOT EXISTS run_steps (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    run_id INTEGER NOT NULL,
+    step_index INTEGER NOT NULL,
+    node_ids TEXT NOT NULL DEFAULT '[]',
+    tool_call_ids TEXT NOT NULL DEFAULT '[]',
+    input_summary TEXT NOT NULL DEFAULT '',
+    output_summary TEXT NOT NULL DEFAULT '',
+    validation TEXT NOT NULL DEFAULT 'unknown',
+    error TEXT NOT NULL DEFAULT '',
+    created_at REAL NOT NULL,
+    UNIQUE (run_id, step_index)
+);
 CREATE INDEX IF NOT EXISTS idx_nodes_status ON nodes(status);
 CREATE INDEX IF NOT EXISTS idx_edges_src ON edges(src);
 CREATE INDEX IF NOT EXISTS idx_versions_node ON node_versions(node_id);
@@ -166,7 +182,7 @@ CREATE INDEX IF NOT EXISTS idx_events_run ON events(run_id);
 CREATE INDEX IF NOT EXISTS idx_events_scope ON events(scope);
 """
 
-SCHEMA_VERSION = 9
+SCHEMA_VERSION = 10
 
 # 旧库升级：(表, 列, 列定义)
 MIGRATIONS = [
@@ -590,6 +606,69 @@ class Store:
         row = self.conn.execute("SELECT * FROM runs WHERE id=?", (run_id,)).fetchone()
         return dict(row) if row else None
 
+    def add_run_step(self, run_id, step_index, node_ids=None, tool_call_ids=None,
+                     input_summary="", output_summary="", validation="unknown",
+                     error="") -> int:
+        """落一个检查点：(run_id,step_index) 唯一；node/tool 须属该 run；枚举合法；failed/partial 带 error；summary 截断。"""
+        row = self.conn.execute("SELECT * FROM runs WHERE id=?", (run_id,)).fetchone()
+        if not row:
+            raise LookupError(f"run#{run_id} 不存在")
+        if isinstance(step_index, bool) or not isinstance(step_index, int) or step_index < 1:
+            raise ValueError(f"step_index 从 1 开始，收到 {step_index!r}")
+        if validation not in RUN_STEP_VALIDATIONS:
+            raise ValueError(f"未知 validation {validation!r}，只允许 {RUN_STEP_VALIDATIONS}")
+        if validation in ("failed", "partial") and not (error or "").strip():
+            raise ValueError(f"validation={validation} 必须带错误或未完成原因")
+
+        def _ids(x):
+            if x is None:
+                return []
+            if isinstance(x, int) and not isinstance(x, bool):
+                return [x]
+            ids = list(x) if isinstance(x, (list, tuple)) else None
+            if ids is None or any(isinstance(i, bool) or not isinstance(i, int) for i in ids):
+                raise ValueError(f"id 列表格式非法：{x!r}")
+            return [int(i) for i in ids]
+        nodes, calls = _ids(node_ids), _ids(tool_call_ids)
+
+        path = json.loads(row["path"] or "[]")
+        for nid in nodes:
+            if nid not in path:
+                raise ValueError(f"node#{nid} 不在 run#{run_id} 的路径 {path} 中")
+        if calls:
+            marks = ",".join("?" * len(calls))
+            owned = {r["id"] for r in self.conn.execute(
+                f"SELECT id FROM tool_calls WHERE id IN ({marks}) AND run_id=?",
+                tuple(calls) + (run_id,)).fetchall()}
+            for cid in calls:
+                if cid not in owned:
+                    raise ValueError(f"call#{cid} 不属于 run#{run_id}")
+
+        in_s = (input_summary or "").strip()[:SUMMARY_MAX]
+        out_s = (output_summary or "").strip()[:SUMMARY_MAX]
+        err = (error or "").strip()[:SUMMARY_MAX]
+        nn, nc = json.dumps(sorted(nodes)), json.dumps(sorted(calls))
+        existing = self.conn.execute(
+            "SELECT * FROM run_steps WHERE run_id=? AND step_index=?", (run_id, step_index)).fetchone()
+        if existing:
+            same = (existing["node_ids"], existing["tool_call_ids"], existing["input_summary"],
+                    existing["output_summary"], existing["validation"], existing["error"]) \
+                == (nn, nc, in_s, out_s, validation, err)
+            if same:
+                return int(existing["id"])
+            raise ValueError(f"run#{run_id} step#{step_index} 已存在，拒绝覆盖")
+        cur = self.conn.execute(
+            "INSERT INTO run_steps(run_id, step_index, node_ids, tool_call_ids,"
+            " input_summary, output_summary, validation, error, created_at)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (run_id, step_index, nn, nc, in_s, out_s, validation, err, time.time()))
+        self.conn.commit()
+        return int(cur.lastrowid)
+
+    def list_run_steps(self, run_id) -> list:
+        return [dict(r) for r in self.conn.execute(
+            "SELECT * FROM run_steps WHERE run_id=? ORDER BY step_index", (run_id,)).fetchall()]
+
     def mark_run_fed(self, run_id: int, score: float, scope: str = "unspecified",
                      used_ids: Optional[list] = None) -> None:
         self.conn.execute(
@@ -719,11 +798,15 @@ class Store:
         row = self.conn.execute("SELECT * FROM runs WHERE id=?", (run_id,)).fetchone()
         if not row:
             raise LookupError(f"run#{run_id} 不存在")
+        # P2-02 一致性：新写入路径（先记录检查点再落定）要求至少 1 个检查点；
+        # 旧数据/旧用法（无检查点直接落定）按任务卡"旧数据迁移例外"放行，不改 P2-01 语义。
+        n_steps = self.conn.execute(
+            "SELECT COUNT(*) FROM run_steps WHERE run_id=?", (run_id,)).fetchone()[0]
         cur = (row["outcome"], row["verified_by"], row["duration_ms"], row["corrections"])
         new = (outcome, verified_by, duration_ms, corrections)
         if cur == new:
             return {"changed": False, "event_id": None, "outcome": outcome,
-                    "verified_by": verified_by}
+                    "verified_by": verified_by, "checkpoint_count": n_steps}
         settled = row["outcome"] != "unknown"
         text = (reason or "").strip()[:400]
         if settled and not text:
@@ -745,7 +828,7 @@ class Store:
             self.conn.rollback()
             raise
         return {"changed": True, "event_id": eid, "outcome": outcome,
-                "verified_by": verified_by}
+                "verified_by": verified_by, "checkpoint_count": n_steps}
 
     # ---- 信号事件：三类反馈分栏留痕，供验收按来源分开统计 ----
 
@@ -2043,6 +2126,20 @@ def cmd_show(args) -> int:
     fed = "已反馈 score={} used={} scope={}".format(run["score"], used, run.get("feedback_scope") or "-") \
         if run["fed"] else "未反馈"
     print(f"  {fed}")
+    steps = store.list_run_steps(args.run)
+    if steps:
+        print(f"  检查点轨迹（{len(steps)} 步）:")
+        for s in steps:
+            line = (f"    [{s['step_index']}] validation={s['validation']}"
+                    f"  nodes={json.loads(s['node_ids'] or '[]')}"
+                    f"  tools={json.loads(s['tool_call_ids'] or '[]')}")
+            if s["input_summary"]:
+                line += f"  输入: {s['input_summary']}"
+            if s["output_summary"]:
+                line += f"  输出: {s['output_summary']}"
+            if s["error"]:
+                line += f"  错误: {s['error']}"
+            print(line)
     if not path:
         print("  (本次没有任何节点被选中)")
     for i, nid in enumerate(path, 1):

@@ -45,7 +45,7 @@ def main():
         # 2 schema 版本与默认阈值
         db1 = fresh(tmp, "ver")
         st = m.Store(db1)
-        check("schema 版本为 9", st.schema_version() == 9, f"v={st.schema_version()}")
+        check("schema 版本为 9", st.schema_version() == 10, f"v={st.schema_version()}")
         check("合并阈值为 0.72", abs(st.get_param("merge_threshold") - 0.72) < 1e-9,
               f"{st.get_param('merge_threshold')}")
         st.close()

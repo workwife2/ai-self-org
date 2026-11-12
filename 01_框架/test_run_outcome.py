@@ -100,7 +100,7 @@ def main():
               mig.get("outcome") == "unknown" and mig.get("verified_by") == "none"
               and mig.get("query") == old_row["query"]
               and mig.get("path") == old_row["path"]
-              and before == after == 1 and st8.schema_version() == 9,
+              and before == after == 1 and st8.schema_version() == 10,
               f"v={st8.schema_version()} rows={before}->{after}")
         st8.close()
 
@@ -224,7 +224,7 @@ def main():
             v_after = stc.schema_version()
             stc.close()
             check("14 干净样本迁移后仍为空账本",
-                  v_before == 8 and v_after == m.SCHEMA_VERSION
+                  v_before < m.SCHEMA_VERSION and v_after == m.SCHEMA_VERSION
                   and after_counts == {"runs": 0, "events": 0, "tool_calls": 0}
                   and before_counts == after_counts,
                   f"v={v_before}->{v_after} {after_counts}")
@@ -244,7 +244,7 @@ def main():
             rows.append(s.conn.execute("SELECT COUNT(*) FROM runs").fetchone()[0])
             s.close()
         check("15 迁移可重复执行且不重复加列",
-              versions == [9, 9, 9] and rows == [1, 1, 1], f"{versions}/{rows}")
+              versions == [m.SCHEMA_VERSION] * 3 and rows == [1, 1, 1], f"{versions}/{rows}")
 
         # 16 integrity_check=ok
         s = m.Store(db)

@@ -262,6 +262,7 @@ def create_server(db_path: Path, *, allow_context_read: bool = False,
                     " FROM tool_calls WHERE run_id=? ORDER BY id", (run_id,))
             ]
             events = st.list_events(run_id)
+            steps = st.list_run_steps(run_id)
             return {
                 "run": {
                     "id": run["id"],
@@ -280,6 +281,7 @@ def create_server(db_path: Path, *, allow_context_read: bool = False,
                 },
                 "tool_calls": calls,
                 "events": events,
+                "steps": steps,
             }
         finally:
             st.close()
