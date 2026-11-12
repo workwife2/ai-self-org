@@ -8,6 +8,7 @@ import json
 import os
 import platform
 import re
+import shutil
 import sqlite3
 import subprocess
 import sys
@@ -36,15 +37,15 @@ SUITES = ["test_txn.py", "test_draft.py", "test_regression.py",
           "test_route_causality.py", "test_run_outcome.py",
           "test_run_steps.py", "test_gate_hygiene.py"]
 EXPECTED = {"test_txn.py": 14, "test_draft.py": 19, "test_regression.py": 38,
-            "test_cli_contract.py": 20, "test_from_pick.py": 27,
+            "test_cli_contract.py": 33, "test_from_pick.py": 27,
             "test_feedback_contract.py": 48, "test_route_status.py": 24,
             "test_undo_feedback.py": 31, "test_feedback_auto_contract.py": 17,
             "test_settle_event_contract.py": 18, "test_autolog_e2e.py": 39,
             "test_gate_judge.py": 29, "test_real_result_chain.py": 17,
             "test_task_runner.py": 51, "test_tool_status.py": 18,
             "test_eval_tasks.py": 52,
-            "test_route_causality.py": 16, "test_run_outcome.py": 19,
-            "test_run_steps.py": 24, "test_gate_hygiene.py": 53}
+            "test_route_causality.py": 22, "test_run_outcome.py": 19,
+            "test_run_steps.py": 24, "test_gate_hygiene.py": 60}
 
 # 字节码缓存是测试运行的必然产物：不清会让敏感项扫描假命中，
 # 但清掉又要留下证据——先记进 test-created，再清，报告里两边都留着。
@@ -295,12 +296,15 @@ def count(out):
 
 
 def judge(total_fail, total_skip, suite_problems,
-          check_exit, integrity, git_ok, dirty, unparsed=0, missing=0):
-    """三态判定：硬失败 -> FAIL，有跳过 -> SKIPPED，全绿 -> PASS。
+          check_exit, integrity, git_ok, dirty, unparsed=0, missing=0, blocked=None):
+    """四态判定：环境阻塞 -> BLOCKED，硬失败 -> FAIL，有跳过 -> SKIPPED，全绿 -> PASS。
 
     跳过永远不等于通过；SKIPPED 的退出码也不是 0。
     指标解析不到同样是硬失败：看不见的判据比红灯更危险。
+    环境阻塞既不冒充代码失败（FAIL），也不冒充 PASS，单独给退出码 4。
     """
+    if blocked:
+        return "BLOCKED"
     hard_bad = (unparsed > 0 or missing > 0 or total_fail > 0 or suite_problems > 0
                 or check_exit != 0 or integrity != "ok"
                 or not git_ok or bool(dirty))
@@ -311,7 +315,54 @@ def judge(total_fail, total_skip, suite_problems,
     return "PASS"
 
 
-VERDICT_EXIT = {"PASS": 0, "FAIL": 1, "SKIPPED": 3}
+VERDICT_EXIT = {"PASS": 0, "FAIL": 1, "SKIPPED": 3, "BLOCKED": 4}
+
+
+def write_report(report):
+    """--json 给路径就落盘：BLOCKED 与正常收尾共用同一出口，写法只有一处。"""
+    if "--json" not in sys.argv:
+        return
+    dest = Path(sys.argv[sys.argv.index("--json") + 1]).resolve()
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    dest.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(f"report: {dest}")
+
+
+def probe_environment(tmp_dir=None):
+    """环境能力探针：环境缺东西就报 BLOCKED，不许混成代码失败。
+
+    返回 (checks, reasons)：checks 逐项记录能力与细节，reasons 只装【阻塞级】缺口。
+    tmp_dir 显式给定时只验那个目录（测试造只读/不可写场景用）。
+    """
+    checks, reasons = [], []
+
+    def add(name, ok, detail, blocking=False):
+        checks.append({"name": name, "ok": bool(ok), "detail": str(detail)})
+        if not ok and blocking:
+            reasons.append(f"{name}：{detail}")
+
+    add("python", sys.version_info >= (3, 9), sys.version.split()[0])
+    add("sqlite", True, sqlite3.sqlite_version)
+    add("engine", ENGINE.exists(), str(ENGINE), blocking=True)
+    add("git", shutil.which("git") is not None,
+        shutil.which("git") or "未找到 git", blocking=True)
+
+    base = Path(tmp_dir) if tmp_dir else Path(tempfile.gettempdir())
+    probe_file = base / f".env_probe_{os.getpid()}"
+    try:
+        base.mkdir(parents=True, exist_ok=True)
+        probe_file.write_text("probe", encoding="utf-8")
+        probe_file.unlink()
+        add("temp_writable", True, str(base), blocking=True)
+    except OSError as exc:
+        add("temp_writable", False, f"{base}（{exc.__class__.__name__}）", blocking=True)
+    finally:
+        if probe_file.exists():
+            try:
+                probe_file.unlink()
+            except OSError:
+                pass
+    return checks, reasons
 
 
 def probe(path):
@@ -346,6 +397,18 @@ def main():
     if not ENGINE.exists():
         print(f"missing: {ENGINE}")
         return 2
+
+    # 环境能力先探：缺的是环境就报 BLOCKED，不许混成代码失败，更不许混成 PASS
+    env_checks, env_reasons = probe_environment()
+    report["env_checks"] = env_checks
+    report["env_blocked"] = env_reasons
+    print(f"[env] 能力 {len(env_checks)} 项，阻塞 {len(env_reasons)} 项"
+          + ("：" + "、".join(env_reasons) if env_reasons else "（正常）"))
+    if env_reasons:
+        report["verdict"] = "BLOCKED"
+        print("[结论] BLOCKED —— 环境阻塞，不是代码失败，也不冒充 PASS")
+        write_report(report)
+        return VERDICT_EXIT["BLOCKED"]
 
     # 跑测试前先照一张工作树基线：跑完后才分得清「本来就脏」和「测试弄脏」
     base_items, base_err = tree_snapshot()
@@ -516,10 +579,7 @@ def main():
     print(f"[hygiene] __pycache__ 已清理 {purged} 处")
 
     if "--json" in sys.argv:
-        dest = Path(sys.argv[sys.argv.index("--json") + 1]).resolve()
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        dest.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
-        print(f"report: {dest}")
+        write_report(report)
     return VERDICT_EXIT[verdict]
 
 

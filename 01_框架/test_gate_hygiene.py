@@ -336,6 +336,33 @@ def main():
         items, err = g.tree_snapshot(tmp)
         check("清单：无 Git 仓库仍明确失败", items is None and bool(err), err)
 
+    # 红16-22：环境能力探针——外部能力缺失不许冒充代码失败，更不许冒充 PASS
+    env_checks, env_reasons = g.probe_environment()
+    check("env：正常环境不阻塞", not env_reasons,
+          "、".join(env_reasons) if env_reasons else f"{len(env_checks)} 项能力")
+    check("env：探针项结构完整",
+          bool(env_checks) and all({"name", "ok", "detail"} <= set(c) for c in env_checks),
+          str([c.get("name") for c in env_checks]))
+
+    with tempfile.TemporaryDirectory(prefix="hygiene-envblock-") as tmp:
+        blocker = os.path.join(tmp, "blocker.txt")
+        with open(blocker, "w", encoding="utf-8") as f:
+            f.write("x")
+        _, blocked_reasons = g.probe_environment(os.path.join(blocker, "sub"))
+        check("env：不可写临时目录被识别", bool(blocked_reasons),
+              "、".join(blocked_reasons)[:100])
+
+    check("env：阻塞判定为 BLOCKED",
+          g.judge(0, 0, 0, 0, "ok", True, [], blocked=["临时目录不可写"]) == "BLOCKED")
+    check("env：BLOCKED 退出码为 4", g.VERDICT_EXIT.get("BLOCKED") == 4,
+          str(g.VERDICT_EXIT))
+    check("env：阻塞不冒充跳过",
+          g.judge(0, 3, 0, 0, "ok", True, []) == "SKIPPED"
+          and g.judge(0, 3, 0, 0, "ok", True, [], blocked=["x"]) == "BLOCKED")
+    check("env：阻塞不冒充 PASS",
+          g.judge(0, 0, 0, 0, "ok", True, []) == "PASS"
+          and g.judge(0, 0, 0, 0, "ok", True, [], blocked=["x"]) == "BLOCKED")
+
     print(f"\n通过 {len(PASS)} 项 / 失败 {len(FAIL)} 项")
     if FAIL:
         print("失败项：" + "；".join(FAIL))

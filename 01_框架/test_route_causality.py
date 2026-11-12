@@ -14,7 +14,10 @@
 排序规则本身，不是打分。打分另有 test_route_status 覆盖。
 """
 import contextlib
+import hashlib
 import io
+import os
+import re
 import shutil
 import sqlite3
 import sys
@@ -141,23 +144,111 @@ def main():
         check("no_evaporate_on_feedback", abs(eps1 - eps2) < 1e-12, f"{eps1} {eps2}")
         st.close()
 
-        # 16. 干净样本库账本仍为空
-        if CLEAN_DB.exists():
-            conn = sqlite3.connect(str(CLEAN_DB))
-            try:
-                counts = {t: conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]
-                          for t in ("runs", "events", "tool_calls")}
-            finally:
-                conn.close()
-            check("clean_sample_ledger_empty",
-                  counts == {"runs": 0, "events": 0, "tool_calls": 0}, str(counts))
-        else:
-            check("clean_sample_ledger_empty", False, "干净样本库不存在")
+        # 16-22. 干净样本库：只读环境也要能读，源库一个字节都不许动
+        check_source_db()
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
     print(f"\n通过 {len(PASS)} 项 / 失败 {len(FAIL)} 项")
     return 0 if not FAIL else 1
+
+
+SIDE_SUFFIXES = ("-wal", "-shm", "-journal")
+DIRECT_CONNECT = re.compile(r"sqlite3\.connect\(\s*(str\()?\s*CLEAN_DB")
+
+
+def _sha256(p):
+    h = hashlib.sha256()
+    with open(p, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _side_files(db):
+    return [Path(str(db) + s).name for s in SIDE_SUFFIXES if Path(str(db) + s).exists()]
+
+
+def _copy_db_bytes(src, dst):
+    """纯字节复制，不经 SQLite：源库不会被打开，也就不可能产生侧文件。"""
+    shutil.copyfile(src, dst)
+    for s in SIDE_SUFFIXES:
+        if Path(str(src) + s).exists():
+            shutil.copyfile(str(src) + s, str(dst) + s)
+
+
+def _ro_uri(p):
+    return f"file:{Path(p).as_posix()}?mode=ro&immutable=1"
+
+
+def check_source_db():
+    """源库只读可读、且一个字节都不动。
+
+    只读检出（CI 挂载、光盘、只读盘）上 `sqlite3.connect(源库)` 会因 WAL/SHM
+    侧文件写不进去而失败；正确做法是先纯字节复制，或 immutable 只读打开。
+    """
+    if not CLEAN_DB.exists():
+        check("clean_sample_ledger_empty", False, "干净样本库不存在")
+        return
+    before_sha = _sha256(CLEAN_DB)
+    before_mtime = CLEAN_DB.stat().st_mtime_ns
+    before_side = _side_files(CLEAN_DB)
+
+    # ① 副本上随便开：纯字节复制，不碰源库
+    with tempfile.TemporaryDirectory(prefix="clean_copy_") as t:
+        copy = Path(t) / "copy.db"
+        _copy_db_bytes(CLEAN_DB, copy)
+        conn = sqlite3.connect(str(copy))
+        try:
+            counts = {k: conn.execute(f"SELECT COUNT(*) FROM {k}").fetchone()[0]
+                      for k in ("runs", "events", "tool_calls")}
+        finally:
+            conn.close()
+    check("clean_sample_ledger_empty",
+          counts == {"runs": 0, "events": 0, "tool_calls": 0}, str(counts))
+
+    # ② immutable 只读打开源库：不加锁、不建侧文件
+    try:
+        conn = sqlite3.connect(_ro_uri(CLEAN_DB), uri=True)
+        try:
+            n_nodes = conn.execute("SELECT COUNT(*) FROM nodes").fetchone()[0]
+        finally:
+            conn.close()
+        check("source_db_readonly_open", n_nodes > 0, f"nodes={n_nodes}")
+    except Exception as e:
+        check("source_db_readonly_open", False, f"{type(e).__name__}: {e}")
+
+    # ③ 只读属性的副本（模拟只读检出的文件权限）
+    with tempfile.TemporaryDirectory(prefix="clean_ro_") as t:
+        ro = Path(t) / "ro.db"
+        _copy_db_bytes(CLEAN_DB, ro)
+        os.chmod(ro, 0o444)
+        try:
+            conn = sqlite3.connect(_ro_uri(ro), uri=True)
+            try:
+                n_ro = conn.execute("SELECT COUNT(*) FROM nodes").fetchone()[0]
+            finally:
+                conn.close()
+            check("readonly_file_still_readable", n_ro == n_nodes, f"{n_ro} vs {n_nodes}")
+        except Exception as e:
+            check("readonly_file_still_readable", False, f"{type(e).__name__}: {e}")
+        finally:
+            os.chmod(ro, 0o644)
+
+    after_side = _side_files(CLEAN_DB)
+    check("source_db_untouched", _sha256(CLEAN_DB) == before_sha)
+    check("source_db_mtime_untouched", CLEAN_DB.stat().st_mtime_ns == before_mtime)
+    check("source_db_no_side_files", before_side == [] and after_side == [],
+          f"before={before_side} after={after_side}")
+
+    # ④ 静态扫描：不许再有直连源库的写法（防以后改回去）
+    offenders = []
+    for f in sorted(HERE.glob("test_*.py")):
+        text = f.read_text(encoding="utf-8", errors="replace")
+        for i, line in enumerate(text.splitlines(), 1):
+            if DIRECT_CONNECT.search(line):
+                offenders.append(f"{f.name}:{i}")
+    check("no_direct_connect_to_clean_db", not offenders, "、".join(offenders) or "ok")
 
 
 def tie_probe(tmp, contents):

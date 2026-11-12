@@ -327,31 +327,74 @@ class RouteResult:
     best_similarity: float = 0.0   # 本次查询在节点池中的最高文本相似度
 
 
+class DBError(RuntimeError):
+    """数据库打不开或不可用：由 CLI 边界统一转成 stderr + 退出码 2。"""
+
+    def __init__(self, path: os.PathLike | str, reason: object):
+        self.path = Path(path)
+        self.reason = reason
+        super().__init__(f"数据库无法使用：{reason}（路径：{self.path}）")
+
+
+_SIDE_SUFFIXES = ("-wal", "-shm", "-journal")
+
+
 class Store:
     """SQLite 持久层：节点、边、运行记录、工具调用、超参。"""
 
     def __init__(self, path: os.PathLike | str = DB_PATH):
         self.path = Path(path)
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.conn = sqlite3.connect(str(self.path))
-        self.conn.row_factory = sqlite3.Row
-        # WAL：读写不互斥，进程被杀也不留半截事务；:memory: 会静默返回 memory
-        self.conn.execute("PRAGMA journal_mode=WAL")
-        self.conn.execute("PRAGMA synchronous=NORMAL")
-        self.conn.executescript(SCHEMA)
-        self._migrate()
-        for k, v in DEFAULT_PARAMS.items():
+        existed = self.path.exists()
+        side_before = {s: Path(str(self.path) + s).exists() for s in _SIDE_SUFFIXES}
+        self.conn = None
+        try:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            self.conn = sqlite3.connect(str(self.path))
+            self.conn.row_factory = sqlite3.Row
+            # WAL：读写不互斥，进程被杀也不留半截事务；:memory: 会静默返回 memory
+            self.conn.execute("PRAGMA journal_mode=WAL")
+            self.conn.execute("PRAGMA synchronous=NORMAL")
+            self.conn.executescript(SCHEMA)
+            self._migrate()
+            for k, v in DEFAULT_PARAMS.items():
+                self.conn.execute(
+                    "INSERT OR IGNORE INTO params(k, v) VALUES (?, ?)", (k, float(v))
+                )
+            # v4：旧默认 0.85 高于任何真实相似对（实测同义对 0.77），合并分支永不触发
             self.conn.execute(
-                "INSERT OR IGNORE INTO params(k, v) VALUES (?, ?)", (k, float(v))
+                "UPDATE params SET v=0.72 WHERE k='merge_threshold' AND v=0.85"
             )
-        # v4：旧默认 0.85 高于任何真实相似对（实测同义对 0.77），合并分支永不触发
-        self.conn.execute(
-            "UPDATE params SET v=0.72 WHERE k='merge_threshold' AND v=0.85"
-        )
-        # 只在版本不同时写：无条件写 PRAGMA user_version 会让每次连接都改库文件头
-        if int(self.conn.execute("PRAGMA user_version").fetchone()[0]) != SCHEMA_VERSION:
-            self.conn.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
-        self.conn.commit()
+            # 只在版本不同时写：无条件写 PRAGMA user_version 会让每次连接都改库文件头
+            if int(self.conn.execute("PRAGMA user_version").fetchone()[0]) != SCHEMA_VERSION:
+                self.conn.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
+            self.conn.commit()
+        except (sqlite3.Error, OSError) as exc:
+            self._abort_open(existed, side_before)
+            raise DBError(self.path, exc) from None
+
+    def _abort_open(self, existed_before: bool, side_before: dict) -> None:
+        """开库失败时收拾现场：不留半截库，不留本次新建的 -wal/-shm/-journal。"""
+        if self.conn is not None:
+            try:
+                self.conn.close()
+            except sqlite3.Error:
+                pass
+            self.conn = None
+        for suffix in _SIDE_SUFFIXES:
+            if side_before.get(suffix):
+                continue
+            side = Path(str(self.path) + suffix)
+            if side.exists():
+                try:
+                    side.unlink()
+                except OSError:
+                    pass
+        # 只删本次新建的空壳；用户原有的坏库一字不动
+        if not existed_before and self.path.is_file():
+            try:
+                self.path.unlink()
+            except OSError:
+                pass
 
     def _migrate(self) -> None:
         """老库补列，幂等；不动已有数据。"""
@@ -2905,7 +2948,15 @@ def main(argv=None) -> int:
     args = ap.parse_args(argv)
     if getattr(args, "db", "") in ("", None):
         args.db = str(DB_PATH)
-    return args.func(args)
+    # CLI 边界：数据库类故障一律 stderr + 退出码 2，不把 traceback 甩给用户
+    try:
+        return args.func(args)
+    except DBError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+    except sqlite3.Error as exc:
+        print(f"数据库无法使用：{exc}（路径：{getattr(args, 'db', '?')}）", file=sys.stderr)
+        return 2
 
 
 if __name__ == "__main__":

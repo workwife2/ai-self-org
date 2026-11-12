@@ -143,6 +143,46 @@ try:
     check("主库存在性与开跑前一致", os.path.exists(MAIN_DB) == main_existed_before,
           f"before={main_existed_before} after={os.path.exists(MAIN_DB)}")
 
+    # 13-21. 数据库打不开时的错误边界：stderr + 固定退出码 2，绝不吐 traceback
+    def run_split(argv):
+        p = subprocess.run([PY, ENGINE] + argv, cwd=HERE, capture_output=True, text=True,
+                           encoding="utf-8", errors="replace", timeout=300)
+        return p.returncode, p.stdout or "", p.stderr or ""
+
+    # 父路径是普通文件：makedirs 必然失败，且不该留下任何库文件
+    blocker = os.path.join(tmp, "blocker.txt")
+    with open(blocker, "w", encoding="utf-8") as f:
+        f.write("not a dir")
+    dead_db = os.path.join(blocker, "x.db")
+    code, so, se = run_split(["--db", dead_db, "ls"])
+    check("dbfail 退出码=2", code == 2, f"exit={code}")
+    check("dbfail stdout 无 traceback", "Traceback" not in so, so.strip()[:80])
+    check("dbfail stderr 无 traceback", "Traceback" not in se, se.strip()[:80])
+    check("dbfail stderr 说明原因", "数据库" in se, se.strip()[:120])
+    check("dbfail 错误不写 stdout", not so.strip(), so.strip()[:80])
+    check("dbfail 没留半截库", not os.path.exists(dead_db))
+    check("dbfail 没留 -wal/-shm",
+          not any(os.path.exists(dead_db + s) for s in ("-wal", "-shm", "-journal")))
+
+    # 坏库文件：不是 SQLite，必须拒绝且原文件一字不改
+    corrupt = os.path.join(tmp, "corrupt.db")
+    with open(corrupt, "wb") as f:
+        f.write(b"this is not a sqlite database" * 50)
+    with open(corrupt, "rb") as f:
+        corrupt_before = f.read()
+    code, so, se = run_split(["--db", corrupt, "ls"])
+    check("baddb 退出码=2", code == 2, f"exit={code}")
+    check("baddb 无 traceback", "Traceback" not in so + se, (so + se).strip()[:80])
+    with open(corrupt, "rb") as f:
+        check("baddb 原文件未被改写", f.read() == corrupt_before)
+    check("baddb 无 -wal/-shm 残留",
+          not any(os.path.exists(corrupt + s) for s in ("-wal", "-shm", "-journal")))
+
+    # 目录当库路径：SQLite 打不开目录，同样走统一边界
+    code, so, se = run_split(["--db", tmp, "ls"])
+    check("dbdir 退出码=2", code == 2, f"exit={code}")
+    check("dbdir 无 traceback", "Traceback" not in so + se, (so + se).strip()[:80])
+
 finally:
     shutil.rmtree(tmp, ignore_errors=True)
     shutil.rmtree(other_cwd, ignore_errors=True)
