@@ -1,0 +1,22 @@
+{
+  "_说明": "query_labels.jsonl 的字段规格。这个文件是模板说明，不是标注数据。",
+  "文件": "query_labels.jsonl",
+  "格式": "JSON Lines，一行一条标注，UTF-8",
+  "当前记录数": 0,
+  "每行字段": {
+    "query": "必填，非空字符串。用户真实会问的一句话，照原话写，别润色。",
+    "relevant_node_ids": "必填，非空整数数组。这个问题应该命中哪些节点 id（填库里的真实 id）。",
+    "task_type": "必填，短分类词，如 archive / organize / lookup / decide。",
+    "notes": "可选，字符串。写你为什么判它相关，方便以后复核。",
+    "annotator": "必填，标注人标注自己的名字或代号（如 zhangsan）。禁止填 auto/system/ai/gpt/alita/model 等机器来源——校验器会拒。",
+    "annotated_at": "必填，ISO 8601 带时区，如 2026-11-14T10:00:00+08:00。",
+    "source_task_id": "可选。对应 real_tasks.jsonl 里的 task_id；标的时候优先标真实做过的任务。"
+  },
+  "示例行（仅示意格式，不要抄进真实标注）": "{\"query\": \"客户合同签完后怎么归档\", \"relevant_node_ids\": [1], \"task_type\": \"archive\", \"notes\": \"\", \"annotator\": \"你的名字\", \"annotated_at\": \"2026-11-14T10:00:00+08:00\"}",
+  "规则": [
+    "标注只能人填，不许脚本生成、不许 AI 代填。",
+    "relevant_node_ids 必须是库里真实存在的节点 id。",
+    "同一个 query 不许出现两次。",
+    "空文件 = 0 条标注，此时召回脚本只输出「无标注，不能计算。」，不会给任何分数。"
+  ]
+}
