@@ -5,6 +5,7 @@
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import shutil
 import sqlite3
@@ -25,8 +26,50 @@ if str(HERE) not in sys.path:
 
 import test_fixtures  # noqa: E402
 
+MAIN_DB = HERE / "pheromone.db"
+MAIN_DB_FILES = (
+    MAIN_DB,
+    Path(str(MAIN_DB) + "-wal"),
+    Path(str(MAIN_DB) + "-shm"),
+    Path(str(MAIN_DB) + "-journal"),
+)
+
 PASS = []
 FAIL = []
+
+
+def main_db_snapshot() -> dict:
+    """个人主库及侧车文件的前后指纹。"""
+    snap = {}
+    for p in MAIN_DB_FILES:
+        if p.exists():
+            st = p.stat()
+            snap[p.name] = {
+                "exists": True,
+                "size": st.st_size,
+                "mtime_ns": st.st_mtime_ns,
+                "sha256": hashlib.sha256(p.read_bytes()).hexdigest(),
+            }
+        else:
+            snap[p.name] = {"exists": False, "size": None,
+                            "mtime_ns": None, "sha256": None}
+    return snap
+
+
+def main_db_diff(before: dict, after: dict) -> list:
+    """空列表表示个人主库前后没动。"""
+    problems = []
+    for name, b in before.items():
+        a = after[name]
+        if not b["exists"] and a["exists"]:
+            problems.append(f"{name} 开跑前不存在，结束后出现")
+        elif b["exists"] and not a["exists"]:
+            problems.append(f"{name} 开跑前存在，结束后消失")
+        elif b["exists"] and (b["size"] != a["size"]
+                              or b["mtime_ns"] != a["mtime_ns"]
+                              or b["sha256"] != a["sha256"]):
+            problems.append(f"{name} 被改写（{b['sha256'][:12]} -> {a['sha256'][:12]}）")
+    return problems
 
 
 def ok(name: str, cond: bool, info: str = ""):
@@ -74,6 +117,8 @@ def make_map(items, picks, path: Path, mutate_query_at: int = 0):
 
 
 def main() -> int:
+    main_db_before = main_db_snapshot()
+
     work = Path(tempfile.mkdtemp(prefix="phero-pick-"))
     db = work / "t.db"
     unc = work / "uncertain_fixture.json"
@@ -175,9 +220,13 @@ def main() -> int:
     rc, out = run(["feedback"], db)
     ok("只给 feedback 不给 --run 被拒（exit 2）", rc == 2, f"rc={rc} {out.strip()[:100]}")
 
-    # 11 全程没碰任何个人主库
-    ok("全程未创建个人主库", not (HERE / "pheromone.db").exists(),
-       "01_框架 下出现了 pheromone.db")
+    # 11 全程没碰任何个人主库：前后指纹必须一字不差
+    main_db_after = main_db_snapshot()
+    main_db_problems = main_db_diff(main_db_before, main_db_after)
+    ok("全程未创建或改写个人主库", not main_db_problems,
+       "；".join(main_db_problems) or "主库前后一致")
+    had = [k for k, v in main_db_before.items() if v["exists"]]
+    print(f"  个人主库开跑前已存在：{had or '无'}")
 
     shutil.rmtree(work, ignore_errors=True)
 
