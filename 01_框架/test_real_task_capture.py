@@ -265,6 +265,33 @@ p = call("validate_recall_labels.py", "--labels", bad, "--db", CLEAN)
 ok("7d 机器来源标注（annotator=auto）被拒",
    p.returncode == 1 and "机器来源" in p.stdout, p.stdout[-300:])
 
+noann = labels_dir / "noannotator.jsonl"
+noann.write_text(
+    json.dumps({k: v for k, v in rows[0].items() if k != "annotator"}, ensure_ascii=False) + "\n",
+    encoding="utf-8")
+p = call("validate_recall_labels.py", "--labels", noann, "--db", CLEAN)
+ok("7g 缺 annotator 字段被拒（不能靠猜默认值）",
+   p.returncode == 1 and "缺 annotator" in p.stdout, p.stdout[-300:])
+
+blank = labels_dir / "blankannotator.jsonl"
+blank.write_text(json.dumps(dict(rows[0], annotator="   "), ensure_ascii=False) + "\n",
+                 encoding="utf-8")
+p = call("validate_recall_labels.py", "--labels", blank, "--db", CLEAN)
+ok("7h annotator 只有空白字符被拒（空串不等于人写的）",
+   p.returncode == 1 and "缺 annotator" in p.stdout, p.stdout[-300:])
+
+readme = ROOT / "05_运行数据" / "recall_eval" / "README.md"
+m = re.search(r"```jsonl\n(.*?)```", readme.read_text(encoding="utf-8"), re.S)
+sample = labels_dir / "readme_sample.jsonl"
+sample.write_text(m.group(1) if m else "", encoding="utf-8")
+p = call("validate_recall_labels.py", "--labels", sample, "--db", CLEAN)
+ok("7i 协议文档里的样例原样校验通过", m is not None and p.returncode == 0,
+   f"rc={p.returncode} {p.stdout[-300:]}")
+sample_rows = [json.loads(l) for l in sample.read_text(encoding="utf-8").splitlines() if l.strip()]
+ok("7j 文档样例每条都写了 annotator（不许靠默认值）",
+   len(sample_rows) >= 3 and all(str(r.get("annotator", "")).strip() for r in sample_rows),
+   f"n={len(sample_rows)}")
+
 ghost = labels_dir / "ghost.jsonl"
 ghost.write_text(json.dumps(dict(rows[0], relevant_node_ids=[999999]), ensure_ascii=False) + "\n",
                  encoding="utf-8")
@@ -362,6 +389,15 @@ ok("13i 节点目录变了，旧标注被拒绝计算（exit 4）", p.returncode
 p = call("recall_baseline.py", "--labels", drift_labels, "--db", drift_db,
          "--config", drift_cfg, "--json", "-")
 ok("13j 基线遇到指纹不一致也拒绝计算（exit 4）", p.returncode == 4, p.stdout[-300:])
+
+# 13k-13l 没有评测配置时不许静默回退到 clean_sample.db
+ghost_cfg = Path(tempfile.mkdtemp(dir=TMPROOT)) / "no_such_config.json"
+p = call("validate_recall_labels.py", "--config", ghost_cfg)
+ok("13k 校验器没有评测配置时拒绝（exit 2，不回退 clean_sample.db）",
+   p.returncode == 2 and "不读 clean_sample.db" in p.stdout, p.stdout[-300:])
+p = call("recall_baseline.py", "--config", ghost_cfg, "--json", "-")
+ok("13l 基线没有评测配置时拒绝（exit 2，不回退 clean_sample.db）",
+   p.returncode == 2 and "不读 clean_sample.db" in p.stdout, p.stdout[-300:])
 
 # 10. 新测试已登记进门禁，且期望数与本文件实际项数一致
 total_before_registration = PASS + FAIL
