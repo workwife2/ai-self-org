@@ -30,12 +30,14 @@ for p in (str(FW), str(TOOLS)):
     if p not in sys.path:
         sys.path.insert(0, p)
 
+import eval_binding  # noqa: E402
 import pheromone_engine as engine_mod  # noqa: E402
 import validate_recall_labels as vl  # noqa: E402
 
-DEFAULT_LABELS = ROOT / "05_运行数据" / "recall_eval" / "query_labels.jsonl"
-DEFAULT_DB = ROOT / "05_运行数据" / "clean_sample.db"
+DEFAULT_LABELS = eval_binding.DEFAULT_LABELS
+DEFAULT_CONFIG = eval_binding.DEFAULT_CONFIG
 EXIT_NO_LABELS = 3
+EXIT_CATALOG_MISMATCH = eval_binding.EXIT_CATALOG_MISMATCH
 
 
 def sha256_file(path):
@@ -49,7 +51,7 @@ def sha256_file(path):
 
 def load_nodes(db_path):
     """只读取节点，字段与引擎 _index() 一致：id -> 'title trigger'。"""
-    con = vl.open_ro(db_path)
+    con = eval_binding.open_ro(db_path)
     try:
         cur = con.cursor()
         tables = {r[0] for r in cur.execute(
@@ -80,8 +82,9 @@ def rank_for(idx, nodes, query):
     return sorted(nodes.values(), key=lambda n: (-sim[n["id"]], engine_mod._tie_key(n))), sim
 
 
-def measure(labels, db_path, labels_path, ks=(1, 3, 5, 10)):
+def measure(labels, db_path, labels_path, ks=(1, 3, 5, 10), config=None):
     nodes = load_nodes(db_path)
+    catalog = eval_binding.node_catalog(db_path)
     idx = engine_mod.TextIndex({nid: f'{n["title"]} {n["trigger"]}' for nid, n in nodes.items()})
 
     per_query = []
@@ -119,6 +122,9 @@ def measure(labels, db_path, labels_path, ks=(1, 3, 5, 10)):
         "labels_sha256": sha256_file(labels_path),
         "db_path": str(Path(db_path).resolve()),
         "db_sha256": sha256_file(db_path),
+        "config_path": config["_config_path"] if config else None,
+        "node_catalog_sha256": catalog["sha256"],
+        "active_node_count": catalog["count"],
         "code_head": git_head(ROOT),
         "labeled_queries": n,
         "node_pool": len(nodes),
@@ -134,17 +140,39 @@ def measure(labels, db_path, labels_path, ks=(1, 3, 5, 10)):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description="字符 n-gram 召回基线（只读，不改引擎）")
-    ap.add_argument("--labels", default=str(DEFAULT_LABELS))
-    ap.add_argument("--db", default=str(DEFAULT_DB))
+    ap.add_argument("--labels", default=None, help="标注 JSONL；默认取评测配置里的 labels_path")
+    ap.add_argument("--db", default=None, help="显式指定工作库；不给就读评测配置")
+    ap.add_argument("--config", default=None,
+                    help="评测配置，默认 05_运行数据\\recall_eval\\evaluation_config.json")
     ap.add_argument("--json", default=None, help="写 JSON 到文件，- 表示打印")
     ap.add_argument("--k", default="1,3,5,10")
     args = ap.parse_args(argv)
 
-    if not Path(args.db).exists():
-        print(f"FAIL 节点库不存在：{args.db}", file=sys.stderr)
-        return 2
+    config = None
+    if args.config or args.db is None:
+        try:
+            config = eval_binding.load_config(args.config or DEFAULT_CONFIG)
+        except eval_binding.ConfigError as exc:
+            print(f"FAIL {exc}")
+            print("    没有评测配置就不做默认回落：不读 clean_sample.db，也不猜库。")
+            return eval_binding.EXIT_CONFIG
 
-    report = vl.check_labels(args.labels, args.db)
+    db = args.db or config["active_db_path"]
+    labels = args.labels or (config["labels_path"] if config else DEFAULT_LABELS)
+
+    if not Path(db).exists():
+        print(f"FAIL 节点库不存在：{db}")
+        return eval_binding.EXIT_CONFIG
+
+    report, code = vl.validate(labels, db, config)
+    if code == EXIT_CATALOG_MISMATCH:
+        vl.print_report(report)
+        print("拒绝计算：标注绑定的节点目录与当前库不一致。"
+              "先重跑 eval_binding.py init --db <工作库>，再按新目录重新标注。")
+        return EXIT_CATALOG_MISMATCH
+    if code == eval_binding.EXIT_CONFIG:
+        vl.print_report(report)
+        return eval_binding.EXIT_CONFIG
     if not report["exists"]:
         print(f"无标注，不能计算。标注文件不存在：{report['labels_path']}")
         return EXIT_NO_LABELS
@@ -158,7 +186,7 @@ def main(argv=None):
         return EXIT_NO_LABELS
 
     ks = tuple(int(x) for x in str(args.k).split(",") if x.strip())
-    result = measure(vl.read_jsonl(args.labels), args.db, args.labels, ks=ks)
+    result = measure(vl.read_jsonl(args.labels), db, labels, ks=ks, config=config)
 
     print(f"标注 {result['labeled_queries']} 条，节点池 {result['node_pool']} 个")
     for name, value in result["metrics"].items():
@@ -168,6 +196,9 @@ def main(argv=None):
     for miss in result["misses_at_5"][:10]:
         print(f"  - {miss['query']!r} 候选 {miss['candidates']}")
     print(f"评测集 sha256: {result['labels_sha256']}")
+    print(f"节点目录指纹: {result['node_catalog_sha256']}"
+          f"（{result['active_node_count']} 个 active 节点）")
+    print(f"评测配置: {result['config_path'] or '未绑定（本次用 --db 显式指定库）'}")
     print(f"代码 HEAD: {result['code_head']}")
     print(f"范围: {result['scope']}")
 

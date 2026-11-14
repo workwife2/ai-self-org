@@ -1,71 +1,58 @@
 #!/usr/bin/env python3
 """人工标注集校验器：没标注就说没标注，绝不替人编标注。
 
-检查项（对应本轮任务卡第三节）：
-1. query 非空；
-2. relevant_node_ids 必须是真实存在的节点；
-3. query 不重复（规范化后比较）；
-4. 标注必须由人写：annotator 不能是空、auto、system、ai 等机器来源；
-5. 记下标注文件的 SHA-256，评测可复现。
+检查项（对应 3.23 任务卡）：
+1. query 非空、不重复（规范化后比较）；
+2. relevant_node_ids 必须是当前工作库里真实存在的 active 节点；
+3. annotator 必须是人写的：空、auto、system、ai、model 等机器来源一律拒；
+4. 标注与评测配置里的节点目录指纹对不上时拒绝计算，不拿旧标注算新节点；
+5. 记下标注文件的 SHA-256 和当前节点目录指纹，评测可复现。
 
-只读：数据库一律 immutable 打开，不建 -wal/-shm，不改库。
+边界：只读。数据库一律 immutable 打开，不建 -wal/-shm，不改库。
+不再默认使用 clean_sample.db；没有评测配置又没给 --db 就直接报错并说明怎么建。
+
+退出码：0 通过（含"0 条标注"），1 标注不合格，2 配置缺失/不可用，
+        3 无标注不能计算，4 节点目录指纹不一致拒绝计算。
 """
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import re
 import sqlite3
 import sys
 from pathlib import Path
 
+sys.dont_write_bytecode = True
+
 try:
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 except Exception:
     pass
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import eval_binding  # noqa: E402  同目录公共模块：指纹与配置
+
 ROOT = Path(__file__).resolve().parent.parent
-DEFAULT_LABELS = ROOT / "05_运行数据" / "recall_eval" / "query_labels.jsonl"
-DEFAULT_DB = ROOT / "05_运行数据" / "clean_sample.db"
+DEFAULT_LABELS = eval_binding.DEFAULT_LABELS
+DEFAULT_CONFIG = eval_binding.DEFAULT_CONFIG
+
+EXIT_OK = 0
+EXIT_INVALID = 1
+EXIT_NO_LABELS = 3
+EXIT_CATALOG_MISMATCH = eval_binding.EXIT_CATALOG_MISMATCH
 
 MACHINE_ANNOTATORS = {
     "auto", "system", "ai", "gpt", "alita", "model", "generated", "script",
     "synthetic", "simulated", "robot", "bot", "machine", "none", "null",
+    "assistant", "claude", "chatgpt", "llm",
 }
-REQUIRED_FIELDS = ("query", "relevant_node_ids", "annotator")
+REQUIRED_FIELDS = ("query", "relevant_node_ids", "task_type", "annotator", "annotated_at")
 
 
 def sha256_file(path):
-    h = hashlib.sha256()
-    with open(path, "rb") as f:
-        for chunk in iter(lambda: f.read(1 << 20), b""):
-            h.update(chunk)
-    return h.hexdigest()
-
-
-def open_ro(db_path):
-    p = Path(db_path).resolve()
-    if not p.exists():
-        raise FileNotFoundError(str(p))
-    return sqlite3.connect(p.as_uri() + "?mode=ro&immutable=1", uri=True)
-
-
-def node_ids_in(db_path):
-    con = open_ro(db_path)
-    try:
-        cur = con.cursor()
-        tables = {r[0] for r in cur.execute(
-            "SELECT name FROM sqlite_master WHERE type='table'")}
-        if "nodes" not in tables:
-            raise ValueError(f"{p_label(db_path)} 里没有 nodes 表")
-        return {r[0] for r in cur.execute("SELECT id FROM nodes")}
-    finally:
-        con.close()
-
-
-def p_label(db_path):
-    return Path(db_path).resolve().name
+    return eval_binding.file_sha256(path)
 
 
 def norm_query(text):
@@ -87,18 +74,23 @@ def read_jsonl(path):
     return records
 
 
-def check_labels(labels_path, db_path):
-    """返回 report。report['valid']=True 且 count>0 才允许算指标。"""
+def validate(labels_path, db_path, config=None):
+    """返回 (report, exit_code)。config 非空时按节点目录指纹判定是否可计算。"""
     labels_path = Path(labels_path)
+    db_path = Path(db_path)
     report = {
         "labels_path": str(labels_path),
-        "db_path": str(Path(db_path).resolve()),
+        "db_path": str(db_path),
+        "config_path": config["_config_path"] if config else None,
         "exists": labels_path.exists(),
         "sha256": None,
         "count": 0,
+        "node_count": None,
+        "node_catalog_sha256": None,
+        "config_catalog_sha256": config["node_catalog_sha256"] if config else None,
+        "catalog_status": "未绑定配置" if not config else "待核对",
         "valid": False,
         "evaluable": False,
-        "reason": "",
         "errors": [],
         "warnings": [],
         "duplicates": [],
@@ -106,27 +98,46 @@ def check_labels(labels_path, db_path):
         "missing_fields": [],
         "annotators": {},
     }
+
+    exit_code = EXIT_OK
+    catalog = None
+    try:
+        catalog = eval_binding.node_catalog(db_path)
+        report["node_count"] = catalog["count"]
+        report["node_catalog_sha256"] = catalog["sha256"]
+        real_ids = {row[0] for row in catalog["rows"]}
+    except (FileNotFoundError, ValueError, sqlite3.Error) as exc:
+        report["reason"] = f"读不到节点表：{exc}"
+        report["valid"] = False
+        return report, eval_binding.EXIT_CONFIG
+
+    if config:
+        problems = eval_binding.compare_catalog(config, catalog, db_path)
+        if problems:
+            report["catalog_status"] = "不一致"
+            report["errors"].extend(problems)
+            exit_code = EXIT_CATALOG_MISMATCH
+        else:
+            report["catalog_status"] = "一致"
+            if Path(config["labels_path"]).resolve() != labels_path.resolve():
+                report["warnings"].append(
+                    f"标注文件与配置里的 labels_path 不同：配置 "
+                    f"{config['labels_path']}，本次 {labels_path}")
+
     if not labels_path.exists():
         report["reason"] = "标注文件不存在"
-        return report
+        return report, EXIT_NO_LABELS if exit_code == EXIT_OK else exit_code
 
     report["sha256"] = sha256_file(labels_path)
     try:
         records = read_jsonl(labels_path)
     except ValueError as exc:
         report["reason"] = str(exc)
-        return report
+        return report, EXIT_INVALID
     if records is None:
         report["reason"] = "标注文件不存在"
-        return report
+        return report, EXIT_NO_LABELS
     report["count"] = len(records)
-
-    try:
-        real_ids = node_ids_in(db_path)
-    except (FileNotFoundError, ValueError, sqlite3.Error) as exc:
-        report["reason"] = f"读不到节点表：{exc}"
-        return report
-    report["node_count"] = len(real_ids)
 
     seen = {}
     for i, rec in enumerate(records, 1):
@@ -134,10 +145,10 @@ def check_labels(labels_path, db_path):
             report["errors"].append(f"第 {i} 条不是 JSON 对象")
             continue
 
-        for field in REQUIRED_FIELDS:
-            if field not in rec:
-                report["missing_fields"].append(f"第 {i} 条缺 {field}")
-        if any(f"第 {i} 条缺" in x for x in report["missing_fields"]):
+        missing = [f for f in REQUIRED_FIELDS if f not in rec]
+        for field in missing:
+            report["missing_fields"].append(f"第 {i} 条缺 {field}")
+        if missing:
             continue
 
         q = rec.get("query")
@@ -174,6 +185,9 @@ def check_labels(labels_path, db_path):
             report["annotators"][str(who).strip()] = report["annotators"].get(
                 str(who).strip(), 0) + 1
 
+        if not str(rec.get("annotated_at") or "").strip():
+            report["errors"].append(f"第 {i} 条 annotated_at 为空：标注要能追溯时间")
+
     if report["duplicates"]:
         report["errors"].append(f"{len(report['duplicates'])} 组 query 重复")
     if report["unknown_node_ids"]:
@@ -181,20 +195,40 @@ def check_labels(labels_path, db_path):
             f"{len(report['unknown_node_ids'])} 条标注引用了库里不存在的节点")
 
     report["valid"] = not report["errors"] and not report["missing_fields"]
-    report["evaluable"] = report["valid"] and report["count"] > 0
-    if not report["errors"] and not report["missing_fields"] and report["count"] == 0:
+    if not report["valid"] and exit_code == EXIT_OK:
+        exit_code = EXIT_INVALID
+
+    if not report["valid"]:
+        report["evaluable"] = False
+        report["reason"] = (f"标注有 {len(report['errors']) + len(report['missing_fields'])} "
+                            f"处问题，不能计算")
+    elif report["count"] == 0:
+        report["evaluable"] = False
         report["reason"] = "无标注，不能计算。"
-    elif not report["valid"]:
-        report["reason"] = f"标注有 {len(report['errors']) + len(report['missing_fields'])} 处问题，不能计算"
+        exit_code = EXIT_NO_LABELS
+    elif exit_code == EXIT_CATALOG_MISMATCH:
+        report["evaluable"] = False
+        report["reason"] = "节点目录已变化，旧标注不能用于计算"
     else:
+        report["evaluable"] = True
         report["reason"] = f"{report['count']} 条标注可用"
-    return report
+    return report, exit_code
+
+
+def check_labels(labels_path, db_path, config=None):
+    """兼容旧调用：只要报告，不要退出码。"""
+    return validate(labels_path, db_path, config)[0]
 
 
 def print_report(report):
     print(f"标注文件: {report['labels_path']}")
     print(f"记录数: {report['count']}  sha256: {report['sha256']}")
-    print(f"节点库: {report['db_path']}（{report.get('node_count', '?')} 个节点）")
+    print(f"节点库: {report['db_path']}（{report.get('node_count', '?')} 个 active 节点）")
+    print(f"节点目录指纹: {report.get('node_catalog_sha256')}")
+    if report.get("config_path"):
+        print(f"评测配置: {report['config_path']}（{report['catalog_status']}）")
+    else:
+        print("评测配置: 未绑定（本次用 --db 显式指定库）")
     for w in report["warnings"]:
         print(f"[warn] {w}")
     for e in report["errors"]:
@@ -203,27 +237,45 @@ def print_report(report):
         print(f"FAIL {m}")
     for d in report["duplicates"]:
         print(f"FAIL 重复 query: {d['query']!r} 行 {d['lines']}")
-    for u in report["unknown_node_ids"]:
-        print(f"FAIL 第 {u['line']} 行引用了不存在的节点 {u['ids']}")
+    for g in report["unknown_node_ids"]:
+        print(f"FAIL 第 {g['line']} 行引用了不存在的节点：{g['ids']}")
     if report["annotators"]:
-        print(f"标注人: {report['annotators']}")
-    print(f"{'OK' if report['valid'] else 'FAIL'} {report['reason']}")
-    return report
+        print("标注人: " + ", ".join(f"{k}×{v}" for k, v in sorted(report["annotators"].items())))
+    quiet_ok = report["count"] == 0 and not report["errors"] and not report["missing_fields"]
+    print(("OK " if (report["evaluable"] or quiet_ok) else "FAIL ") + report.get("reason", ""))
+    if not report["evaluable"] and not report["errors"] and not report["missing_fields"]:
+        print("    没有可用标注就不出任何指标：不给 0 分，也不给占位数字。")
+
+
+def build_parser():
+    ap = argparse.ArgumentParser(description="人工标注集校验器（只读）")
+    ap.add_argument("--labels", default=None, help="标注 JSONL；默认取评测配置里的 labels_path")
+    ap.add_argument("--db", default=None, help="显式指定工作库；不给就读评测配置")
+    ap.add_argument("--config", default=None, help="评测配置，默认 05_运行数据\\recall_eval\\evaluation_config.json")
+    ap.add_argument("--json", default=None, help="把报告写成 JSON；- 表示打印")
+    return ap
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description="人工标注集校验器（只读）")
-    ap.add_argument("--labels", default=str(DEFAULT_LABELS))
-    ap.add_argument("--db", default=str(DEFAULT_DB))
-    ap.add_argument("--json", default=None, help="写 JSON 到文件，- 表示打印")
-    args = ap.parse_args(argv)
+    args = build_parser().parse_args(argv)
 
-    if not Path(args.db).exists():
-        print(f"FAIL 节点库不存在：{args.db}", file=sys.stderr)
-        return 2
+    config = None
+    config_path = args.config or (str(DEFAULT_CONFIG) if args.db is None else None)
+    if config_path:
+        try:
+            config = eval_binding.load_config(config_path)
+        except eval_binding.ConfigError as exc:
+            print(f"FAIL {exc}")
+            print("    没有评测配置就不做任何默认回落：不读 clean_sample.db，也不猜库。")
+            return eval_binding.EXIT_CONFIG
 
-    report = check_labels(args.labels, args.db)
+    db_path = Path(args.db) if args.db else Path(config["active_db_path"])
+    labels = Path(args.labels) if args.labels else (
+        Path(config["labels_path"]) if config else DEFAULT_LABELS)
+
+    report, code = validate(labels, db_path, config)
     print_report(report)
+
     if args.json:
         text = json.dumps(report, ensure_ascii=False, indent=2)
         if args.json == "-":
@@ -231,9 +283,7 @@ def main(argv=None):
         else:
             Path(args.json).write_text(text + "\n", encoding="utf-8")
             print(f"[json] {args.json}")
-    if not report["exists"]:
-        return 2
-    return 0 if report["valid"] else 1
+    return code
 
 
 if __name__ == "__main__":

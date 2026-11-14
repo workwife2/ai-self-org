@@ -71,6 +71,50 @@ def node_ids(limit=5):
         con.close()
 
 
+def make_workdb(nodes=None, runs=None):
+    """造一个假的真实工作库：nodes + runs，schema 版本 10。"""
+    nodes = nodes if nodes is not None else [
+        (1, "合同归档规则", "合同 归档 扫描件 PDF 台账"),
+        (2, "会议行动项整理", "会议 纪要 行动项 负责人"),
+        (3, "客户退款审批", "客户 退款 审批 财务 发票"),
+    ]
+    runs = runs if runs is not None else [
+        (1, "客户合同签完后怎么归档", "[1, 3]"),
+        (2, "开完会后怎么整理行动项", "[2]"),
+    ]
+    d = Path(tempfile.mkdtemp(dir=TMPROOT))
+    db = d / "workspace.db"
+    con = sqlite3.connect(db)
+    con.execute("PRAGMA user_version=10")
+    con.execute("CREATE TABLE nodes (id INTEGER PRIMARY KEY, title TEXT, trigger TEXT, "
+                "status TEXT, weight REAL, hits INTEGER)")
+    con.execute("CREATE TABLE runs (id INTEGER PRIMARY KEY, query TEXT, path TEXT, "
+                "outcome TEXT, created_at REAL)")
+    con.executemany("INSERT INTO nodes (id, title, trigger, status) VALUES (?, ?, ?, 'active')",
+                    nodes)
+    con.executemany("INSERT INTO runs (id, query, path) VALUES (?, ?, ?)", runs)
+    con.commit()
+    con.close()
+    return db
+
+
+def catalog_sha(db):
+    """独立实现一遍节点目录指纹：不复用被测代码，才知道它有没有跑偏。"""
+    con = sqlite3.connect(Path(db).as_uri() + "?mode=ro&immutable=1", uri=True)
+    try:
+        rows = [[int(i), str(t), str(g)] for i, t, g in con.execute(
+            "SELECT id, COALESCE(title, ''), COALESCE(trigger, '') FROM nodes "
+            "WHERE COALESCE(status, 'active') = 'active' ORDER BY id")]
+    finally:
+        con.close()
+    payload = json.dumps(rows, ensure_ascii=False, separators=(",", ":"))
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
+WORK_DB = make_workdb()
+WORK_SHA = catalog_sha(WORK_DB)
+
+
 def make_store(**overrides):
     d = Path(tempfile.mkdtemp(dir=TMPROOT))
     if SYNTH.exists():
@@ -85,7 +129,7 @@ def record(**overrides):
         "created_at": "2026-11-14T10:00:00+08:00",
         "raw_query": "客户合同签完后怎么归档",
         "task_type": "archive",
-        "recommended_path": [1, 2],
+        "recommended_path": None,
         "chosen_path": [1],
         "used_node_ids": [1],
         "outcome": "success",
@@ -94,6 +138,10 @@ def record(**overrides):
         "correction_count": 0,
         "duration_ms": 12000,
         "notes": "",
+        "source": "manual_only",
+        "run_id": None,
+        "db_path": str(WORK_DB),
+        "node_catalog_sha256": WORK_SHA,
     }
     for k, v in list(overrides.items()):
         if v == "__DEL__":
@@ -106,7 +154,8 @@ def record(**overrides):
 def add(store, rec, *extra):
     f = Path(store) / "rec.json"
     f.write_text(json.dumps(rec, ensure_ascii=False), encoding="utf-8")
-    return call("real_task_capture.py", "add", "--file", f, "--store", store, *extra)
+    return call("real_task_capture.py", "add", "--file", f, "--store", store,
+                "--db", WORK_DB, *extra)
 
 
 def stats(store):
@@ -263,6 +312,56 @@ ok("9b legacy demo.db 全程未变",
    (sha256_file(LEGACY) if LEGACY.exists() else None) == BASE_LEGACY_SHA)
 ok("9c 旧库目录没留下侧车",
    not [x for x in LEGACY.parent.glob(LEGACY.name + "-*")] if LEGACY.exists() else True)
+
+# 13. 绑定：记录要能回到具体 run，标注要绑定同一份节点目录
+p = add(make_store(), record(source="router", run_id=None, recommended_path=[1, 3]))
+ok("13a source=router 却没给 run_id 被拒",
+   p.returncode == 1 and "source=router 时 run_id 必填" in p.stdout, p.stdout[-300:])
+p = add(make_store(), record(source="router", run_id="999", recommended_path=[1, 3]))
+ok("13b run_id 在工作库里查不到被拒",
+   p.returncode == 1 and "run_id=999 在工作库里不存在" in p.stdout, p.stdout[-300:])
+p = add(make_store(), record(source="router", run_id="1", recommended_path=[1]))
+ok("13c recommended_path 与 run 的真实 path 不一致被拒",
+   p.returncode == 1 and "与 run 1 的真实 path 不一致" in p.stdout, p.stdout[-300:])
+p = add(make_store(), record(source="router", run_id="1", recommended_path=[1, 3]))
+ok("13d 对上真实 run 的 path 时通过", p.returncode == 0, p.stdout[-300:])
+p = add(make_store(), record(source="manual_only", run_id="1"))
+ok("13e manual_only 却挂了 run_id 被拒",
+   p.returncode == 1 and "run_id 必须是 null" in p.stdout, p.stdout[-300:])
+p = add(make_store(), record(node_catalog_sha256="0" * 64))
+ok("13f 节点目录指纹对不上被拒",
+   p.returncode == 1 and "node_catalog_sha256 与 db_path 当前节点目录不一致" in p.stdout,
+   p.stdout[-300:])
+p = add(make_store(), record(db_path=str(Path(WORK_DB).parent / "nope.db")))
+ok("13g db_path 指向不存在的库被拒",
+   p.returncode == 1 and "db_path 指向的库不存在" in p.stdout, p.stdout[-300:])
+
+# 13h-13j 节点目录变了，旧标注不能再拿来算分（指纹是判断依据）
+drift_db = make_workdb(nodes=[(1, "合同归档规则", "合同 归档")],
+                       runs=[(1, "客户合同签完后怎么归档", "[1]")])
+cfg_dir = Path(tempfile.mkdtemp(dir=TMPROOT))
+drift_labels = cfg_dir / "labels.jsonl"
+drift_labels.write_text(json.dumps(
+    {"query": "客户合同签完后怎么归档", "relevant_node_ids": [1], "task_type": "archive",
+     "annotator": "tester", "annotated_at": "2026-11-14T10:00:00+08:00"},
+    ensure_ascii=False) + "\n", encoding="utf-8")
+drift_cfg = cfg_dir / "eval_config.json"
+p = call("eval_binding.py", "init", "--db", drift_db, "--labels", drift_labels, "--out", drift_cfg)
+q = call("eval_binding.py", "check", "--config", drift_cfg)
+ok("13h 评测配置按工作库生成并能自查通过",
+   p.returncode == 0 and drift_cfg.exists() and q.returncode == 0,
+   (p.stdout[-200:] + q.stdout[-200:]))
+con = sqlite3.connect(drift_db)
+con.execute("INSERT INTO nodes (id, title, trigger, status) VALUES "
+            "(2, '会议行动项整理', '会议 纪要 行动项', 'active')")
+con.commit()
+con.close()
+p = call("validate_recall_labels.py", "--labels", drift_labels, "--db", drift_db,
+         "--config", drift_cfg)
+ok("13i 节点目录变了，旧标注被拒绝计算（exit 4）", p.returncode == 4, p.stdout[-300:])
+p = call("recall_baseline.py", "--labels", drift_labels, "--db", drift_db,
+         "--config", drift_cfg, "--json", "-")
+ok("13j 基线遇到指纹不一致也拒绝计算（exit 4）", p.returncode == 4, p.stdout[-300:])
 
 # 10. 新测试已登记进门禁，且期望数与本文件实际项数一致
 total_before_registration = PASS + FAIL

@@ -1,0 +1,11 @@
+{
+  "config_version": 1,
+  "active_db_path": "D:\\ai_自组织\\03_辅助角色\\ai_skills_自组织_计划制定师_交接任务\\13_当前运行版_3.20\\work\\workspace.db",
+  "schema_version": 10,
+  "node_catalog_sha256": "0a68a1ebcbf0317e280f252cc5430e01393f8b8cee680c169995063d7b3f355f",
+  "active_node_count": 3,
+  "labels_path": "D:\\ai_自组织\\01_版本迭代\\自组织_skills_3.0\\05_运行数据\\recall_eval\\query_labels.jsonl",
+  "created_at": "2026-11-14T11:22:05+08:00",
+  "db_sha256_aux": "0c9f958a99b033001c08d7f36b5442cac781bff89b236e3588529afe9701a766",
+  "note": "node_catalog_sha256 是判断依据；db_sha256_aux 只是辅助证据，库被 WAL 或运行数据改动不影响评测口径。"
+}

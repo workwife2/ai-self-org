@@ -6,7 +6,10 @@
 - unknown 是「还没判」，不是失败，不进成功与失败的分母；
 - used_node_ids 缺了就写 null，不猜；[] 表示「明确没用节点」，与 null 不是一回事；
 - success 必须有用户确认（verified_by=user）或可检查产物（verified_by=artifact）；
-- recorded_by=assistant 的记录不许自判 success，AI 不给自己打分。
+- recorded_by=assistant 的记录不许自判 success，AI 不给自己打分；
+- 每条记录必须带 source / run_id / db_path / node_catalog_sha256：系统推荐过的任务
+  要能回到具体的 run，用户纯手工完成的任务必须显式写 manual_only 且 run_id=null；
+- recommended_path 只能来自 run 表里那条 run 的 path，不许手填一个看起来合理的路径。
 
 用法见 04_使用说明 或本文件末尾 main() 的 argparse 定义。
 """
@@ -35,13 +38,19 @@ SYNTH_FILE = "synthetic_runs.json"
 OUTCOMES = ("success", "partial", "failed", "unknown")
 VERIFIED_BY = ("user", "artifact", "tool", "none")
 RECORDED_BY = ("user", "assistant")
+SOURCES = ("router", "manual_only")
 REQUIRED_FIELDS = (
     "task_id", "created_at", "raw_query", "task_type",
     "recommended_path", "chosen_path", "used_node_ids",
     "outcome", "verified_by", "artifact_path",
     "correction_count", "duration_ms", "notes",
+    "source", "run_id", "db_path", "node_catalog_sha256",
 )
 TASK_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{2,63}$")
+HEX64_RE = re.compile(r"^[0-9a-f]{64}$")
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import eval_binding  # noqa: E402  同目录公共模块：指纹与配置
 
 
 def sha256_file(path):
@@ -90,7 +99,104 @@ def read_jsonl(path):
     return records
 
 
-def validate_record(rec, existing_ids=(), require_artifact_exists=False):
+def _load_run(run_id, db_path):
+    """按 run_id 取 run.path；id 是整数列，两种写法都试。"""
+    con = eval_binding.open_ro(db_path)
+    try:
+        cur = con.cursor()
+        tables = {r[0] for r in cur.execute(
+            "SELECT name FROM sqlite_master WHERE type='table'")}
+        if "runs" not in tables:
+            raise ValueError("库里没有 runs 表")
+        keys = [run_id]
+        try:
+            keys.append(int(str(run_id).strip()))
+        except (TypeError, ValueError):
+            pass
+        for key in keys:
+            row = cur.execute("SELECT path FROM runs WHERE id = ?", (key,)).fetchone()
+            if row is not None:
+                return row[0]
+        return None
+    finally:
+        con.close()
+
+
+def validate_binding(rec, binding=None):
+    """真实任务必须能回到具体 run 和具体节点目录；手工任务要显式写明。"""
+    errors = []
+    source = rec.get("source")
+    run_id = rec.get("run_id")
+    db_path = rec.get("db_path")
+    catalog_sha = rec.get("node_catalog_sha256")
+
+    if source not in SOURCES:
+        errors.append(f"source 只能是 {'/'.join(SOURCES)}："
+                      "系统推荐过的任务写 router，纯手工完成写 manual_only")
+
+    db_ok = isinstance(db_path, str) and bool(db_path.strip())
+    if not db_ok:
+        errors.append("db_path 必须是执行任务时用的工作库路径，不能是 null")
+    elif not Path(db_path).exists():
+        errors.append(f"db_path 指向的库不存在：{db_path}")
+        db_ok = False
+
+    if not isinstance(catalog_sha, str) or not HEX64_RE.match(catalog_sha or ""):
+        errors.append("node_catalog_sha256 必须是 64 位小写十六进制"
+                      "（用 py tools\\eval_binding.py show 取的 node_catalog_sha256）")
+
+    if source == "router":
+        if not isinstance(run_id, str) or not run_id.strip():
+            errors.append("source=router 时 run_id 必填：走过系统推荐就必须能回到那一条 run")
+        elif not isinstance(rec.get("recommended_path"), list) or not rec.get("recommended_path"):
+            errors.append("source=router 时 recommended_path 必填（照抄 run.path）")
+    elif source == "manual_only":
+        if run_id is not None:
+            errors.append("source=manual_only 时 run_id 必须是 null：没走系统推荐就别挂 run")
+        if rec.get("recommended_path") is not None:
+            errors.append("source=manual_only 时 recommended_path 必须是 null："
+                          "手填的路径无法追溯，写 null 才诚实")
+
+    if isinstance(run_id, str) and run_id.strip() and db_ok:
+        try:
+            run_path = _load_run(run_id, db_path)
+        except (ValueError, sqlite3.Error) as exc:
+            errors.append(f"读不了 db_path 里的 runs 表：{exc}")
+        else:
+            if run_path is None:
+                errors.append(f"run_id={run_id} 在工作库里不存在：不能挂一个查不到的 run")
+            else:
+                try:
+                    real = json.loads(run_path) if isinstance(run_path, str) else run_path
+                    real = [int(x) for x in real]
+                except (TypeError, ValueError, json.JSONDecodeError):
+                    real = None
+                if real is None:
+                    errors.append(f"run {run_id} 的 path 字段不是合法路径：{run_path!r}")
+                elif real != [int(x) for x in (rec.get("recommended_path") or [])]:
+                    errors.append(
+                        f"recommended_path 与 run {run_id} 的真实 path 不一致："
+                        f"记录 {rec.get('recommended_path')}，库里 {real}")
+
+    if db_ok and isinstance(catalog_sha, str) and HEX64_RE.match(catalog_sha):
+        try:
+            cat = eval_binding.node_catalog(db_path)
+        except (ValueError, sqlite3.Error):
+            cat = None
+        if cat is not None and cat["sha256"] != catalog_sha:
+            errors.append(
+                f"node_catalog_sha256 与 db_path 当前节点目录不一致：记录 "
+                f"{catalog_sha[:16]}…，当前 {cat['sha256'][:16]}…（节点变过就要重判）")
+
+    if binding and binding.get("db_path"):
+        expected = str(Path(binding["db_path"]).resolve())
+        if db_ok and str(Path(db_path).resolve()) != expected:
+            errors.append(f"db_path 与评测配置的工作库不一致：记录 {db_path}，"
+                          f"配置 {expected}")
+    return errors
+
+
+def validate_record(rec, existing_ids=(), require_artifact_exists=False, binding=None):
     """返回 (errors, warnings)。errors 非空就绝不落盘。"""
     errors, warnings = [], []
     if not isinstance(rec, dict):
@@ -203,6 +309,7 @@ def validate_record(rec, existing_ids=(), require_artifact_exists=False):
     if outcome == "failed" and verified == "artifact" and not artifact:
         errors.append("outcome=failed 且 verified_by=artifact 时要给 artifact_path（失败也得有据）")
 
+    errors.extend(validate_binding(rec, binding))
     return errors, warnings
 
 
@@ -320,6 +427,18 @@ def cmd_isolate(args):
     return 0
 
 
+def resolve_work_db(args):
+    """工作库只从 --db 或评测配置来；两者都没有就返回 (None, 原因)。"""
+    db = getattr(args, "db", None)
+    if db:
+        return Path(db).resolve(), None
+    try:
+        cfg = eval_binding.load_config(getattr(args, "config", None) or eval_binding.DEFAULT_CONFIG)
+    except eval_binding.ConfigError as exc:
+        return None, str(exc)
+    return Path(cfg["active_db_path"]).resolve(), None
+
+
 def cmd_add(args):
     store = Path(args.store)
     raw = Path(args.file).read_text(encoding="utf-8-sig")
@@ -338,10 +457,15 @@ def cmd_add(args):
             rec[field] = new_task_id() if field == "task_id" else now_iso()
             print(f"[default] {field} = {rec[field]}")
 
+    db, db_err = resolve_work_db(args)
+    binding = {"db_path": str(db)} if db else None
+    if db_err:
+        print(f"[warn] 没有可用的工作库上下文：{db_err}")
+
     existing = load_existing(store)
     errors, warnings = validate_record(
         rec, existing_ids={r.get("task_id") for r in existing},
-        require_artifact_exists=args.require_artifact_exists)
+        require_artifact_exists=args.require_artifact_exists, binding=binding)
     for w in warnings:
         print(f"[warn] {w}")
     if errors:
@@ -374,9 +498,14 @@ def cmd_validate(args):
     except ValueError as exc:
         print(f"FAIL {exc}")
         return 1
+    db, db_err = resolve_work_db(args)
+    binding = {"db_path": str(db)} if db else None
+    if db_err:
+        print(f"[warn] 没有可用的工作库上下文：{db_err}")
     seen, bad = set(), 0
     for i, rec in enumerate(records, 1):
-        errors, _ = validate_record(rec, existing_ids=seen - {rec.get("task_id")})
+        errors, _ = validate_record(rec, existing_ids=seen - {rec.get("task_id")},
+                                    binding=binding)
         seen.add(rec.get("task_id"))
         if errors:
             bad += 1
@@ -509,12 +638,18 @@ def build_parser():
         p.add_argument("--store", default=str(DEFAULT_STORE),
                        help=f"真实数据目录，默认 {DEFAULT_STORE}")
 
+    def add_workdb(p):
+        p.add_argument("--db", default=None, help="真实工作库（只读）；不给就读评测配置")
+        p.add_argument("--config", default=None,
+                       help="评测配置，默认 05_运行数据\\recall_eval\\evaluation_config.json")
+
     p = sub.add_parser("init", help="建目录与空文件")
     add_store(p)
     p.set_defaults(func=cmd_init)
 
     p = sub.add_parser("add", help="追加一条真实任务记录")
     add_store(p)
+    add_workdb(p)
     p.add_argument("--file", required=True, help="一条记录的 JSON 文件")
     p.add_argument("--dry-run", action="store_true", help="只校验不写")
     p.add_argument("--require-artifact-exists", action="store_true",
@@ -523,6 +658,7 @@ def build_parser():
 
     p = sub.add_parser("validate", help="校验已落盘的记录")
     add_store(p)
+    add_workdb(p)
     p.add_argument("--file", default=None, help="默认校验 store 里的 real_tasks.jsonl")
     p.set_defaults(func=cmd_validate)
 
