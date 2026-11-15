@@ -61,6 +61,9 @@ def resolve_path(value):
     return p if p.is_absolute() else (ROOT / p)
 
 
+SNAPSHOT_BUSY_TIMEOUT_MS = 5000
+
+
 class _SnapshotConnection(sqlite3.Connection):
     """读快照的连接：close 时把临时目录一起收掉。"""
 
@@ -81,8 +84,10 @@ def open_ro(db_path):
 
     没有活动 WAL 时用 immutable，connect 即不建 -wal/-shm。
     有活动 WAL（写入方还开着，或崩溃残留）时 immutable 会整段跳过 WAL，
-    看不到尚未 checkpoint 的最新 nodes/runs；这时先把 db/-wal/-shm 拷到
-    临时目录再读，源目录一个字节都不碰，连接关闭顺手删快照。
+    看不到尚未 checkpoint 的最新 nodes/runs；按 db→-wal→-shm 顺序复制又会在
+    写入方 checkpoint 时撞上文件锁（WinError 33），还可能抄到撕裂的页。
+    所以改为：只读源连接 + SQLite backup API 生成一致性快照再读，
+    由 SQLite 自己的锁和 WAL 协议保证快照自洽，连接关闭顺手删临时目录。
     """
     p = Path(db_path).resolve()
     if not p.exists():
@@ -91,13 +96,25 @@ def open_ro(db_path):
     if not wal.exists() or wal.stat().st_size == 0:
         return sqlite3.connect(p.as_uri() + "?mode=ro&immutable=1", uri=True)
     tmpdir = Path(tempfile.mkdtemp(prefix="evalbind_snap_"))
-    for suffix in ("", "-wal", "-shm"):
-        src = Path(str(p) + suffix)
-        if src.exists():
-            shutil.copy2(src, tmpdir / (p.name + suffix))
-    con = sqlite3.connect(str(tmpdir / p.name), factory=_SnapshotConnection)
-    con._tmpdir = str(tmpdir)
-    return con
+    try:
+        src = sqlite3.connect(p.as_uri() + "?mode=ro", uri=True)
+        try:
+            src.execute(f"PRAGMA busy_timeout={SNAPSHOT_BUSY_TIMEOUT_MS}")
+            dst = sqlite3.connect(str(tmpdir / p.name),
+                                  timeout=SNAPSHOT_BUSY_TIMEOUT_MS / 1000.0)
+            try:
+                dst.execute(f"PRAGMA busy_timeout={SNAPSHOT_BUSY_TIMEOUT_MS}")
+                src.backup(dst)
+            finally:
+                dst.close()
+        finally:
+            src.close()
+        con = sqlite3.connect(str(tmpdir / p.name), factory=_SnapshotConnection)
+        con._tmpdir = str(tmpdir)
+        return con
+    except BaseException:
+        shutil.rmtree(tmpdir, ignore_errors=True)
+        raise
 
 
 def schema_version(db_path):

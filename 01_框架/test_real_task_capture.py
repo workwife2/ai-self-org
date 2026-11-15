@@ -478,11 +478,63 @@ ok("14g 活动 WAL 下真实任务能读到最新 run 并核对 run.path",
    p.returncode == 0 and saved.get("recommended_path") == [2],
    f"rc={p.returncode} path={saved.get('recommended_path')} {p.stdout[-300:]}")
 
-wal_hash_after = {n: sha256_file(wal_dir / n) for n in sorted(x.name for x in wal_dir.iterdir())}
-ok("14h 活动 WAL 读取后库与辅助文件哈希不变、没多出侧车",
-   wal_hash_after == wal_hash_before,
-   f"before={wal_files_before} after={sorted(wal_hash_after)}")
+wal_files_after = sorted(x.name for x in wal_dir.iterdir())
+wal_hash_after = {n: sha256_file(wal_dir / n) for n in wal_files_after}
+shm_name = wal_db.name + "-shm"
+ok("14h 活动 WAL 读取后源 DB 与 -wal 哈希不变、没多出侧车",
+   wal_files_after == wal_files_before
+   and all(wal_hash_after[n] == wal_hash_before[n]
+           for n in wal_files_before if not n.endswith("-shm")),
+   f"before={wal_files_before} after={wal_files_after} "
+   f"db变={wal_hash_after.get(wal_db.name) != wal_hash_before.get(wal_db.name)} "
+   f"wal变={wal_hash_after.get(wal_db.name + '-wal') != wal_hash_before.get(wal_db.name + '-wal')}")
+
+# -shm 是 WAL 索引不是用户数据：只读连接也要在里面登记读标记，实测 5/5 次哈希都会变。
+# 所以 14h 的不变口径只看 DB 与 -wal；-shm 换一种查法——不许丢、不许读不出来。
+wal_cfg2 = Path(tempfile.mkdtemp(dir=TMPROOT)) / "evaluation_config2.json"
+p = call("eval_binding.py", "init", "--db", wal_db, "--out", wal_cfg2)
+wal_data2 = json.loads(wal_cfg2.read_text(encoding="utf-8")) if wal_cfg2.exists() else {}
+ok("14i -shm 索引仍在、连续第二次读取仍拿到 3 个 active 节点",
+   p.returncode == 0 and wal_data2.get("active_node_count") == 3
+   and (wal_dir / shm_name).exists() and (wal_dir / shm_name).stat().st_size > 0,
+   f"rc={p.returncode} count={wal_data2.get('active_node_count')} "
+   f"shm={(wal_dir / shm_name).exists()} {p.stdout[-200:]}")
 wcon.close()
+
+# 15. G2：活动 WAL 并发压力测试——写入方持续写并 checkpoint，读取方连续取快照
+stress = call("wal_stress.py", "200")
+try:
+    sd = json.loads(stress.stdout)
+except Exception:
+    sd = {}
+ok("15a 200 次并发读取全部成功、退出码 0",
+   stress.returncode == 0 and sd.get("ok") == 200 and sd.get("errors") == 0,
+   f"rc={stress.returncode} ok={sd.get('ok')} errors={sd.get('errors')} {stress.stderr[-200:]}")
+bad_types = {"OperationalError", "DatabaseError", "PermissionError", "InternalError",
+             "ProgrammingError"}
+blob = json.dumps(sd.get("first_errors") or [], ensure_ascii=False)
+ok("15b 没有 no such table / malformed / PermissionError 这类快照撕裂",
+   not (set(sd.get("error_types") or []) & bad_types)
+   and not any(k in blob for k in ("no such table", "malformed", "WinError 33",
+                                   "database is locked")),
+   f"types={sd.get('error_types')} first={blob[:200]}")
+counts_hl = sd.get("node_counts_first_last") or [0, 0]
+ok("15c 快照里节点数不倒退",
+   sd.get("count_regressions") == 0 and counts_hl[1] >= counts_hl[0] > 0,
+   f"counts={counts_hl} regressions={sd.get('count_regressions')}")
+ok("15d 写入方确实在并发写（不是空跑），写入零错误",
+   (sd.get("written_rows") or 0) >= 200 and sd.get("write_errors") == 0
+   and (sd.get("integrity_checked") or 0) >= 5,
+   f"written={sd.get('written_rows')} write_errors={sd.get('write_errors')} "
+   f"integrity={sd.get('integrity_checked')}")
+ok("15e 源 DB 与 -wal 哈希不变（写入方停后 20 次读取前后对比）",
+   sd.get("src_db_unchanged") is True and sd.get("src_wal_unchanged") is True
+   and sd.get("src_files_unchanged") is True and sd.get("quiet_ok") == 20,
+   f"db={sd.get('src_db_unchanged')} wal={sd.get('src_wal_unchanged')} "
+   f"files={sd.get('src_files_unchanged')} quiet={sd.get('quiet_ok')}")
+ok("15f 临时快照全部清理，系统临时目录没留 evalbind_snap_*",
+   sd.get("sys_temp_leaked_snapshots") == 0,
+   f"leaked={sd.get('sys_temp_leaked_snapshots')}")
 
 # 10. 新测试已登记进门禁，且期望数与本文件实际项数一致
 total_before_registration = PASS + FAIL
