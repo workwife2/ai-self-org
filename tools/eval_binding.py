@@ -12,8 +12,10 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import shutil
 import sqlite3
 import sys
+import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -59,11 +61,43 @@ def resolve_path(value):
     return p if p.is_absolute() else (ROOT / p)
 
 
+class _SnapshotConnection(sqlite3.Connection):
+    """读快照的连接：close 时把临时目录一起收掉。"""
+
+    _tmpdir = None
+
+    def close(self):
+        try:
+            super().close()
+        finally:
+            tmp = getattr(self, "_tmpdir", None)
+            if tmp:
+                self._tmpdir = None
+                shutil.rmtree(tmp, ignore_errors=True)
+
+
 def open_ro(db_path):
+    """只读打开：不改库，也不在库目录里留下侧车。
+
+    没有活动 WAL 时用 immutable，connect 即不建 -wal/-shm。
+    有活动 WAL（写入方还开着，或崩溃残留）时 immutable 会整段跳过 WAL，
+    看不到尚未 checkpoint 的最新 nodes/runs；这时先把 db/-wal/-shm 拷到
+    临时目录再读，源目录一个字节都不碰，连接关闭顺手删快照。
+    """
     p = Path(db_path).resolve()
     if not p.exists():
         raise FileNotFoundError(str(p))
-    return sqlite3.connect(p.as_uri() + "?mode=ro&immutable=1", uri=True)
+    wal = Path(str(p) + "-wal")
+    if not wal.exists() or wal.stat().st_size == 0:
+        return sqlite3.connect(p.as_uri() + "?mode=ro&immutable=1", uri=True)
+    tmpdir = Path(tempfile.mkdtemp(prefix="evalbind_snap_"))
+    for suffix in ("", "-wal", "-shm"):
+        src = Path(str(p) + suffix)
+        if src.exists():
+            shutil.copy2(src, tmpdir / (p.name + suffix))
+    con = sqlite3.connect(str(tmpdir / p.name), factory=_SnapshotConnection)
+    con._tmpdir = str(tmpdir)
+    return con
 
 
 def schema_version(db_path):

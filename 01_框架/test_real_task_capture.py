@@ -399,6 +399,91 @@ p = call("recall_baseline.py", "--config", ghost_cfg, "--json", "-")
 ok("13l 基线没有评测配置时拒绝（exit 2，不回退 clean_sample.db）",
    p.returncode == 2 and "不读 clean_sample.db" in p.stdout, p.stdout[-300:])
 
+# 14. G1：README 的 init 命令、配置内非空标注、活动 WAL 三者必须真能跑
+readme_text = (ROOT / "05_运行数据" / "recall_eval" / "README.md").read_text(encoding="utf-8-sig")
+init_lines = [ln.strip() for ln in readme_text.splitlines()
+              if "eval_binding.py init" in ln and "tools" in ln]
+ok("14a README 的 init 命令带必填 --db",
+   bool(init_lines) and all("--db" in ln for ln in init_lines), f"lines={init_lines}")
+
+p = call("eval_binding.py", "init")
+ok("14b 缺 --db 时 init 必须失败（exit 2，argparse 报必填）",
+   p.returncode == 2 and "--db" in (p.stdout + p.stderr), (p.stdout + p.stderr)[-300:])
+
+g1_dir = Path(tempfile.mkdtemp(dir=TMPROOT))
+g1_db = make_workdb()
+g1_labels = g1_dir / "labels.jsonl"
+g1_labels.write_text(json.dumps(
+    {"query": "客户合同签完后怎么归档", "relevant_node_ids": [1, 3], "task_type": "archive",
+     "annotator": "tester", "annotated_at": "2026-11-14T10:00:00+08:00"},
+    ensure_ascii=False) + "\n", encoding="utf-8")
+g1_cfg = g1_dir / "evaluation_config.json"
+p = call("eval_binding.py", "init", "--db", g1_db, "--labels", g1_labels, "--out", g1_cfg)
+ok("14c 按 README 修好的 init 命令在临时工作库上成功",
+   p.returncode == 0 and g1_cfg.exists(), (p.stdout + p.stderr)[-300:])
+
+p = call("recall_baseline.py", "--config", g1_cfg)
+ok("14d 配置给了非空标注、省略 --labels/--db 时基线 exit 0 并出指标",
+   p.returncode == 0 and "recall@1 = " in p.stdout and "MRR = " in p.stdout
+   and "Traceback" not in p.stderr,
+   (p.stdout[-400:] + p.stderr[-300:]))
+ok("14e 报告仍写评测集哈希、节点目录指纹、代码 HEAD、配置路径",
+   all(k in p.stdout for k in ("评测集 sha256", "节点目录指纹", "代码 HEAD", "评测配置")),
+   p.stdout[-400:])
+
+# 活动 WAL：写入方不关闭，最新 nodes/runs 只存在于 -wal 里
+wal_dir = Path(tempfile.mkdtemp(dir=TMPROOT))
+wal_db = wal_dir / "wal.db"
+wal_rows = [[1, "合同归档规则", "合同 归档"], [2, "会议行动项整理", "会议 纪要"],
+            [3, "客户退款审批", "客户 退款"]]
+wcon = sqlite3.connect(wal_db)
+wcon.execute("PRAGMA journal_mode=WAL")
+wcon.execute("PRAGMA user_version=10")
+wcon.execute("CREATE TABLE nodes (id INTEGER PRIMARY KEY, title TEXT, trigger TEXT, status TEXT)")
+wcon.execute("CREATE TABLE runs (id INTEGER PRIMARY KEY, query TEXT, path TEXT)")
+wcon.executemany("INSERT INTO nodes (id, title, trigger, status) VALUES (?, ?, ?, 'active')",
+                 wal_rows[:2])
+wcon.execute("INSERT INTO runs (id, query, path) VALUES (1, '客户合同签完后怎么归档', '[1, 2]')")
+wcon.commit()
+wcon.executemany("INSERT INTO nodes (id, title, trigger, status) VALUES (?, ?, ?, 'active')",
+                 wal_rows[2:])
+wcon.execute("INSERT INTO runs (id, query, path) VALUES (2, '开完会后怎么整理行动项', '[2]')")
+wcon.commit()
+wal_files_before = sorted(x.name for x in wal_dir.iterdir())
+wal_hash_before = {n: sha256_file(wal_dir / n) for n in wal_files_before}
+wal_sha = hashlib.sha256(json.dumps(wal_rows, ensure_ascii=False,
+                                    separators=(",", ":")).encode("utf-8")).hexdigest()
+wal_cfg = Path(tempfile.mkdtemp(dir=TMPROOT)) / "evaluation_config.json"
+p = call("eval_binding.py", "init", "--db", wal_db, "--out", wal_cfg)
+wal_data = json.loads(wal_cfg.read_text(encoding="utf-8")) if wal_cfg.exists() else {}
+ok("14f 活动 WAL 下 node_catalog 看到最新 active 节点（3 个，指纹正确）",
+   p.returncode == 0 and wal_data.get("active_node_count") == 3
+   and wal_data.get("node_catalog_sha256") == wal_sha,
+   f"rc={p.returncode} count={wal_data.get('active_node_count')} "
+   f"sha={wal_data.get('node_catalog_sha256')} {p.stdout[-200:]}")
+
+store = make_store()
+wal_rec = record(task_id="RT-WAL-1", source="router", run_id="2", recommended_path=[2],
+                 chosen_path=[2], used_node_ids=[2], db_path=str(wal_db),
+                 node_catalog_sha256=wal_sha)
+wal_file = Path(store) / "rec.json"
+wal_file.write_text(json.dumps(wal_rec, ensure_ascii=False), encoding="utf-8")
+p = call("real_task_capture.py", "add", "--file", wal_file, "--store", store,
+         "--db", wal_db)
+saved = {}
+if p.returncode == 0:
+    lines = (Path(store) / "real_tasks.jsonl").read_text(encoding="utf-8").strip().splitlines()
+    saved = json.loads(lines[-1]) if lines else {}
+ok("14g 活动 WAL 下真实任务能读到最新 run 并核对 run.path",
+   p.returncode == 0 and saved.get("recommended_path") == [2],
+   f"rc={p.returncode} path={saved.get('recommended_path')} {p.stdout[-300:]}")
+
+wal_hash_after = {n: sha256_file(wal_dir / n) for n in sorted(x.name for x in wal_dir.iterdir())}
+ok("14h 活动 WAL 读取后库与辅助文件哈希不变、没多出侧车",
+   wal_hash_after == wal_hash_before,
+   f"before={wal_files_before} after={sorted(wal_hash_after)}")
+wcon.close()
+
 # 10. 新测试已登记进门禁，且期望数与本文件实际项数一致
 total_before_registration = PASS + FAIL
 text = CHECK_ALL.read_text(encoding="utf-8")

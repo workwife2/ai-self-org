@@ -186,7 +186,7 @@ def main(argv=None):
         return EXIT_NO_LABELS
 
     ks = tuple(int(x) for x in str(args.k).split(",") if x.strip())
-    result = measure(vl.read_jsonl(args.labels), db, labels, ks=ks, config=config)
+    result = measure(vl.read_jsonl(labels), db, labels, ks=ks, config=config)
 
     print(f"标注 {result['labeled_queries']} 条，节点池 {result['node_pool']} 个")
     for name, value in result["metrics"].items():

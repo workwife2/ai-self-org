@@ -47,7 +47,8 @@ cd /d D:\ai_自组织\01_版本迭代\自组织_skills_3.0
 set PY=D:\APP\5.2\python\bin\python.exe
 
 rem 1. 先把评测口径绑到真实工作库（会写 evaluation_config.json）
-%PY% tools\eval_binding.py init
+rem    --db 是必填：指向你自己的真实工作库，不要用 clean_sample.db
+%PY% tools\eval_binding.py init --db D:\路径\到你的真实工作库.db
 
 rem 2. 人工往 query_labels.jsonl 里写标注（一行一条，不许脚本生成）
 
