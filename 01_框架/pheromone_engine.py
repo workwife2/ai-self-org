@@ -1012,6 +1012,8 @@ class Engine:
             pool += rest[: max(1, int(p["cand_pool"]) // 3)]
         ids = [n["id"] for n in pool]
         edges = self.store.edge_map(ids)
+        # C1：游走步数不得超过 M-1，否则蚂蚁必然踩满全部候选、票数恒为 1/M，τ 不参与采样
+        walk_steps = max(0, min(int(p["walk_len"]) - 1, len(ids) - 2))
 
         counts = {i: 0.0 for i in ids}
         for _ in range(int(p["ants"])):
@@ -1019,7 +1021,7 @@ class Engine:
             cur = _sample(ids, w0, self.rng)
             seen = [cur]
             counts[cur] += 1.0
-            for _step in range(int(p["walk_len"]) - 1):
+            for _step in range(walk_steps):
                 cand = [i for i in ids if i not in seen] or ids
                 w = []
                 for j in cand:
