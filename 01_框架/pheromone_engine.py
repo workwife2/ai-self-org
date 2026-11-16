@@ -1012,8 +1012,12 @@ class Engine:
             pool += rest[: max(1, int(p["cand_pool"]) // 3)]
         ids = [n["id"] for n in pool]
         edges = self.store.edge_map(ids)
-        # C1：游走步数不得超过 M-1，否则蚂蚁必然踩满全部候选、票数恒为 1/M，τ 不参与采样
-        walk_steps = max(0, min(int(p["walk_len"]) - 1, len(ids) - 2))
+        # C1：步数按 M（相似度>0 的可达候选数）算，不按候选池长度算。
+        # 步数 >= M 会踩到零相似候选（被迫落到它们身上），步数 = M-1 会踩满全部正相似节点
+        # 使票数恒为 1/M，两者都让 τ 失效。M=2 时至少走 1 步，否则只有首步可采样、弱候选被饿死。
+        M = sum(1 for i in ids if sim[i] > 0)
+        walk_steps = 0 if M <= 1 else max(
+            0, min(int(p["walk_len"]) - 1, max(1, M - 2)))
 
         counts = {i: 0.0 for i in ids}
         for _ in range(int(p["ants"])):
