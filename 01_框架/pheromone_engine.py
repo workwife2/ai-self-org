@@ -300,6 +300,11 @@ def _shuffle_counts(counts: dict[int, float], seed: int) -> dict[int, float]:
     return dict(zip(keys, vals))
 
 
+def _walk_tau(pheromone: float, p: dict, sim: float) -> float:
+    """游走转移概率里的信息素因子。P2-05 只动这一处，其余公式不动。"""
+    return pheromone ** p["alpha"]
+
+
 def _sample(items: list[int], weights: list[float], rng: random.Random) -> int:
     total = sum(w for w in weights if w > 0 and math.isfinite(w))
     if total <= 0:
@@ -1029,7 +1034,7 @@ class Engine:
                 cand = [i for i in ids if i not in seen] or ids
                 w = []
                 for j in cand:
-                    tau = by_id[j]["pheromone"] ** p["alpha"]
+                    tau = _walk_tau(by_id[j]["pheromone"], p, sim[j])
                     s = max(sim[j], 1e-6) ** p["beta"]
                     e = 1.0 + edges.get((cur, j), 0.0)
                     w.append(tau * s * (e ** p["gamma"]))
