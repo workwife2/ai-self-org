@@ -1108,6 +1108,11 @@ class Engine:
         验收时要能按来源分开统计，否则「真实信号」和「自造标注」分不开。"""
         run = self.store.get_run(run_id)
         if not run or run["fed"]:
+            # 拒绝也要留痕：否则「谁试过反馈、因为什么被挡」查不到
+            why = "run 不存在" if not run else "该 run 已结算过"
+            self.store.add_event(run_id, None, "feedback_rejected", SCOPE_UNSPECIFIED,
+                                 0.0, f"拒绝：{why}；source={source or 'unspecified'}",
+                                 commit=True)
             return False
         p = self.store.params()
         if score is True:
@@ -1176,6 +1181,18 @@ class Engine:
         except Exception:
             self.store.conn.rollback()
             raise
+        # 改动前权重来自 snap，改动后从库里现读：一条 event 串起「这次反馈动了哪些节点」
+        before_nodes = json.loads(snap).get("nodes", {})
+        changes = []
+        for nid in path:
+            node = self.store.get_node(nid)
+            old = before_nodes.get(str(nid))
+            if node and old and abs(float(old[0]) - float(node["pheromone"])) > 1e-12:
+                changes.append(f"{nid}:{float(old[0]):.4f}->{float(node['pheromone']):.4f}")
+        self.store.add_event(
+            run_id, None, "feedback_applied", SCOPE_UNSPECIFIED, s,
+            f"score={s:g} src={source or 'unspecified'} used={sorted(used)} "
+            f"changed={len(changes)} {' '.join(changes)}", commit=True)
         return True
 
     def undo_feedback(self, run_id: int) -> dict:
