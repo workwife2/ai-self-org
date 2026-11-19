@@ -718,11 +718,12 @@ class Store:
             "SELECT * FROM run_steps WHERE run_id=? ORDER BY step_index", (run_id,)).fetchall()]
 
     def mark_run_fed(self, run_id: int, score: float, scope: str = "unspecified",
-                     used_ids: Optional[list] = None) -> None:
+                     used_ids: Optional[list] = None, commit: bool = True) -> None:
         self.conn.execute(
             "UPDATE runs SET fed=1, score=?, feedback_scope=?, used_ids=? WHERE id=?",
             (score, scope, json.dumps(sorted(int(i) for i in used_ids or [])), run_id))
-        self.conn.commit()
+        if commit:
+            self.conn.commit()
 
     def log_tool_call(self, run_id: Optional[int], node_id: int, tool: str,
                       ok: bool, detail: str, status: str = "pending") -> int:
@@ -1100,7 +1101,8 @@ class Engine:
         return {"v": 1, "nodes": nodes, "edges": edges}
 
     def record_feedback(self, run_id: int, score, used_ids: Optional[list] = None,
-                        source: str = "", used_all: bool = False) -> bool:
+                        source: str = "", used_all: bool = False,
+                        trace: bool = True) -> bool:
         """used_ids: 本次真正被用上的节点；used_all: 明确整条路径都算用上。
         两者都没给 = 不知道该奖励谁：不碰任何权重，只记反馈与事件。
         猜出来的奖励比不奖励更坏，它把搭便车固化进信息素。
@@ -1109,10 +1111,18 @@ class Engine:
         run = self.store.get_run(run_id)
         if not run or run["fed"]:
             # 拒绝也要留痕：否则「谁试过反馈、因为什么被挡」查不到
-            why = "run 不存在" if not run else "该 run 已结算过"
-            self.store.add_event(run_id, None, "feedback_rejected", SCOPE_UNSPECIFIED,
-                                 0.0, f"拒绝：{why}；source={source or 'unspecified'}",
-                                 commit=True)
+            sc = (source or SCOPE_UNSPECIFIED).strip() or SCOPE_UNSPECIFIED
+            try:
+                raw_score = float(score)
+            except (TypeError, ValueError):
+                raw_score = str(score)
+            self.store.add_event(
+                None if not run else run_id, None, "feedback_rejected", sc, 0.0,
+                json.dumps({"v": 1, "score": raw_score, "source": sc,
+                            "requested_run_id": run_id,
+                            "reason": "run_not_found" if not run else "already_fed"},
+                           ensure_ascii=False, separators=(",", ":")),
+                commit=True, limit=2000)
             return False
         p = self.store.params()
         if score is True:
@@ -1142,8 +1152,14 @@ class Engine:
             self.store.save_snapshot(run_id, snap, commit=False)
             if used is None or not used:
                 why = "未提供使用信息" if used is None else "确认无节点被使用"
-                self.store.add_event(run_id, None, "no_used_signal", scope, 0.0,
-                                     f"{why}，权重未更新", commit=False)
+                self.store.add_event(
+                    run_id, None, "no_used_signal", scope, 0.0,
+                    json.dumps({"v": 1, "score": s, "source": scope,
+                                "used_ids": [], "used_all": bool(used_all),
+                                "reason": why, "changed": [], "changed_count": 0,
+                                "truncated": False},
+                               ensure_ascii=False, separators=(",", ":")),
+                    commit=False, limit=2000)
                 self.store.mark_run_fed(run_id, s, scope, used_ids=[])
                 return True
             for pos, nid in enumerate(path):
@@ -1176,23 +1192,32 @@ class Engine:
                     d = 0.0
                 if d:
                     self.store.bump_edge(a, b, d, commit=False)
-            self.store.mark_run_fed(run_id, s, (source or "unspecified").strip() or "unspecified",
-                                    used_ids=sorted(used))
+            self.store.mark_run_fed(run_id, s, scope, used_ids=sorted(used),
+                                    commit=False)
+            # trace=False 用于调用方自己已记账的路径（pick 回填的 pick_batch），避免同一动作两笔账
+            if trace:
+                # 改动前权重来自 snap，改动后从库里现读：一条 event 串起「这次反馈动了哪些节点」
+                before_nodes = json.loads(snap).get("nodes", {})
+                changes = []
+                for nid in path:
+                    node = self.store.get_node(nid)
+                    old = before_nodes.get(str(nid))
+                    if node and old and abs(float(old[0]) - float(node["pheromone"])) > 1e-12:
+                        changes.append({"node_id": int(nid),
+                                        "from": round(float(old[0]), 6),
+                                        "to": round(float(node["pheromone"]), 6)})
+                self.store.add_event(
+                    run_id, None, "feedback_applied", scope, s,
+                    json.dumps({"v": 1, "score": s, "source": scope,
+                                "used_ids": sorted(used), "used_all": bool(used_all),
+                                "changed": changes[:50], "changed_count": len(changes),
+                                "truncated": len(changes) > 50},
+                               ensure_ascii=False, separators=(",", ":")),
+                    commit=False, limit=2000)
+            self.store.conn.commit()
         except Exception:
             self.store.conn.rollback()
             raise
-        # 改动前权重来自 snap，改动后从库里现读：一条 event 串起「这次反馈动了哪些节点」
-        before_nodes = json.loads(snap).get("nodes", {})
-        changes = []
-        for nid in path:
-            node = self.store.get_node(nid)
-            old = before_nodes.get(str(nid))
-            if node and old and abs(float(old[0]) - float(node["pheromone"])) > 1e-12:
-                changes.append(f"{nid}:{float(old[0]):.4f}->{float(node['pheromone']):.4f}")
-        self.store.add_event(
-            run_id, None, "feedback_applied", SCOPE_UNSPECIFIED, s,
-            f"score={s:g} src={source or 'unspecified'} used={sorted(used)} "
-            f"changed={len(changes)} {' '.join(changes)}", commit=True)
         return True
 
     def undo_feedback(self, run_id: int) -> dict:
@@ -2047,7 +2072,8 @@ def cmd_feedback_from_pick(args, store, eng) -> int:
         run_id = store.log_run(item.get("query", ""), shown, [0.0] * len(shown),
                                len(shown), float(store.params()["eps"]), False,
                                [], pool=shown)
-        ok = eng.record_feedback(run_id, PICK_SCORE, used_ids=used, source=SCOPE_USER)
+        ok = eng.record_feedback(run_id, PICK_SCORE, used_ids=used,
+                                 source=SCOPE_USER, trace=False)
         store.add_event(run_id, None, "pick_batch", SCOPE_USER, PICK_SCORE,
                         f"idx={i} pick={pick} credit={len(used)} map={sha}")
         if not ok:

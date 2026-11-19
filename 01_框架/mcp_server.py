@@ -197,17 +197,35 @@ def create_server(db_path: Path, *, allow_context_read: bool = False,
     def record_feedback(run_id: int, score: float, used_ids: list[int],
                         source: str = pe.SCOPE_MCP) -> dict[str, Any]:
         if not allow_feedback:
+            print(f"[f2-reject] permission_denied source={source} run={run_id}",
+                  file=sys.stderr)
             _fail("PERMISSION_DENIED", "服务未启用 feedback 权限")
         if source not in (pe.SCOPE_MCP, pe.SCOPE_USER, pe.SCOPE_TOOL):
+            print(f"[f2-reject] invalid_source source={source} run={run_id}",
+                  file=sys.stderr)
             _fail("INVALID_SOURCE", "只允许 mcp/user/tool")
         st = store()
         try:
             run = st.get_run(run_id)
             if not run:
+                st.add_event(
+                    None, None, "feedback_rejected", source, 0.0,
+                    json.dumps({"v": 1, "score": score, "source": source,
+                                "requested_run_id": run_id,
+                                "reason": "run_not_found"},
+                               ensure_ascii=False, separators=(",", ":")),
+                    limit=2000)
                 _fail("RUN_NOT_FOUND", f"run#{run_id} 不存在")
             path = {int(x) for x in json.loads(run.get("path") or "[]")}
             outside = sorted(set(int(x) for x in used_ids) - path)
             if outside:
+                st.add_event(
+                    run_id, None, "feedback_rejected", source, 0.0,
+                    json.dumps({"v": 1, "score": score, "source": source,
+                                "requested_run_id": run_id,
+                                "reason": "node_not_in_run"},
+                               ensure_ascii=False, separators=(",", ":")),
+                    limit=2000)
                 _fail("NODE_NOT_IN_RUN", f"used_ids 不在该路径中：{outside}")
             ok = pe.Engine(st).record_feedback(
                 run_id, score, used_ids=[int(x) for x in used_ids], source=source)
