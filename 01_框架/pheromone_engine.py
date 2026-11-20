@@ -51,6 +51,18 @@ RUN_VERIFIED_BY = ("user", "tool", "fact", "none")
 RUN_STEP_VALIDATIONS = ("success", "partial", "failed", "unknown")
 SUMMARY_MAX = 200
 
+# F2 反馈准入守卫：拒绝只返回固定码，业务状态与 schema 一律不动
+F2_OUTCOME_UNSETTLED = "F2_FEEDBACK_OUTCOME_UNSETTLED"
+F2_SNAPSHOT_TABLE_MISSING = "F2_FEEDBACK_SNAPSHOT_TABLE_MISSING"
+F2_USED_ID_OUTSIDE_PATH = "F2_FEEDBACK_USED_ID_OUTSIDE_PATH"
+F2_ALREADY_APPLIED = "F2_FEEDBACK_ALREADY_APPLIED"
+
+
+class FeedbackGuardError(RuntimeError):
+    def __init__(self, code: str, message: str = ""):
+        self.code = code
+        super().__init__(f"{code}: {message}" if message else code)
+
 # 工具调用显式状态：唯一状态来源，detail 只作审计文本
 TOOL_STATUSES = ("pending", "running", "success", "failed", "denied", "expired")
 
@@ -359,7 +371,16 @@ class Store:
             # WAL：读写不互斥，进程被杀也不留半截事务；:memory: 会静默返回 memory
             self.conn.execute("PRAGMA journal_mode=WAL")
             self.conn.execute("PRAGMA synchronous=NORMAL")
+            fresh = self.conn.execute(
+                "SELECT COUNT(*) FROM sqlite_master WHERE type='table'"
+            ).fetchone()[0] == 0
             self.conn.executescript(SCHEMA)
+            # 新库自带快照表；已有旧库不自动迁移，反馈前必须单独走迁移
+            if fresh:
+                self.conn.execute(
+                    "CREATE TABLE IF NOT EXISTS feedback_snapshots ("
+                    "run_id INTEGER PRIMARY KEY, payload TEXT NOT NULL,"
+                    " created_at REAL NOT NULL)")
             self._migrate()
             for k, v in DEFAULT_PARAMS.items():
                 self.conn.execute(
@@ -898,11 +919,17 @@ class Store:
             self.conn.commit()
         return int(cur.lastrowid)
 
+    def has_snapshot_table(self) -> bool:
+        row = self.conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table'"
+            " AND name='feedback_snapshots'").fetchone()
+        return row is not None
+
     def save_snapshot(self, run_id: int, payload: str, commit: bool = True) -> None:
-        # 惰性建表：没人真喂反馈就不动库，主库指纹保持基线
-        self.conn.execute(
-            "CREATE TABLE IF NOT EXISTS feedback_snapshots ("
-            "run_id INTEGER PRIMARY KEY, payload TEXT NOT NULL, created_at REAL NOT NULL)")
+        # 缺表就拒绝：反馈路径上不得建表，schema 变化必须走迁移
+        if not self.has_snapshot_table():
+            raise FeedbackGuardError(
+                F2_SNAPSHOT_TABLE_MISSING, "目标库没有 feedback_snapshots 表")
         self.conn.execute(
             "INSERT INTO feedback_snapshots(run_id, payload, created_at) VALUES (?, ?, ?)"
             " ON CONFLICT(run_id) DO UPDATE SET payload=excluded.payload,"
@@ -912,9 +939,8 @@ class Store:
             self.conn.commit()
 
     def get_snapshot(self, run_id: int) -> Optional[str]:
-        self.conn.execute(
-            "CREATE TABLE IF NOT EXISTS feedback_snapshots ("
-            "run_id INTEGER PRIMARY KEY, payload TEXT NOT NULL, created_at REAL NOT NULL)")
+        if not self.has_snapshot_table():
+            return None
         row = self.conn.execute(
             "SELECT payload FROM feedback_snapshots WHERE run_id=?", (run_id,)).fetchone()
         return row["payload"] if row else None
@@ -1100,9 +1126,30 @@ class Engine:
         edges = [[a, b, emap.get((a, b))] for a, b in zip(path, path[1:])]
         return {"v": 1, "nodes": nodes, "edges": edges}
 
+    def _require_feedback_allowed(self, run_id: int, run: dict,
+                                  used_ids: Optional[list]) -> None:
+        """F2 准入守卫：结算、检查点、快照表、路径范围四项，拒绝不动任何业务状态。"""
+        outcome = (run.get("outcome") or "unknown").strip()
+        verified_by = (run.get("verified_by") or "none").strip()
+        if outcome == "unknown" or verified_by == "none":
+            raise FeedbackGuardError(
+                F2_OUTCOME_UNSETTLED,
+                f"run#{run_id} outcome={outcome} verified_by={verified_by}")
+        if not self.store.list_run_steps(run_id):
+            raise FeedbackGuardError(
+                F2_OUTCOME_UNSETTLED, f"run#{run_id} 没有检查点")
+        if not self.store.has_snapshot_table():
+            raise FeedbackGuardError(F2_SNAPSHOT_TABLE_MISSING)
+        if used_ids is not None:
+            path = {int(x) for x in json.loads(run.get("path") or "[]")}
+            outside = sorted({int(i) for i in used_ids} - path)
+            if outside:
+                raise FeedbackGuardError(
+                    F2_USED_ID_OUTSIDE_PATH, f"used_ids 不在路径中：{outside}")
+
     def record_feedback(self, run_id: int, score, used_ids: Optional[list] = None,
                         source: str = "", used_all: bool = False,
-                        trace: bool = True) -> bool:
+                        trace: bool = True, strict: bool = False) -> bool:
         """used_ids: 本次真正被用上的节点；used_all: 明确整条路径都算用上。
         两者都没给 = 不知道该奖励谁：不碰任何权重，只记反馈与事件。
         猜出来的奖励比不奖励更坏，它把搭便车固化进信息素。
@@ -1123,6 +1170,30 @@ class Engine:
                             "reason": "run_not_found" if not run else "already_fed"},
                            ensure_ascii=False, separators=(",", ":")),
                 commit=True, limit=2000)
+            if strict and run:
+                raise FeedbackGuardError(F2_ALREADY_APPLIED,
+                                         f"run#{run_id} 已反馈过")
+            return False
+        try:
+            self._require_feedback_allowed(run_id, run, used_ids)
+        except FeedbackGuardError as ex:
+            # 结算/检查点/快照表/路径范围拒绝也要留痕，否则「谁试过反馈、
+            # 被哪条守卫挡下」查不到；拒绝本身不动任何业务状态。
+            sc = (source or SCOPE_UNSPECIFIED).strip() or SCOPE_UNSPECIFIED
+            try:
+                raw_score = float(score)
+            except (TypeError, ValueError):
+                raw_score = str(score)
+            self.store.add_event(
+                run_id, None, "feedback_rejected", sc, 0.0,
+                json.dumps({"v": 1, "score": raw_score, "source": sc,
+                            "requested_run_id": run_id,
+                            "reason": getattr(ex, "code", None) or "guard_rejected",
+                            "message": str(ex)},
+                           ensure_ascii=False, separators=(",", ":")),
+                commit=True, limit=2000)
+            if strict:
+                raise
             return False
         p = self.store.params()
         if score is True:
@@ -2072,6 +2143,10 @@ def cmd_feedback_from_pick(args, store, eng) -> int:
         run_id = store.log_run(item.get("query", ""), shown, [0.0] * len(shown),
                                len(shown), float(store.params()["eps"]), False,
                                [], pool=shown)
+        store.add_run_step(run_id, 1, node_ids=used,
+                           input_summary=item.get("query", ""),
+                           output_summary=f"pick={pick}", validation="success")
+        store.set_run_outcome(run_id, "success", "user")
         ok = eng.record_feedback(run_id, PICK_SCORE, used_ids=used,
                                  source=SCOPE_USER, trace=False)
         store.add_event(run_id, None, "pick_batch", SCOPE_USER, PICK_SCORE,

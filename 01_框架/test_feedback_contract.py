@@ -44,6 +44,8 @@ def unchanged(before, after):
 def make_run(st, n=3, seed_ids=True):
     ids = [st.add_node(f"节点{i}", f"触发{i}", body=f"正文{i}") for i in range(n)]
     rid = st.log_run("测试查询", ids, [0.5, 0.4, 0.3][:n], n, 0.0, False)
+    st.add_run_step(rid, 1, node_ids=ids)
+    st.set_run_outcome(rid, "success", "user")
     return ids, rid
 
 

@@ -85,6 +85,8 @@ def main():
               len(st.list_events(rid)) == 0 if rid else False)
 
         # ---- 3 end：四维打分与权重 ----
+        st.add_run_step(rid, 1, node_ids=path)
+        st.set_run_outcome(rid, "success", "user")
         before = snap(st)
         c, out = run(AUTOLOG, db, "end", rid, "--used", "all",
                      "--rework", "no", "--tool", "ok", "--adopt", "yes")
@@ -146,6 +148,9 @@ def main():
               undo_ev[0]["detail"][:80] if undo_ev else "-")
 
         # ---- 7 撤销后能重填 ----
+        # undo 会清掉结算与检查点，重填前按契约重新结算
+        st.add_run_step(rid, 1, node_ids=path)
+        st.set_run_outcome(rid, "success", "user")
         c, out = run(AUTOLOG, db, "end", rid, "--used", "all",
                      "--rework", "no", "--tool", "ok", "--adopt", "yes")
         check("重填：撤销后可以再次 end，退出码 0", c == 0, out.strip()[:120])

@@ -62,6 +62,8 @@ def snap(st, ids):
 
 def make_run(st, path, q="测试查询"):
     rid = st.log_run(q, path, [1.0] * len(path), len(path), 0.25, 0, 1)
+    st.add_run_step(rid, 1, node_ids=path)
+    st.set_run_outcome(rid, "success", "user")
     return rid
 
 
@@ -175,6 +177,11 @@ def main():
         st9.close()
         c0, o0 = cli(db9, "route", "测试 关键词")
         rid9 = 1
+        st9b = m.Store(db9)
+        p9 = json.loads(st9b.get_run(rid9)["path"])
+        st9b.add_run_step(rid9, 1, node_ids=p9)
+        st9b.set_run_outcome(rid9, "success", "user")
+        st9b.close()
         c1, o1 = cli(db9, "feedback", "--run", rid9, "--score", "1.0", "--used", "all")
         check("CLI 前置：反馈成功", c1 == 0, o1.strip()[:80])
         c2, o2 = cli(db9, "undo-feedback", "--run", rid9)

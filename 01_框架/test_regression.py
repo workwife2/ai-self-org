@@ -16,6 +16,7 @@ except Exception:
     pass
 
 import tempfile
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ENGINE = os.path.join(HERE, "pheromone_engine.py")
@@ -62,6 +63,27 @@ def route_path(cli, query, k=5):
     return rid, path, out
 
 
+def settle(cli, rid, outcome="success", by="user"):
+    """夹具：反馈准入要求 run 已结算且有检查点；CLI 无对应命令，按库表直接落。"""
+    conn = sqlite3.connect(cli.db)
+    try:
+        n = conn.execute("SELECT COUNT(*) FROM run_steps WHERE run_id=?",
+                         (rid,)).fetchone()[0]
+        if n == 0:
+            conn.execute(
+                "INSERT INTO run_steps(run_id, step_index, node_ids, tool_call_ids,"
+                " input_summary, output_summary, validation, error, created_at)"
+                " VALUES (?, 1, '[]', '[]', '', '', 'success', '', ?)",
+                (rid, time.time()))
+        cur = conn.execute("SELECT outcome FROM runs WHERE id=?", (rid,)).fetchone()
+        if cur[0] == "unknown":
+            conn.execute("UPDATE runs SET outcome=?, verified_by=? WHERE id=?",
+                         (outcome, by, rid))
+        conn.commit()
+    finally:
+        conn.close()
+
+
 def main():
     tmp = tempfile.mkdtemp(prefix="reg_")
     db = os.path.join(tmp, "reg.db")
@@ -73,6 +95,7 @@ def main():
         rid, path, out = route_path(cli, "做完项目复盘")
         check("成功: 路由命中并生成 run", rid is not None and len(path) >= 2,
               f"run={rid} path={path}")
+        settle(cli, rid)
         before = {n: cli.one("SELECT pheromone FROM nodes WHERE id=?", (n,)) for n in path}
         code, out = cli("feedback", "--run", rid, "--score", 1.0, "--used", " ".join(map(str, path)))
         after = {n: cli.one("SELECT pheromone FROM nodes WHERE id=?", (n,)) for n in path}
@@ -84,6 +107,7 @@ def main():
         # ---------- 2 失败反馈：权重下降且 times_bad 增加 ----------
         rid2, path2, _ = route_path(cli, "做完项目复盘")
         node0 = path2[0]
+        settle(cli, rid2)
         tau_before = cli.one("SELECT pheromone FROM nodes WHERE id=?", (node0,))
         bad_before = cli.one("SELECT times_bad FROM nodes WHERE id=?", (node0,))
         code, out = cli("feedback", "--run", rid2, "--score", 0.0, "--used", str(node0))
@@ -97,6 +121,7 @@ def main():
 
         # ---------- 3 重复反馈：幂等，权重不再变 ----------
         rid3, path3, _ = route_path(cli, "做完项目复盘")
+        settle(cli, rid3)
         cli("feedback", "--run", rid3, "--score", 0.8, "--used", str(path3[0]))
         t1 = cli.one("SELECT pheromone FROM nodes WHERE id=?", (path3[0],))
         code, out = cli("feedback", "--run", rid3, "--score", 0.8, "--used", str(path3[0]))

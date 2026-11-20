@@ -227,8 +227,13 @@ def create_server(db_path: Path, *, allow_context_read: bool = False,
                                ensure_ascii=False, separators=(",", ":")),
                     limit=2000)
                 _fail("NODE_NOT_IN_RUN", f"used_ids 不在该路径中：{outside}")
-            ok = pe.Engine(st).record_feedback(
-                run_id, score, used_ids=[int(x) for x in used_ids], source=source)
+            try:
+                ok = pe.Engine(st).record_feedback(
+                    run_id, score, used_ids=[int(x) for x in used_ids],
+                    source=source, strict=True)
+            except pe.FeedbackGuardError as exc:
+                print(f"[f2-reject] {exc.code} run={run_id}", file=sys.stderr)
+                _fail(exc.code, str(exc))
             if not ok:
                 _fail("FEEDBACK_REJECTED", "run 不存在或已经反馈")
             return {"ok": True, "run_id": run_id,
