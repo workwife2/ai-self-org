@@ -23,6 +23,8 @@ import gzip
 import hashlib
 import json
 import random
+import shutil
+import sqlite3
 import statistics
 import sys
 import tempfile
@@ -40,6 +42,7 @@ import credit_assignment_study as cas  # noqa: E402
 # 冻结协议的本地副本：门禁只用这份，不依赖 3.19 目录是否存在。
 PROTOCOL_PATH = ROOT / "05_运行数据" / "P3-02B_protocol_frozen.json"
 PROTOCOL_SHA256 = "a40c6855a00f2f801a7031e63ef338b8bc5885f33a1764910089f6ee0ec8b128"
+FREEZE_DB = ROOT.parent / "自组织_skills_4.0" / "snapshots" / "2026-11-17_freeze_3.0" / "active_workspace.db"
 
 
 def protocol_sha256(path=None) -> str:
@@ -672,20 +675,52 @@ def evaluate(summary: dict, batches: list) -> dict:
 
 # ------------------------------------------------------------------ 等价性
 
+def _fixture_db(dest: Path) -> Path:
+    """从冻结快照复制一份库，只清业务表行，保留 11 表 schema 与 feedback_snapshots 表本身。"""
+    if not FREEZE_DB.exists():
+        raise FileNotFoundError(f"冻结快照不存在：{FREEZE_DB}")
+    shutil.copy2(FREEZE_DB, dest)
+    for suffix in ("-wal", "-shm"):
+        side = Path(str(dest) + suffix)
+        if side.exists():
+            side.unlink()
+    conn = sqlite3.connect(str(dest))
+    try:
+        tables = [r[0] for r in conn.execute(
+            "SELECT name FROM sqlite_master WHERE type='table'"
+            " AND name NOT LIKE 'sqlite_%'").fetchall()]
+        for t in tables:
+            conn.execute(f'DELETE FROM "{t}"')
+        has_seq = conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table'"
+            " AND name='sqlite_sequence'").fetchone()
+        if has_seq:
+            conn.execute("DELETE FROM sqlite_sequence")
+        conn.commit()
+    finally:
+        conn.close()
+    return dest
+
+
 def equivalence_check(seed: int = 0, rep: int = 0) -> dict:
     """仿真器 vs 真实 record_feedback 逐项比对：信息素、改写次数、边权、检索排序。"""
     runs = build_runs(seed, rep)
     probe = SHARED_TEXT
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
-        real = Store(Path(d) / "real.db")
+        real = Store(_fixture_db(Path(d) / "real.db"))
         for nid in ALL_NODES:
             real.add_node(f"节点{nid}", SHARED_TEXT, body=SHARED_TEXT)
         eng = Engine(real, seed=7)
         prod_changes = {n: 0 for n in ALL_NODES}
         eligible = [r for r in runs
-                    if r["used_ids"] is not None and r["outcome"] in cas.OUTCOME_SCORE]
+                    if r["used_ids"] and r["outcome"] in cas.OUTCOME_SCORE]
         for run in eligible:
             rid = real.log_run(probe, list(run["path"]), [], len(ALL_NODES), 0.25, False)
+            validation = VALIDATION_BY_OUTCOME[run["outcome"]]
+            error = "" if run["outcome"] == "success" else f"F2-03 fixture outcome={run['outcome']}"
+            real.add_run_step(rid, 1, node_ids=[run["core"]],
+                              validation=validation, error=error)
+            real.set_run_outcome(rid, run["outcome"], "fact")
             before = {n: real.get_node(n)["pheromone"] for n in run["path"]}
             eng.record_feedback(rid, cas.OUTCOME_SCORE[run["outcome"]],
                                 used_ids=list(run["used_ids"]))
