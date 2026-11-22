@@ -22,6 +22,7 @@ import argparse
 import gzip
 import hashlib
 import json
+import os
 import random
 import shutil
 import sqlite3
@@ -42,7 +43,8 @@ import credit_assignment_study as cas  # noqa: E402
 # 冻结协议的本地副本：门禁只用这份，不依赖 3.19 目录是否存在。
 PROTOCOL_PATH = ROOT / "05_运行数据" / "P3-02B_protocol_frozen.json"
 PROTOCOL_SHA256 = "a40c6855a00f2f801a7031e63ef338b8bc5885f33a1764910089f6ee0ec8b128"
-FREEZE_DB = ROOT.parent / "自组织_skills_4.0" / "snapshots" / "2026-11-17_freeze_3.0" / "active_workspace.db"
+DEFAULT_FREEZE_DB = ROOT.parent / "自组织_skills_4.0" / "snapshots" / "2026-11-17_freeze_3.0" / "active_workspace.db"
+FREEZE_DB = Path(os.environ.get("SELF_ORG_FREEZE_DB", str(DEFAULT_FREEZE_DB))).expanduser()
 
 
 def protocol_sha256(path=None) -> str:
