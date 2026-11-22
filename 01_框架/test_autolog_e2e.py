@@ -159,6 +159,8 @@ def main():
         # ---- 7b 四维算术：三个非平凡取值同时出现 ----
         c, out = run(AUTOLOG, db, "begin", "文档校对和编码转换")
         rid3 = parse_run(out)
+        st.add_run_step(rid3, 1, node_ids=json.loads(st.get_run(rid3)["path"]))
+        st.set_run_outcome(rid3, "success", "user")
         c, out = run(AUTOLOG, db, "end", rid3, "--used", "all",
                      "--rework", "yes", "--tool", "ok,fail", "--adopt", "unknown")
         exp3 = 0.40 * 0.0 + 0.25 * 0.5 + 0.15 * 0.5 + 0.20 * 1.0
@@ -174,6 +176,8 @@ def main():
         path2 = json.loads(st.get_run(rid2)["path"]) if rid2 else []
         outside_id = [i for i in before[0] if i not in path2][0]
         used_mix = [path2[0], outside_id]
+        st.add_run_step(rid2, 1, node_ids=path2)
+        st.set_run_outcome(rid2, "success", "user")
         c, out = run(AUTOLOG, db, "end", rid2, "--used", ",".join(map(str, used_mix)),
                      "--rework", "yes", "--tool", "ok", "--adopt", "no")
         exp2 = 0.40 * 0.0 + 0.25 * 1.0 + 0.15 * 0.0 + 0.20 * 0.5

@@ -102,7 +102,8 @@ def cmd_end(args):
               f"used={len(used)} outside={len(outside)} note={args.note}")
     store.add_event(args.run, None, "autolog", SCOPE_AUTOLOG, score, detail, commit=False)
 
-    ok = eng.record_feedback(args.run, score, used_ids=used, source=SCOPE_AUTOLOG)
+    in_path = [u for u in used if u in path]
+    ok = eng.record_feedback(args.run, score, used_ids=in_path, source=SCOPE_AUTOLOG)
     if not ok:
         store.conn.rollback()
         _out("回填被拒：该 run 已被反馈过")
