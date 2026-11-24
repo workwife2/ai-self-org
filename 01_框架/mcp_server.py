@@ -88,7 +88,9 @@ def _node_public(node: dict, score: float = 0.0,
 
 def create_server(db_path: Path, *, allow_context_read: bool = False,
                   allow_feedback: bool = False,
-                  allow_file_read: bool = False, seed: int | None = None) -> MCPServer:
+                  allow_file_read: bool = False,
+                  allow_learning_write: bool = False,
+                  seed: int | None = None) -> MCPServer:
     db_path = db_path.resolve()
     validate_workspace(db_path)
     server = MCPServer(
@@ -243,6 +245,38 @@ def create_server(db_path: Path, *, allow_context_read: bool = False,
             st.close()
 
     @server.tool(
+        name="record_task_outcome",
+        description=(
+            "Record the final outcome of a run and, for success/failed, apply "
+            "pheromone feedback in one transaction. Requires --allow-learning-write."
+        ),
+        structured_output=True,
+    )
+    def record_task_outcome(run_id: int, outcome: str, verified_by: str,
+                            evidence: str = "",
+                            used_ids: list[int] | None = None,
+                            duration_ms: int | None = None,
+                            corrections: int | None = None) -> dict[str, Any]:
+        if not allow_learning_write:
+            _fail("PERMISSION_DENIED",
+                  "服务未启用学习写入权限（--allow-learning-write）")
+        st = store()
+        try:
+            try:
+                return pe.Engine(st, seed=seed).record_task_outcome(
+                    run_id, outcome, verified_by, evidence=evidence,
+                    used_ids=used_ids, duration_ms=duration_ms,
+                    corrections=corrections, source=pe.SCOPE_MCP)
+            except LookupError as exc:
+                _fail("RUN_NOT_FOUND", str(exc))
+            except ValueError as exc:
+                _fail("INVALID_ARGUMENT", str(exc))
+            except pe.FeedbackGuardError as exc:
+                _fail(exc.code, str(exc))
+        finally:
+            st.close()
+
+    @server.tool(
         name="task_read_file",
         description="Read one UTF-8 file inside the workspace sandbox.",
         structured_output=True,
@@ -323,6 +357,7 @@ def create_server(db_path: Path, *, allow_context_read: bool = False,
                 "context_read": allow_context_read,
                 "feedback": allow_feedback,
                 "file_read": allow_file_read,
+                "learning_write": allow_learning_write,
                 "default_profile": "metadata_and_audit_only",
             },
             "tool_statuses": list(pe.TOOL_STATUSES),
@@ -337,6 +372,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--allow-context-read", action="store_true")
     parser.add_argument("--allow-feedback", action="store_true")
     parser.add_argument("--allow-file-read", action="store_true")
+    parser.add_argument("--allow-learning-write", action="store_true",
+                        help="允许 record_task_outcome 落定结果并更新信息素权重")
     parser.add_argument("--seed", type=int, default=None)
     return parser
 
@@ -349,6 +386,7 @@ def main(argv: list[str] | None = None) -> int:
             allow_context_read=args.allow_context_read,
             allow_feedback=args.allow_feedback,
             allow_file_read=args.allow_file_read,
+            allow_learning_write=args.allow_learning_write,
             seed=args.seed,
         )
     except ToolError as exc:

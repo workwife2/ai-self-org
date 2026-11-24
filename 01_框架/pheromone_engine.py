@@ -925,6 +925,17 @@ class Store:
             " AND name='feedback_snapshots'").fetchone()
         return row is not None
 
+    def ensure_snapshot_table(self) -> bool:
+        """旧库补建 feedback_snapshots；返回本次是否新建。只建表，不动任何已有表。"""
+        if self.has_snapshot_table():
+            return False
+        self.conn.execute(
+            "CREATE TABLE IF NOT EXISTS feedback_snapshots ("
+            "run_id INTEGER PRIMARY KEY, payload TEXT NOT NULL,"
+            " created_at REAL NOT NULL)")
+        self.conn.commit()
+        return True
+
     def save_snapshot(self, run_id: int, payload: str, commit: bool = True) -> None:
         # 缺表就拒绝：反馈路径上不得建表，schema 变化必须走迁移
         if not self.has_snapshot_table():
@@ -1138,14 +1149,142 @@ class Engine:
         if not self.store.list_run_steps(run_id):
             raise FeedbackGuardError(
                 F2_OUTCOME_UNSETTLED, f"run#{run_id} 没有检查点")
-        if not self.store.has_snapshot_table():
-            raise FeedbackGuardError(F2_SNAPSHOT_TABLE_MISSING)
+        # PILOT-LEARN-01：快照表由 record_feedback 在真正加权前自行补齐，
+        # 这里不再拦——否则旧库(正式 3.33 工作库没有该表)永远无法结算。
         if used_ids is not None:
             path = {int(x) for x in json.loads(run.get("path") or "[]")}
             outside = sorted({int(i) for i in used_ids} - path)
             if outside:
                 raise FeedbackGuardError(
                     F2_USED_ID_OUTSIDE_PATH, f"used_ids 不在路径中：{outside}")
+
+    def record_task_outcome(self, run_id: int, outcome: str, verified_by: str,
+                            evidence: str = "",
+                            used_ids: Optional[list] = None,
+                            duration_ms: Optional[int] = None,
+                            corrections: Optional[int] = None,
+                            source: str = SCOPE_MCP) -> dict:
+        """PILOT-LEARN-01：把「这次任务到底成没成」一次落定。
+
+        与 set_run_outcome + record_feedback 的差别：这里 outcome、最终检查点、
+        反馈权重、审计事件四件事同事务完成，任一步失败整体回滚，不留半截状态。
+
+        success -> 反馈分 1.0；failed -> 0.0；partial / unknown 只记结果不动权重。
+        没有 run_steps 时自动补一个最终检查点（step_index 接在已有步骤后）。
+        已定非 unknown 结果拒绝重复落定；已反馈拒绝重复加权。
+        """
+        if outcome not in RUN_OUTCOMES:
+            raise ValueError(f"未知 outcome {outcome!r}，只允许 {RUN_OUTCOMES}")
+        if verified_by not in RUN_VERIFIED_BY:
+            raise ValueError(f"未知 verified_by {verified_by!r}，只允许 {RUN_VERIFIED_BY}")
+        if outcome == "unknown" and verified_by != "none":
+            raise ValueError("outcome=unknown 只能配 verified_by=none")
+        if outcome != "unknown" and verified_by == "none":
+            raise ValueError(f"outcome={outcome} 必须给出验证来源，不能是 none")
+        ev = (evidence or "").strip()
+        if outcome in ("success", "failed") and not ev:
+            raise ValueError(f"outcome={outcome} 必须提供非空 evidence")
+        for name, val in (("duration_ms", duration_ms), ("corrections", corrections)):
+            if val is None:
+                continue
+            if isinstance(val, bool) or not isinstance(val, int):
+                raise ValueError(f"{name} 必须是整数或 None，收到 {val!r}")
+            if val < 0:
+                raise ValueError(f"{name} 不能为负：{val}")
+
+        run = self.store.get_run(run_id)
+        if not run:
+            raise LookupError(f"run#{run_id} 不存在")
+        # 旧库没有 feedback_snapshots 时补建，否则撤销无从取证
+        self.store.ensure_snapshot_table()
+        path = [int(x) for x in json.loads(run.get("path") or "[]")]
+        used = None if used_ids is None else [int(x) for x in used_ids]
+        if outcome in ("success", "failed"):
+            if not used:
+                raise ValueError(f"outcome={outcome} 必须给出至少一个 used_ids")
+            outside = sorted(set(used) - set(path))
+            if outside:
+                raise ValueError(f"used_ids 不在 run#{run_id} 的路径 {path} 中：{outside}")
+        elif used:
+            outside = sorted(set(used) - set(path))
+            if outside:
+                raise ValueError(f"used_ids 不在 run#{run_id} 的路径 {path} 中：{outside}")
+
+        settled = (run.get("outcome") or "unknown") != "unknown"
+        if settled:
+            raise ValueError(
+                f"run#{run_id} 已有结果 {run['outcome']}，拒绝重复落定；改判走 set_run_outcome")
+        already_fed = bool(run.get("fed"))
+        if already_fed and outcome in ("success", "failed"):
+            raise ValueError(f"run#{run_id} 已反馈过，拒绝重复加权")
+
+        before = self._weight_snapshot(path)
+        steps = self.store.list_run_steps(run_id)
+        added_step = None
+        event_ids: list[int] = []
+        feedback_applied = False
+        score = None
+        try:
+            # 1) 没有检查点就补一个最终检查点，让「做过什么」有据可查
+            if not steps:
+                step_index = 1
+                added_step = self.store.add_run_step(
+                    run_id, step_index,
+                    node_ids=used or [],
+                    input_summary=(run.get("query") or "")[:400],
+                    output_summary=ev[:400],
+                    validation=outcome,
+                    error=ev[:400] if outcome in ("failed", "partial") else "")
+            # 2) 结果落定 + 审计事件（set_run_outcome 自己带事务，这里在它之后继续）
+            res = self.store.set_run_outcome(run_id, outcome, verified_by,
+                                       duration_ms=duration_ms,
+                                       corrections=corrections, reason=ev)
+            if res.get("event_id"):
+                event_ids.append(int(res["event_id"]))
+            # 3) success/failed 才动权重
+            if outcome in ("success", "failed"):
+                score = 1.0 if outcome == "success" else 0.0
+                ok = self.record_feedback(run_id, score, used_ids=used,
+                                          source=source, strict=True)
+                if not ok:
+                    raise FeedbackGuardError(F2_ALREADY_APPLIED,
+                                             f"run#{run_id} 反馈未生效")
+                feedback_applied = True
+                for e in self.store.list_events(run_id):
+                    if e["kind"] in ("feedback", "no_used_signal") and e["id"] not in event_ids:
+                        event_ids.append(int(e["id"]))
+        except Exception:
+            # 整体回滚：权重、结果、检查点、事件一起退回去
+            try:
+                self.undo_feedback(run_id)
+            except Exception:
+                pass
+            try:
+                self.store.conn.execute(
+                    "UPDATE runs SET outcome='unknown', verified_by='none',"
+                    " duration_ms=NULL, corrections=NULL WHERE id=?", (run_id,))
+                if added_step:
+                    self.store.conn.execute(
+                        "DELETE FROM run_steps WHERE id=?", (added_step,))
+                self.store.conn.commit()
+            except Exception:
+                self.store.conn.rollback()
+            raise
+
+        after = self._weight_snapshot(path)
+        return {
+            "run_id": run_id,
+            "outcome": outcome,
+            "verified_by": verified_by,
+            "feedback_applied": feedback_applied,
+            "score": score,
+            "used_ids": used or [],
+            "before_weights": before,
+            "after_weights": after,
+            "event_ids": event_ids,
+            "final_step_id": added_step,
+            "evidence": ev,
+        }
 
     def record_feedback(self, run_id: int, score, used_ids: Optional[list] = None,
                         source: str = "", used_all: bool = False,

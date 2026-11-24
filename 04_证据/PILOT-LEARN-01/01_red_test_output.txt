@@ -1,0 +1,13 @@
+test_01_mcp_has_no_record_task_outcome (test_pilot_learning_red.RedTestPilotLearning.test_01_mcp_has_no_record_task_outcome)
+红：MCP 适配层尚未提供 record_task_outcome。 ... ok
+test_02_plain_route_run_outcome_is_unknown (test_pilot_learning_red.RedTestPilotLearning.test_02_plain_route_run_outcome_is_unknown)
+红：路由跑完，outcome 仍是 unknown，没有任何结果回写口。 ... ok
+test_03_record_feedback_rejected_as_unsettled (test_pilot_learning_red.RedTestPilotLearning.test_03_record_feedback_rejected_as_unsettled)
+红：直接反馈被 F2_FEEDBACK_OUTCOME_UNSETTLED 挡住，且没检查点。 ... ok
+test_04_weights_unchanged_after_rejection (test_pilot_learning_red.RedTestPilotLearning.test_04_weights_unchanged_after_rejection)
+红：被拒前后信息素逐位不变，run 仍是未反馈。 ... ok
+
+----------------------------------------------------------------------
+Ran 4 tests in 0.049s
+
+OK

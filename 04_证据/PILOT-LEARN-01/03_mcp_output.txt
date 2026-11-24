@@ -1,0 +1,62 @@
+MCP stdio server starting for C:\Users\XIAOMI\AppData\Local\Temp\mcp_test_zxvyxvpb\workspace.db
+Tool 'knowledge_route' rejected arguments: ['query']
+Tool 'unknown_tool' failed: 'Unknown tool: unknown_tool'
+[f2-reject] F2_FEEDBACK_OUTCOME_UNSETTLED run=1
+Tool 'record_feedback' failed: 'Error executing tool record_feedback: F2_FEEDBACK_OUTCOME_UNSETTLED: F2_FEEDBACK_OUTCOME_UNSETTLED: run#1 outcome=unknown verified_by=none'
+Tool 'record_feedback' failed: 'Error executing tool record_feedback: NODE_NOT_IN_RUN: used_ids 不在该路径中：[999999]'
+Tool 'knowledge_read' failed: 'Error executing tool knowledge_read: INVALID_NODE_IDS: node_ids 不能为空'
+Tool 'get_run' failed: 'Error executing tool get_run: RUN_NOT_FOUND: run#999999 不存在'
+Tool 'task_read_file' failed: 'Error executing tool task_read_file: INVALID_MAX_BYTES: max_bytes 必须在 1..10000000'
+MCP stdio server starting for C:\Users\XIAOMI\AppData\Local\Temp\mcp_test_zxvyxvpb\workspace.db
+Tool 'record_task_outcome' failed: 'Error executing tool record_task_outcome: INVALID_ARGUMENT: used_ids 不在 run#4 的路径 [1, 11] 中：[999999]'
+Tool 'record_task_outcome' failed: 'Error executing tool record_task_outcome: INVALID_ARGUMENT: outcome=success 必须提供非空 evidence'
+Tool 'record_task_outcome' failed: 'Error executing tool record_task_outcome: INVALID_ARGUMENT: run#4 已有结果 success，拒绝重复落定；改判走 set_run_outcome'
+MCP stdio server starting for C:\Users\XIAOMI\AppData\Local\Temp\mcp_test_zxvyxvpb\workspace.db
+PASS | 工具发现包含七个工具 | ['get_run', 'health', 'knowledge_read', 'knowledge_route', 'record_feedback', 'record_task_outcome', 'task_read_file']
+PASS | 缺少必填参数被拒绝
+PASS | 未知工具被拒绝
+PASS | health 可调用 | {'schema_version': 10, 'integrity': 'ok', 'counts': {'nodes': 12, 'edges': 0, 'runs': 0, 'tool_calls': 0, 'events': 0}, 'workspace': 'C:\\Users\\XIAOMI\\AppData\\Local\\Temp\\mcp_test_zxvyxvpb', 'permissions': {'context_read': True, 'feedback': True, 'file_read': True, 'learning_write': False, 'default_profile': 'metadata_and_audit_only'}, 'tool_statuses': ['pending', 'running', 'success', 'failed', 'denied', 'expired']}
+PASS | health 权限正确 | {'schema_version': 10, 'integrity': 'ok', 'counts': {'nodes': 12, 'edges': 0, 'runs': 0, 'tool_calls': 0, 'events': 0}, 'workspace': 'C:\\Users\\XIAOMI\\AppData\\Local\\Temp\\mcp_test_zxvyxvpb', 'permissions': {'context_read': True, 'feedback': True, 'file_read': True, 'learning_write': False, 'default_profile': 'metadata_and_audit_only'}, 'tool_statuses': ['pending', 'running', 'success', 'failed', 'denied', 'expired']}
+PASS | learning_write 未开启时报告为关闭 | {'schema_version': 10, 'integrity': 'ok', 'counts': {'nodes': 12, 'edges': 0, 'runs': 0, 'tool_calls': 0, 'events': 0}, 'workspace': 'C:\\Users\\XIAOMI\\AppData\\Local\\Temp\\mcp_test_zxvyxvpb', 'permissions': {'context_read': True, 'feedback': True, 'file_read': True, 'learning_write': False, 'default_profile': 'metadata_and_audit_only'}, 'tool_statuses': ['pending', 'running', 'success', 'failed', 'denied', 'expired']}
+PASS | knowledge_route 可调用 | {'run_id': 1, 'status': 'matched', 'cold': False, 'candidates': [{'node_id': 1, 'title': '夹具节点 1：文件整理', 'score': 0.568183, 'tool': '', 'evidence': {'id': 1, 'similarity': 0.636366, 'ant_vote': 0.5, 'pheromone': 1.0, 'in_edge_weight': 0, 'blend': 0.568183, 'why': '文本相似度 0.636 / 蚂蚁选票 0.500 / 信息素(当时) 1.00'}}, {'node_id': 11, 'title': '夹具节点 11：文件整理', 'score': 0.542537, 'tool': '', 'evidence': {'id': 11, 'similarity': 0.585075, 'ant_vote': 0.5, 'pheromone': 1.0, 'in_edge_weight': 0, 'blend': 0.542537, 'why': '文本相似度 0.585 / 蚂蚁选票 0.500 / 信息素(当时) 1.00'}}]}
+PASS | knowledge_route 返回候选 | [1, 11]
+PASS | knowledge_read 可调用 | {'run_id': 1, 'items': [{'node_id': 1, 'title': '夹具节点 1：文件整理', 'body': '合成正文 1，用于测试路由与反馈，不含任何个人内容。', 'truncated': False, 'source': {'type': 'local_database', 'node_version': 1, 'created_at': 1795525679.7349918, 'freshness': 'unknown'}}]}
+PASS | knowledge_read 返回正文
+PASS | 未落定时 record_feedback 被 F2 拒绝 | None
+PASS | 反馈拒绝不在路径中的 used_id
+PASS | 空 node_ids 被拒绝
+PASS | 不存在的 run 被拒绝
+PASS | task_read_file 真实执行成功 | {'run_id': 2, 'call_id': 1, 'node_id': 1, 'target': 'C:\\Users\\XIAOMI\\AppData\\Local\\Temp\\mcp_test_zxvyxvpb\\沙箱\\sample.txt', 'ok': 1, 'status': 'success', 'detail': '读取成功：sample.txt 29 字节 2 行 sha256=8d0278d38f79', 'event_id': 4}
+PASS | task_read_file 事件可回溯 | {'run_id': 2, 'call_id': 1, 'node_id': 1, 'target': 'C:\\Users\\XIAOMI\\AppData\\Local\\Temp\\mcp_test_zxvyxvpb\\沙箱\\sample.txt', 'ok': 1, 'status': 'success', 'detail': '读取成功：sample.txt 29 字节 2 行 sha256=8d0278d38f79', 'event_id': 4}
+PASS | 越界请求记为 denied | {'run_id': 3, 'call_id': 2, 'node_id': 1, 'target': 'C:\\Users\\XIAOMI\\AppData\\Local\\Temp\\mcp_test_zxvyxvpb\\沙箱\\..\\outside.txt', 'ok': 0, 'status': 'denied', 'detail': '请求被拒绝：路径越界，只允许读 C:\\Users\\XIAOMI\\AppData\\Local\\Temp\\mcp_test_zxvyxvpb\\沙箱；请求的是 C:\\Users\\XIAOMI\\AppData\\Local\\Temp\\mcp_test_zxvyxvpb\\outside.txt', 'event_id': 6}
+PASS | 超大读取上限被拒绝
+PASS | get_run 返回工具与事件 | {'run': {'id': 2, 'query': '只读任务请求：sample.txt', 'status': None, 'path': [1], 'scores': [], 'fed': False, 'feedback_scope': '', 'used_ids': [], 'outcome': 'success', 'verified_by': 'tool', 'duration_ms': 4, 'corrections': 0, 'created_at': 1795525681.9943452}, 'tool_calls': [{'id': 1, 'node_id': 1, 't
+PASS | get_run 返回检查点轨迹 | [{'id': 1, 'run_id': 2, 'step_index': 1, 'node_ids': '[1]', 'tool_call_ids': '[1]', 'input_summary': '', 'output_summary': '读取成功：sample.txt 29 字节 2 行 sha256=8d0278d38f79', 'validation': 'success', 'er
+PASS | 检查点绑定本次工具调用 | ['[1]']
+PASS | learning_write 开启后报告为开启 | {'schema_version': 10, 'integrity': 'ok', 'counts': {'nodes': 12, 'edges': 0, 'runs': 3, 'tool_calls': 2, 'events': 7}, 'workspace': 'C:\\Users\\XIAOMI\\AppData\\Local\\Temp\\mcp_test_zxvyxvpb', 'permissions': {'context_read': True, 'feedback': True, 'file_read': False, 'learning_write': True, 'default_profile': 'metadata_and_audit_only'}, 'tool_statuses': ['pending', 'running', 'success', 'failed', 'denied', 'expired']}
+PASS | 学习链 knowledge_route 可调用 | {'run_id': 4, 'status': 'matched', 'cold': False, 'candidates': [{'node_id': 1, 'title': '夹具节点 1：文件整理', 'score': 0.568183, 'tool': '', 'evidence': {'id': 1, 'similarity': 0.636366, 'ant_vote': 0.5, 'pheromone': 1.0, 'in_edge_weight': 0, 'blend': 0.568183, 'why': '文本相似度 0.636 / 蚂蚁选票 0.500 / 信息素(当时) 1.00'}}, {'node_id': 11, 'title': '夹具节点 11：文件整理', 'score': 0.542537, 'tool': '', 'evidence': {'id': 11, 'similarity': 0.585075, 'ant_vote': 0.5, 'pheromone': 1.0, 'in_edge_weight': 0, 'blend': 0.542537, 'why': '文本相似度 0.585 / 蚂蚁选票 0.500 / 信息素(当时) 1.00'}}]}
+PASS | 学习链 knowledge_read 可调用 | {'run_id': 4, 'items': [{'node_id': 1, 'title': '夹具节点 1：文件整理', 'body': '合成正文 1，用于测试路由与反馈，不含任何个人内容。', 'truncated': False, 'source': {'type': 'local_database', 'node_version': 1, 'created_at': 179552567
+PASS | record_task_outcome 拒绝路径外 used_id
+PASS | record_task_outcome 拒绝空 evidence
+PASS | record_task_outcome 落定成功 | {'run_id': 4, 'outcome': 'success', 'verified_by': 'user', 'feedback_applied': True, 'score': 1.0, 'used_ids': [1], 'before_weights': {'v': 1, 'nodes': {'1': [1.0, 0.0, 0, 0], '11': [1.0, 0.0, 0, 0]}, 'edges': [[1, 11, None]]}, 'after_weights': {'v': 1, 'nodes': {'1': [1.25, 1.0, 1, 0], '11': [0.962
+PASS | 信息素权重确实变化 | {'1': [1.0, 0.0, 0, 0], '11': [1.0, 0.0, 0, 0]} -> {'1': [1.25, 1.0, 1, 0], '11': [0.9625, 0.0, 0, 0]}
+PASS | 落定留痕 event_ids | [9]
+PASS | outcome 已落库可查 | {'run': {'id': 4, 'query': '文件整理', 'status': None, 'path': [1, 11], 'scores': [0.568183, 0.542537], 'fed': True, 'feedback_scope': 'mcp', 'used_ids': [1], 'outcome': 'success', 'verified_by': 'user', 'duration_ms': None, 'corrections': None, 'created_at': 1795525684.4645522}, 'tool_calls': [], 'even
+PASS | 自动追加最终检查点 | un_id': 4, 'step_index': 1, 'node_ids': '[1]', 'tool_call_ids': '[]', 'input_summary': '文件整理', 'output_summary': '试点：用户确认任务完成', 'validation': 'success', 'error': '', 'created_at': 1795525684.5095477}]
+PASS | 同一 run 拒绝重复落定
+PASS | 默认 health 可调用 | {'schema_version': 10, 'integrity': 'ok', 'counts': {'nodes': 12, 'edges': 1, 'runs': 4, 'tool_calls': 2, 'events': 10}, 'workspace': 'C:\\Users\\XIAOMI\\AppData\\Local\\Temp\\mcp_test_zxvyxvpb', 'permissions': {'context_read': False, 'feedback': False, 'file_read': False, 'learning_write': False, 'default_profile': 'metadata_and_audit_only'}, 'tool_statuses': ['pending', 'running', 'success', 'failed', 'denied', 'expired']}
+PASS | 默认 feedback 关闭 | {'schema_version': 10, 'integrity': 'ok', 'counts': {'nodes': 12, 'edges': 1, 'runs': 4, 'tool_calls': 2, 'events': 10}, 'workspace': 'C:\\Users\\XIAOMI\\AppData\\Local\\Temp\\mcp_test_zxvyxvpb', 'permissions': {'context_read': False, 'feedback': False, 'file_read': False, 'learning_write': False, 'default_profile': 'metadata_and_audit_only'}, 'tool_statuses': ['pending', 'running', 'success', 'failed', 'denied', 'expired']}Tool 'knowledge_read' failed: 'Error executing tool knowledge_read: PERMISSION_DENIED: 服务未启用正文读取权限'
+[f2-reject] permission_denied source=mcp run=1
+Tool 'record_feedback' failed: 'Error executing tool record_feedback: PERMISSION_DENIED: 服务未启用 feedback 权限'
+Tool 'task_read_file' failed: 'Error executing tool task_read_file: PERMISSION_DENIED: 服务未启用文件读取权限'
+Tool 'record_task_outcome' failed: 'Error executing tool record_task_outcome: PERMISSION_DENIED: 服务未启用学习写入权限（--allow-learning-write）'
+
+PASS | 默认 file_read 关闭 | {'schema_version': 10, 'integrity': 'ok', 'counts': {'nodes': 12, 'edges': 1, 'runs': 4, 'tool_calls': 2, 'events': 10}, 'workspace': 'C:\\Users\\XIAOMI\\AppData\\Local\\Temp\\mcp_test_zxvyxvpb', 'permissions': {'context_read': False, 'feedback': False, 'file_read': False, 'learning_write': False, 'default_profile': 'metadata_and_audit_only'}, 'tool_statuses': ['pending', 'running', 'success', 'failed', 'denied', 'expired']}
+PASS | 默认 context_read 关闭 | {'schema_version': 10, 'integrity': 'ok', 'counts': {'nodes': 12, 'edges': 1, 'runs': 4, 'tool_calls': 2, 'events': 10}, 'workspace': 'C:\\Users\\XIAOMI\\AppData\\Local\\Temp\\mcp_test_zxvyxvpb', 'permissions': {'context_read': False, 'feedback': False, 'file_read': False, 'learning_write': False, 'default_profile': 'metadata_and_audit_only'}, 'tool_statuses': ['pending', 'running', 'success', 'failed', 'denied', 'expired']}
+PASS | 未授权正文读取返回错误 | None
+PASS | 未授权 feedback 返回错误 | None
+PASS | 未授权文件读取返回错误 | None
+PASS | 未开启 learning_write 时 record_task_outcome 被拒 | None
+
+临时工作区: C:\Users\XIAOMI\AppData\Local\Temp\mcp_test_zxvyxvpb
+通过 40 项 / 失败 0 项

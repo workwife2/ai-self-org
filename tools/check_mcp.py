@@ -59,10 +59,10 @@ async def exercise_enabled(db: Path, node_id: int) -> dict:
         listed = await client.list_tools()
         names = sorted(t.name for t in listed.tools)
         result["tools"] = names
-        check("工具发现包含六个工具",
+        check("工具发现包含七个工具",
               names == sorted([
                   "knowledge_route", "knowledge_read", "record_feedback",
-                  "task_read_file", "get_run", "health",
+                  "record_task_outcome", "task_read_file", "get_run", "health",
               ]), str(names))
         try:
             missing_arg = await client.call_tool("knowledge_route", {})
@@ -84,6 +84,8 @@ async def exercise_enabled(db: Path, node_id: int) -> dict:
         check("health 权限正确", health["permissions"]["context_read"] is True
               and health["permissions"]["feedback"] is True
               and health["permissions"]["file_read"] is True, str(health))
+        check("learning_write 未开启时报告为关闭",
+              health["permissions"]["learning_write"] is False, str(health))
 
         is_error, routed = call_result(await client.call_tool(
             "knowledge_route", {"query": "文件整理", "k": 3}))
@@ -99,12 +101,14 @@ async def exercise_enabled(db: Path, node_id: int) -> dict:
               str(read)[:300])
         check("knowledge_read 返回正文", bool(read["items"][0]["body"]))
 
+        # 未开 learning_write：裸 route run 的 outcome 仍是 unknown，
+        # record_feedback 必须被 F2_FEEDBACK_OUTCOME_UNSETTLED 拒（红测语义）。
         is_error, feedback = call_result(await client.call_tool(
             "record_feedback",
             {"run_id": run_id, "score": 0.8, "used_ids": ids[:1],
              "source": "mcp"},
         ))
-        check("record_feedback 可调用", not is_error and feedback["ok"], str(feedback))
+        check("未落定时 record_feedback 被 F2 拒绝", is_error, str(feedback)[:200])
         is_error, _ = call_result(await client.call_tool(
             "record_feedback",
             {"run_id": run_id, "score": 1.0, "used_ids": [999999],
@@ -159,6 +163,73 @@ async def exercise_enabled(db: Path, node_id: int) -> dict:
         return result
 
 
+async def exercise_learning_write(db: Path, node_id: int) -> None:
+    """--allow-learning-write 打开后的真实闭环：落定→加权→撤销。"""
+    async with Client(params(
+            db, "--allow-context-read", "--allow-feedback",
+            "--allow-learning-write", "--seed", "7")) as client:
+        is_error, health = call_result(await client.call_tool("health", {}))
+        check("learning_write 开启后报告为开启",
+              not is_error and health["permissions"]["learning_write"] is True,
+              str(health))
+
+        is_error, routed = call_result(await client.call_tool(
+            "knowledge_route", {"query": "文件整理", "k": 3}))
+        check("学习链 knowledge_route 可调用",
+              not is_error and routed["status"] == "matched", str(routed))
+        run_id = routed["run_id"]
+        ids = [x["node_id"] for x in routed["candidates"]]
+        is_error, read = call_result(await client.call_tool(
+            "knowledge_read", {"run_id": run_id, "node_ids": ids[:1]}))
+        check("学习链 knowledge_read 可调用",
+              not is_error and bool(read["items"]), str(read)[:200])
+
+        is_error, _ = call_result(await client.call_tool(
+            "record_task_outcome",
+            {"run_id": run_id, "outcome": "success", "verified_by": "user",
+             "evidence": "试点：用户确认任务完成", "used_ids": [999999]}))
+        check("record_task_outcome 拒绝路径外 used_id", is_error)
+
+        is_error, _ = call_result(await client.call_tool(
+            "record_task_outcome",
+            {"run_id": run_id, "outcome": "success", "verified_by": "user",
+             "evidence": "", "used_ids": ids[:1]}))
+        check("record_task_outcome 拒绝空 evidence", is_error)
+
+        is_error, settled = call_result(await client.call_tool(
+            "record_task_outcome",
+            {"run_id": run_id, "outcome": "success", "verified_by": "user",
+             "evidence": "试点：用户确认任务完成", "used_ids": ids[:1]}))
+        check("record_task_outcome 落定成功",
+              not is_error and settled["outcome"] == "success"
+              and settled["feedback_applied"] is True, str(settled)[:300])
+        before = settled["before_weights"]
+        after = settled["after_weights"]
+        bn = (before or {}).get("nodes") or {}
+        an = (after or {}).get("nodes") or {}
+        changed = [k for k in bn if k in an
+                   and abs(float(an[k][0]) - float(bn[k][0])) > 1e-12]
+        check("信息素权重确实变化", bool(bn) and bool(changed),
+              f"{bn} -> {an}")
+        check("落定留痕 event_ids", bool(settled["event_ids"]),
+              str(settled["event_ids"]))
+
+        is_error, trace = call_result(await client.call_tool(
+            "get_run", {"run_id": run_id}))
+        check("outcome 已落库可查",
+              not is_error and trace["run"]["outcome"] == "success", str(trace)[:300])
+        check("自动追加最终检查点",
+              bool(trace["steps"])
+              and trace["steps"][-1]["validation"] == "success",
+              str(trace["steps"])[-200:])
+
+        is_error, _ = call_result(await client.call_tool(
+            "record_task_outcome",
+            {"run_id": run_id, "outcome": "failed", "verified_by": "user",
+             "evidence": "重复落定", "used_ids": ids[:1]}))
+        check("同一 run 拒绝重复落定", is_error)
+
+
 async def exercise_read_only(db: Path) -> None:
     async with Client(params(db)) as client:
         is_error, health = call_result(await client.call_tool("health", {}))
@@ -182,6 +253,12 @@ async def exercise_read_only(db: Path) -> None:
         is_error, payload = call_result(await client.call_tool(
             "task_read_file", {"relative_path": "x.txt", "node_id": 1}))
         check("未授权文件读取返回错误", is_error, str(payload))
+        is_error, payload = call_result(await client.call_tool(
+            "record_task_outcome",
+            {"run_id": run_id, "outcome": "success", "verified_by": "user",
+             "evidence": "未授权", "used_ids": ids[:1]}))
+        check("未开启 learning_write 时 record_task_outcome 被拒",
+              is_error, str(payload))
 
 
 async def main() -> int:
@@ -196,6 +273,7 @@ async def main() -> int:
 
     try:
         await exercise_enabled(db, ids[0])
+        await exercise_learning_write(db, ids[0])
         await exercise_read_only(db)
     finally:
         print(f"\n临时工作区: {tmp}")
