@@ -1,0 +1,19 @@
+{
+  "ok": true,
+  "out": "D:\\ai_自组织\\01_版本迭代\\虚拟实验环境\\F2-03C-d9c1fbe\\06_试点\\pilot_evidence.json",
+  "route_run_id": 6,
+  "outcome_after_route": "unknown",
+  "before": {
+    "1": 1.0
+  },
+  "after": {
+    "1": 1.25
+  },
+  "delta": {
+    "1": 0.25
+  },
+  "undo_restored_exactly": true,
+  "events_still_present": 3,
+  "formal_unchanged": true,
+  "integrity": "ok"
+}

@@ -1,0 +1,156 @@
+{
+  "generated_at": "2026-11-24T22:04:03",
+  "formal_db": {
+    "path": "D:\\ai_自组织\\03_辅助角色\\ai_skills_自组织_计划制定师_交接任务\\13_当前运行版_3.20\\work\\workspace.db",
+    "sha256_before": "2EB38EE4DB76805E80DB0A6061F1E1394F1A75B59649F3E034E762C0738D3FB4",
+    "sha256_after": "2EB38EE4DB76805E80DB0A6061F1E1394F1A75B59649F3E034E762C0738D3FB4",
+    "unchanged": true
+  },
+  "pilot_db_source": {
+    "path": "D:\\ai_自组织\\01_版本迭代\\虚拟实验环境\\PILOT-LEARN-01\\pilot_workspace.db",
+    "sha256": "2EB38EE4DB76805E80DB0A6061F1E1394F1A75B59649F3E034E762C0738D3FB4",
+    "note": "源库只读，哈希为复制前状态"
+  },
+  "pilot_work_db": {
+    "path": "D:\\ai_自组织\\01_版本迭代\\虚拟实验环境\\PILOT-LEARN-01\\pilot_evidence_workspace.db",
+    "sha256_at_copy": "2EB38EE4DB76805E80DB0A6061F1E1394F1A75B59649F3E034E762C0738D3FB4",
+    "note": "复制瞬间的哈希，与源库应一致",
+    "sha256_final": "88C284D0FA96E9866E3503284595C9731630B434534639648649F3F7FB3AED33",
+    "sha256_changed_by_run": true
+  },
+  "pilot_integrity": {
+    "integrity_check": "ok",
+    "user_version": 10,
+    "tables": [
+      "drafts",
+      "edges",
+      "events",
+      "merge_conflicts",
+      "node_versions",
+      "nodes",
+      "params",
+      "run_steps",
+      "runs",
+      "sqlite_sequence",
+      "tool_calls"
+    ]
+  },
+  "nodes_total": 3,
+  "route": {
+    "task": "合同签完后扫描件转 PDF 按年份归档并登记台账",
+    "run_id": 6,
+    "path": [
+      1
+    ],
+    "outcome_after_route": "unknown",
+    "run_steps_after_route": 0,
+    "weights_after_route": {
+      "1": 1.0
+    }
+  },
+  "record_success": {
+    "used_ids": [
+      1
+    ],
+    "result": {
+      "run_id": 6,
+      "outcome": "success",
+      "verified_by": "tool",
+      "feedback_applied": true,
+      "score": 1.0,
+      "used_ids": [
+        1
+      ],
+      "before_weights": {
+        "v": 1,
+        "nodes": {
+          "1": [
+            1.0,
+            0.0,
+            0,
+            0
+          ]
+        },
+        "edges": []
+      },
+      "after_weights": {
+        "v": 1,
+        "nodes": {
+          "1": [
+            1.25,
+            1.0,
+            1,
+            0
+          ]
+        },
+        "edges": []
+      },
+      "event_ids": [
+        4
+      ],
+      "final_step_id": 1,
+      "evidence": "扫描件已转 PDF 并按年份归档，台账登记编号、日期、负责人齐全"
+    },
+    "before_weights": {
+      "1": 1.0
+    },
+    "after_weights": {
+      "1": 1.25
+    },
+    "delta": {
+      "1": 0.25
+    },
+    "final_step": {
+      "id": 1,
+      "run_id": 6,
+      "step_index": 1,
+      "node_ids": "[1]",
+      "tool_call_ids": "[]",
+      "input_summary": "合同签完后扫描件转 PDF 按年份归档并登记台账",
+      "output_summary": "扫描件已转 PDF 并按年份归档，台账登记编号、日期、负责人齐全",
+      "validation": "success",
+      "error": "",
+      "created_at": 1795529043.5203557
+    },
+    "run_outcome": "success"
+  },
+  "undo": {
+    "result": {
+      "ok": true,
+      "already": false,
+      "restored_nodes": 1,
+      "restored_edges": 0
+    },
+    "weights_after_undo": {
+      "1": 1.0
+    },
+    "restored_exactly": true,
+    "max_abs_diff": 0.0
+  },
+  "events_still_present": [
+    {
+      "id": 4,
+      "run_id": 6,
+      "node_id": null,
+      "kind": "run_outcome",
+      "weight": 0.0,
+      "detail": "run#6 unknown/none -> success/tool duration=1200 corrections=0 原因：扫描件已转 PDF 并按年份归档，台账登记编号、日期、负责人齐全"
+    },
+    {
+      "id": 5,
+      "run_id": 6,
+      "node_id": null,
+      "kind": "feedback_applied",
+      "weight": 1.0,
+      "detail": "{\"v\":1,\"score\":1.0,\"source\":\"mcp\",\"used_ids\":[1],\"used_all\":false,\"changed\":[{\"node_id\":1,\"from\":1.0,\"to\":1.25}],\"changed_count\":1,\"truncated\":false}"
+    },
+    {
+      "id": 6,
+      "run_id": 6,
+      "node_id": null,
+      "kind": "undo",
+      "weight": 0.0,
+      "detail": "{\"cancelled_score\": 1.0, \"cancelled_used\": [1], \"restored_nodes\": 1, \"restored_edges\": 0}"
+    }
+  ]
+}

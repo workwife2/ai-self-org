@@ -1,0 +1,54 @@
+[env] 能力 5 项，阻塞 0 项（正常）
+[worktree] 跑前基线 1 条（pre-existing dirty）
+[suites] 磁盘 30 个测试文件：29 个已登记，1 个显式排除（均写明理由）
+[check] exit=0 0.37s
+  schema_version: 10
+  integrity_check: ok
+  节点: 无
+  边: 0
+  运行记录: 0
+  工具调用: 0
+  其中待外部执行: 0
+  已回填: 0
+  反馈溯源: 无已反馈运行
+  大小: 100.0 KB
+[protocol] sha256 一致 a40c6855a00f2f80
+[test_txn.py] exit=0 pass=14 fail=0 skip=0 expected=14 0.48s -> OK
+[test_draft.py] exit=0 pass=19 fail=0 skip=0 expected=19 5.15s -> OK
+[test_regression.py] exit=0 pass=38 fail=0 skip=0 expected=38 12.35s -> OK
+[test_cli_contract.py] exit=0 pass=70 fail=0 skip=0 expected=70 20.88s -> OK
+[test_from_pick.py] exit=0 pass=27 fail=0 skip=0 expected=27 3.07s -> OK
+[test_feedback_contract.py] exit=0 pass=48 fail=0 skip=0 expected=48 3.25s -> OK
+[test_route_status.py] exit=0 pass=24 fail=0 skip=0 expected=24 0.83s -> OK
+[test_undo_feedback.py] exit=0 pass=31 fail=0 skip=0 expected=31 2.82s -> OK
+[test_feedback_auto_contract.py] exit=0 pass=17 fail=0 skip=0 expected=17 0.43s -> OK
+[test_settle_event_contract.py] exit=0 pass=18 fail=0 skip=0 expected=18 0.48s -> OK
+[test_autolog_e2e.py] exit=0 pass=39 fail=0 skip=0 expected=39 5.02s -> OK
+[test_gate_judge.py] exit=0 pass=29 fail=0 skip=0 expected=29 1.72s -> OK
+[test_real_result_chain.py] exit=0 pass=17 fail=0 skip=0 expected=17 0.45s -> OK
+[test_task_runner.py] exit=0 pass=51 fail=0 skip=0 expected=51 2.12s -> OK
+[test_tool_status.py] exit=0 pass=18 fail=0 skip=0 expected=18 0.36s -> OK
+[test_eval_tasks.py] exit=0 pass=52 fail=0 skip=0 expected=52 0.43s -> OK
+[test_route_causality.py] exit=0 pass=22 fail=0 skip=0 expected=22 0.5s -> OK
+[test_run_outcome.py] exit=0 pass=19 fail=0 skip=0 expected=19 0.49s -> OK
+[test_run_steps.py] exit=0 pass=24 fail=0 skip=0 expected=24 0.64s -> OK
+[test_gate_hygiene.py] exit=0 pass=60 fail=0 skip=0 expected=60 1.78s -> OK
+[test_credit_assignment.py] exit=0 pass=46 fail=0 skip=0 expected=46 0.58s -> OK
+[test_feedback_simulation.py] exit=0 pass=54 fail=0 skip=0 expected=54 1.17s -> OK
+[test_production_reachability.py] exit=0 pass=9 fail=0 skip=0 expected=9 0.72s -> OK
+[test_real_task_capture.py] exit=0 pass=63 fail=0 skip=0 expected=63 16.72s -> OK
+[test_feedback_mechanism.py] exit=0 pass=7 fail=0 skip=0 expected=7 0.42s -> OK
+[test_small_candidates.py] exit=0 pass=20 fail=0 skip=0 expected=20 8.46s -> OK
+[test_selftest_safety.py] exit=0 pass=38 fail=0 skip=0 expected=38 1.19s -> OK
+[test_pilot_learning_red.py] exit=0 pass=4 fail=0 skip=0 expected=4 0.52s -> OK
+[test_pilot_learning_green.py] exit=0 pass=17 fail=0 skip=0 expected=17 0.69s -> OK
+[worktree] pre-existing dirty 1 条（跑前就有，不是测试弄的）：06_试点/gate_after_commit.log
+[worktree] test-created 1 条（跑完新增）：06_试点/pilot_evidence.py
+[worktree] 测试卫生失败 1 条（测试往源码树里写了东西，不当事后删除就抹平）：06_试点/pilot_evidence.py
+[worktree] fs 新增 1 条（含 ignored 目录内部）：06_试点/pilot_evidence.py
+[worktree] fs 修改 1 条（同大小改写靠 hash 发现）：06_试点/gate_after_commit.log
+[worktree] fs 卫生失败 2 条（测试动了 ignored 目录内部）：06_试点/gate_after_commit.log | 06_试点/pilot_evidence.py
+[合计] 通过 895 / 期望 895 / 失败 0 / 跳过 0 / 解析失败 0
+[结论] FAIL
+[hygiene] __pycache__ 已清理 0 处
+report: D:\ai_自组织\01_版本迭代\虚拟实验环境\F2-03C-d9c1fbe\06_试点\gate_after_commit.json

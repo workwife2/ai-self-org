@@ -10,10 +10,23 @@ from pathlib import Path
 import pheromone_engine as pe
 
 HERE = Path(__file__).resolve().parent
-PILOT_DB = HERE.parent / "06_试点" / "pilot_workspace.db"
+REPO = HERE.parent
+
+# 试点库不进 Git：先找仓库内（本地开发），再找仓库外的试点证据区
+_PILOT_CANDIDATES = [
+    REPO / "06_试点" / "pilot_workspace.db",
+    REPO.parent / "PILOT-LEARN-01" / "pilot_workspace.db",
+]
+PILOT_DB = next((q for q in _PILOT_CANDIDATES if q.exists()), None)
+PILOT_DB_MISSING = (
+    "试点库缺失，绿测无法运行。已找过："
+    + "、".join(str(q) for q in _PILOT_CANDIDATES)
+)
 
 
 def _fresh_db(tmpdir: Path) -> Path:
+    if PILOT_DB is None:
+        raise unittest.SkipTest(PILOT_DB_MISSING)
     dst = tmpdir / "pilot.db"
     shutil.copy2(PILOT_DB, dst)
     return dst

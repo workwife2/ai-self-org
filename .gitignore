@@ -10,3 +10,8 @@ tools/_add_reconfigure.py
 *.tmp
 .venv-mcp/
 自组织_skills_2.0/
+
+# 试点数据库不进仓库：库里有真实节点内容，只保留脚本、日志、哈希与校验报告
+06_试点/*.db
+06_试点/*.db-wal
+06_试点/*.db-shm
