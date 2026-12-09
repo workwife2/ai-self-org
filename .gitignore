@@ -22,3 +22,8 @@ tools/_add_reconfigure.py
 
 # 历史演示库不进仓库：真实数据副本，归档到仓库外证据区
 05_运行数据/real_feedback/backup/*.db
+
+# 本地实跑库与生成物不进仓库（2026-12-09 FEEDBACK-01）
+01_框架/work/
+01_框架/AI连接配置.json
+*.bak_*

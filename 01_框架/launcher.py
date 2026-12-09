@@ -24,8 +24,7 @@ from urllib.parse import parse_qs, urlparse
 import pheromone_engine as pe
 
 
-APP_NAME = "自组织 Skills 3.33"
-APP_VERSION = "3.33"
+APP_VERSION_FALLBACK = "3.36"   # 版本信息.txt 读不到时才用它
 MAX_BODY = 2 * 1024 * 1024
 
 
@@ -33,6 +32,28 @@ def install_dir() -> Path:
     if getattr(sys, "frozen", False):
         return Path(sys.executable).resolve().parent
     return Path(__file__).resolve().parent
+
+
+def _detect_version() -> str:
+    """版本号只认安装目录的版本信息.txt，读不到用内置值。"""
+    try:
+        text = (install_dir() / "版本信息.txt").read_text(encoding="utf-8")
+        for line in text.splitlines():
+            s = line.strip()
+            if not s.startswith("版本"):
+                continue
+            for sep in ("：", ":"):
+                if sep in s:
+                    v = s.split(sep, 1)[1].strip()
+                    if v:
+                        return v
+    except Exception:
+        pass
+    return APP_VERSION_FALLBACK
+
+
+APP_VERSION = _detect_version()
+APP_NAME = "自组织 Skills " + APP_VERSION
 
 
 class AppState:
@@ -141,6 +162,9 @@ class AppState:
                     "args": [
                         "--db", str(self.db_path),
                         "--allow-context-read",
+                        "--allow-file-read",
+                        "--allow-feedback",
+                        "--allow-learning-write",
                     ],
                 }
             }
@@ -291,10 +315,12 @@ refresh();
 </script>
 </body></html>
 """
+HTML = HTML.replace("自组织 Skills 3.33", "自组织 Skills " + APP_VERSION)
+HTML = HTML.replace("SelfOrganizingSkills/3.33", "SelfOrganizingSkills/" + APP_VERSION)
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "SelfOrganizingSkills/3.33"
+    server_version = "SelfOrganizingSkills/" + APP_VERSION
 
     @property
     def app(self) -> AppState:

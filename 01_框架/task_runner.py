@@ -45,21 +45,73 @@ def _record_step(store, run_id: int, *, validation: str, detail: str,
         error=detail if validation in ("failed", "partial") else "")
 
 
+AUTO_FEEDBACK = os.environ.get("ALITA_AUTO_FEEDBACK", "1") != "0"
+
+
+def _auto_feedback(store, run_id: int, ok: bool, detail: str) -> Optional[dict]:
+    """落定之后补一次反馈：成功加权、失败减权。
+
+    现象已经在 detail 里写清了（字节数、sha256、失败原因），这里只做搬运。
+    判定器或引擎不可用时记一条 auto_feedback_error 就退回，绝不因为
+    奖励这一环出错而让一次已经成功的读取变成失败。
+    """
+    if not AUTO_FEEDBACK:
+        return None
+    try:
+        import auto_verdict as av
+        import pheromone_engine as pe
+    except Exception as exc:  # 精简包或独立跑测试时可能没有这两个模块
+        try:
+            store.add_event(run_id, None, "auto_feedback_skipped",
+                            "unspecified", 0.0,
+                            f"模块不可用：{type(exc).__name__}"[:200],
+                            commit=True, limit=2000)
+        except Exception:
+            pass
+        return None
+    try:
+        verdict = {"run_id": run_id,
+                   "outcome": "success" if ok else "failed",
+                   "verified_by": "fact",
+                   "evidence": detail}
+        return av.apply_verdict(pe.Engine(store), verdict, source="tool")
+    except Exception as exc:
+        try:
+            store.add_event(run_id, None, "auto_feedback_error", "unspecified",
+                            0.0, (f"{type(exc).__name__}: {exc}")[:300],
+                            commit=True, limit=2000)
+        except Exception:
+            pass
+        return None
+
+
 def _settle_run(store, run_id: int, ok: bool, detail: str, *,
                 node_id: Optional[int] = None,
                 call_id: Optional[int] = None,
-                duration_ms: Optional[int] = None) -> dict:
-    """先记检查点再落定：没检查点不许落定，已落定的 run 不改判。"""
+                duration_ms: Optional[int] = None,
+                feedback: bool = True) -> dict:
+    """先记检查点再落定：没检查点不许落定，已落定的 run 不改判。
+
+    feedback=True 时落定后接一次自动判定并加权，这一步失败不影响落定本身。
+    """
     validation = "success" if ok else "failed"
     _record_step(store, run_id, validation=validation, detail=detail,
                  node_id=node_id, call_id=call_id)
     run = store.get_run(run_id) or {}
     if (run.get("outcome") or "unknown") == "unknown":
-        return store.set_run_outcome(
+        res = store.set_run_outcome(
             run_id, validation, "tool",
             duration_ms=duration_ms, corrections=0)
-    return {"changed": False, "outcome": run.get("outcome"),
-            "verified_by": run.get("verified_by")}
+    else:
+        res = {"changed": False, "outcome": run.get("outcome"),
+               "verified_by": run.get("verified_by")}
+    if feedback:
+        fed = _auto_feedback(store, run_id, ok, detail)
+        if isinstance(res, dict) and fed is not None:
+            res = dict(res)
+            res["feedback"] = {"applied": bool(fed.get("feedback_applied")),
+                               "score": fed.get("score")}
+    return res
 
 
 def default_roots(db_path: os.PathLike | str) -> list[Path]:
@@ -166,7 +218,7 @@ def read_task(store, target: Path, *, node_id: int,
                     call_id=call_id,
                     duration_ms=int((time.monotonic() - started) * 1000))
         return {**base, "ok": 0, "detail": settled["detail"],
-                "event_id": settled["event_id"]}
+                "event_id": settled["event_id"], "fed": (store.get_run(run_id) or {}).get("fed")}
     except OSError as exc:
         detail = f"读取失败：{_describe_os_error(exc, target)}"
         settled = store.settle_tool_call(call_id, 0, detail)
@@ -174,7 +226,7 @@ def read_task(store, target: Path, *, node_id: int,
                     call_id=call_id,
                     duration_ms=int((time.monotonic() - started) * 1000))
         return {**base, "ok": 0, "detail": settled["detail"],
-                "event_id": settled["event_id"]}
+                "event_id": settled["event_id"], "fed": (store.get_run(run_id) or {}).get("fed")}
 
     digest = hashlib.sha256(_text.encode("utf-8")).hexdigest()[:12]
     detail = (f"读取成功：{target.name} {facts['bytes']} 字节 "
@@ -184,7 +236,7 @@ def read_task(store, target: Path, *, node_id: int,
                 call_id=call_id,
                 duration_ms=int((time.monotonic() - started) * 1000))
     return {**base, "ok": 1, "detail": settled["detail"],
-            "event_id": settled["event_id"]}
+            "event_id": settled["event_id"], "fed": (store.get_run(run_id) or {}).get("fed")}
 
 
 def read_task_request(store, raw_target: str, roots: Iterable[os.PathLike | str],
@@ -213,7 +265,7 @@ def read_task_request(store, raw_target: str, roots: Iterable[os.PathLike | str]
         _settle_run(store, run_id, False, ended["detail"], node_id=node_id,
                     call_id=call_id, duration_ms=0)
         return {**base, "ok": 0, "status": "denied",
-                "detail": ended["detail"], "event_id": ended["event_id"]}
+                "detail": ended["detail"], "event_id": ended["event_id"], "fed": (store.get_run(run_id) or {}).get("fed")}
 
     store.start_tool_call(call_id)
     started = time.monotonic()
@@ -226,7 +278,7 @@ def read_task_request(store, raw_target: str, roots: Iterable[os.PathLike | str]
                     call_id=call_id,
                     duration_ms=int((time.monotonic() - started) * 1000))
         return {**base, "ok": 0, "status": "failed",
-                "detail": settled["detail"], "event_id": settled["event_id"]}
+                "detail": settled["detail"], "event_id": settled["event_id"], "fed": (store.get_run(run_id) or {}).get("fed")}
     except OSError as exc:
         detail = f"读取失败：{_describe_os_error(exc, target)}"
         settled = store.settle_tool_call(call_id, 0, detail)
@@ -234,7 +286,7 @@ def read_task_request(store, raw_target: str, roots: Iterable[os.PathLike | str]
                     call_id=call_id,
                     duration_ms=int((time.monotonic() - started) * 1000))
         return {**base, "ok": 0, "status": "failed",
-                "detail": settled["detail"], "event_id": settled["event_id"]}
+                "detail": settled["detail"], "event_id": settled["event_id"], "fed": (store.get_run(run_id) or {}).get("fed")}
 
     digest = hashlib.sha256(_text.encode("utf-8")).hexdigest()[:12]
     detail = (f"读取成功：{target.name} {facts['bytes']} 字节 "
@@ -244,7 +296,7 @@ def read_task_request(store, raw_target: str, roots: Iterable[os.PathLike | str]
                 call_id=call_id,
                 duration_ms=int((time.monotonic() - started) * 1000))
     return {**base, "ok": 1, "status": "success",
-            "detail": settled["detail"], "event_id": settled["event_id"]}
+            "detail": settled["detail"], "event_id": settled["event_id"], "fed": (store.get_run(run_id) or {}).get("fed")}
 
 
 def recover_stale(store, older_than: int = DEFAULT_STALE_SECONDS) -> list:
@@ -264,7 +316,7 @@ def recover_stale(store, older_than: int = DEFAULT_STALE_SECONDS) -> list:
         if row["run_id"]:
             # 中断也是可复盘的一步：只绑 call，不猜节点；已落定的 run 不改判。
             _settle_run(store, row["run_id"], False, settled["detail"],
-                        call_id=row["id"], duration_ms=0)
+                        call_id=row["id"], duration_ms=0, feedback=False)
         done.append({"call_id": row["id"], "run_id": row["run_id"],
                      "node_id": row["node_id"], "event_id": settled["event_id"],
                      "detail": settled["detail"]})

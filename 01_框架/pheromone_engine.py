@@ -217,6 +217,9 @@ MIGRATIONS = [
 DEFAULT_PARAMS = {
     "rho": 0.08,
     "eta": 0.25,
+    "w_sim": 0.5,
+    "w_vote": 0.25,
+    "w_phe": 0.25,
     "tau_init": 1.0,
     "tau_min": 0.05,
     "tau_max": 12.0,
@@ -1084,7 +1087,16 @@ class Engine:
         if ant_shuffle_seed is not None:
             counts = _shuffle_counts(counts, ant_shuffle_seed)
         total = sum(counts.values()) or 1.0
-        blend = {i: 0.5 * (counts[i] / total) + 0.5 * sim[i] for i in ids}
+        # 第三环接线：信息素进最终打分。权重走参数，phe 用 phe/(phe+1) 归一到 0..1
+        w_sim = float(p.get("w_sim", 0.5))
+        w_vote = float(p.get("w_vote", 0.25))
+        w_phe = float(p.get("w_phe", 0.25))
+        w_all = (w_sim + w_vote + w_phe) or 1.0
+        blend = {
+            i: (w_sim * sim[i] + w_vote * (counts[i] / total)
+                + w_phe * (by_id[i]["pheromone"] / (by_id[i]["pheromone"] + 1.0))) / w_all
+            for i in ids
+        }
         order = sorted(ids, key=lambda i: (-blend[i], _tie_key(by_id[i])))
         eligible = [i for i in order if sim[i] > 0]
         chosen = eligible[:k]
@@ -1211,9 +1223,19 @@ class Engine:
                 raise ValueError(f"used_ids 不在 run#{run_id} 的路径 {path} 中：{outside}")
 
         settled = (run.get("outcome") or "unknown") != "unknown"
+        # 已落定但还没反馈：允许补加权，结局一个字不改。执行层（task_runner 等）
+        # 先把 outcome 落成 success/tool、fed 留在 0，这是反馈进不来的唯一口子；
+        # 结局与请求不一致、或已经反馈过，一律拒绝，改判走 set_run_outcome。
+        only_feedback = False
         if settled:
-            raise ValueError(
-                f"run#{run_id} 已有结果 {run['outcome']}，拒绝重复落定；改判走 set_run_outcome")
+            if run.get("fed"):
+                raise ValueError(
+                    f"run#{run_id} 已有结果 {run['outcome']} 且已反馈，拒绝重复落定")
+            if run["outcome"] != outcome:
+                raise ValueError(
+                    f"run#{run_id} 已有结果 {run['outcome']}，与请求 {outcome} 不一致；"
+                    f"改判走 set_run_outcome")
+            only_feedback = True
         already_fed = bool(run.get("fed"))
         if already_fed and outcome in ("success", "failed"):
             raise ValueError(f"run#{run_id} 已反馈过，拒绝重复加权")
@@ -1235,12 +1257,13 @@ class Engine:
                     output_summary=ev[:400],
                     validation=outcome,
                     error=ev[:400] if outcome in ("failed", "partial") else "")
-            # 2) 结果落定 + 审计事件（set_run_outcome 自己带事务，这里在它之后继续）
-            res = self.store.set_run_outcome(run_id, outcome, verified_by,
-                                       duration_ms=duration_ms,
-                                       corrections=corrections, reason=ev)
-            if res.get("event_id"):
-                event_ids.append(int(res["event_id"]))
+            # 2) 结果落定 + 审计事件；已落定、只补加权时跳过落定
+            if not only_feedback:
+                res = self.store.set_run_outcome(run_id, outcome, verified_by,
+                                           duration_ms=duration_ms,
+                                           corrections=corrections, reason=ev)
+                if res.get("event_id"):
+                    event_ids.append(int(res["event_id"]))
             # 3) success/failed 才动权重
             if outcome in ("success", "failed"):
                 score = 1.0 if outcome == "success" else 0.0
@@ -1260,9 +1283,10 @@ class Engine:
             except Exception:
                 pass
             try:
-                self.store.conn.execute(
-                    "UPDATE runs SET outcome='unknown', verified_by='none',"
-                    " duration_ms=NULL, corrections=NULL WHERE id=?", (run_id,))
+                if not only_feedback:
+                    self.store.conn.execute(
+                        "UPDATE runs SET outcome='unknown', verified_by='none',"
+                        " duration_ms=NULL, corrections=NULL WHERE id=?", (run_id,))
                 if added_step:
                     self.store.conn.execute(
                         "DELETE FROM run_steps WHERE id=?", (added_step,))
@@ -1283,6 +1307,7 @@ class Engine:
             "after_weights": after,
             "event_ids": event_ids,
             "final_step_id": added_step,
+            "only_feedback": only_feedback,
             "evidence": ev,
         }
 
