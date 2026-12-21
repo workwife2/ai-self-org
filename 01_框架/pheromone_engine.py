@@ -1456,16 +1456,20 @@ class Engine:
         return True
 
     def undo_feedback(self, run_id: int) -> dict:
-        """撤销一次反馈：照 weight_snapshot 把权重放回去，原事件一条不删。
-        重复撤销幂等：第二次只回 already=True，不再动权重。"""
+        """撤销最近一次仍生效的反馈：照 weight_snapshot 把权重放回去，原事件一条不删。
+        幂等只对「当前没有生效反馈」成立：已撤销且之后没再反馈 → already=True；
+        撤销后又重新反馈过 → 允许再撤，复原到那次反馈前的快照。"""
         run = self.store.get_run(run_id)
         if not run:
             return {"ok": False, "reason": "run 不存在"}
-        events = self.store.list_events(run_id)
-        if any(e["kind"] == "undo" for e in events):
-            return {"ok": True, "already": True, "restored_nodes": 0,
-                    "restored_edges": 0, "reason": "该 run 已撤销过"}
+        # fed 是当前状态位：undo 置 0，重新落定置 1。
+        # 不能用「历史上有过 undo」判幂等——那样一次撤销就永久锁死，之后的反馈再也撤不回来。
         if not run["fed"]:
+            events = self.store.list_events(run_id)
+            if any(e["kind"] == "undo" for e in events):
+                return {"ok": True, "already": True, "restored_nodes": 0,
+                        "restored_edges": 0,
+                        "reason": "该 run 已撤销过，之后没有再反馈"}
             return {"ok": False, "reason": "该 run 没有已计入的反馈"}
         payload = self.store.get_snapshot(run_id)
         if not payload:

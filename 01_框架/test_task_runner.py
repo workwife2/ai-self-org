@@ -73,8 +73,12 @@ def main() -> int:
     check("返回 run/call/node/event 四件套",
           all(res.get(k) for k in ("run_id", "call_id", "node_id", "event_id")))
     after = counts(db)
-    check("success 时 events 恰增 2（工具回填 + 结果落定）", after[2] - base[2] == 2,
+    # 引擎当前成功路径落 3 条事件：tool_settled + run_outcome + feedback_applied（权重生效留痕）
+    check("success 时 events 恰增 3（工具回填 + 结果落定 + 权重生效）", after[2] - base[2] == 3,
           f"{base[2]} -> {after[2]}")
+    _kinds = [r[0] for r in st.conn.execute("SELECT kind FROM events ORDER BY id")]
+    check("成功路径三条事件 kind 与顺序正确",
+          _kinds == ["tool_settled", "run_outcome", "feedback_applied"], str(_kinds))
     check("success 时 tool_calls 恰增 1", after[1] - base[1] == 1)
     row = st.conn.execute("SELECT status, ok FROM tool_calls WHERE id=?",
                           (res["call_id"],)).fetchone()
