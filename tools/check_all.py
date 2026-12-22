@@ -61,7 +61,7 @@ EXPECTED = {"test_txn.py": 14, "test_draft.py": 19, "test_regression.py": 38,
             "test_selftest_safety.py": 38,
             "test_pilot_learning_red.py": 4,
             "test_pilot_learning_green.py": 17,
-            "test_negative_feedback_ui.py": 19}
+            "test_negative_feedback_ui.py": 21}
 
 # 预注册协议冻结后的指纹：结果一旦落盘，协议即只读；改一个字门禁当场红
 PROTOCOL_SHA256 = "a40c6855a00f2f801a7031e63ef338b8bc5885f33a1764910089f6ee0ec8b128"

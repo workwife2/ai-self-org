@@ -152,6 +152,7 @@ const jsonResp = (payload, httpOk = true) => ({ ok: httpOk, json: async () => pa
 
 let feedbackMode = "ok";
 let resolveFb = null;
+let pendingFb = [];
 let routePayload = null;
 const fetchLog = [];
 function fetchImpl(path, opt) {
@@ -161,7 +162,7 @@ function fetchImpl(path, opt) {
   if (path === "/api/feedback") {
     if (feedbackMode === "throw") return Promise.reject(new Error("网络断了"));
     if (feedbackMode === "okfalse") return Promise.resolve(jsonResp({ ok: false, error: "run 未结算" }));
-    if (feedbackMode === "defer") return new Promise((res) => { resolveFb = res; });
+    if (feedbackMode === "defer") return new Promise((res) => { pendingFb.push(res); resolveFb = res; });
     return Promise.resolve(jsonResp({ ok: true }));
   }
   return Promise.resolve(jsonResp({
@@ -314,6 +315,64 @@ async function main() {
   P("S8 点这条有用提交 score=1",
     !!p8 && !!body8 && body8.score === 1 && JSON.stringify(body8.used_ids) === JSON.stringify([11]),
     `body=${JSON.stringify(body8)}`);
+
+  const payloadB = {
+    ok: true,
+    run_id: 8,
+    nodes: [
+      { id: 21, title: "丁", trigger: "d", body: "正文D", tool: "", pheromone: 1.0, score: 0.9 },
+      { id: 22, title: "戊", trigger: "e", body: "正文E", tool: "", pheromone: 0.8, score: 0.7 },
+    ],
+  };
+
+  feedbackMode = "defer";
+  pendingFb = [];
+  resolveFb = null;
+  await renderWith(payload);
+  let p9a = null;
+  if (badBtn().length) p9a = badBtn()[0].onclick();
+  const old9Sent = fbCalls().length;
+  await renderWith(payloadB);
+  const h9new = buttons();
+  const new9Enabled = h9new.length === 4 && h9new.every((b) => !b.disabled);
+  if (pendingFb.length) pendingFb[0](jsonResp({ ok: true }));
+  if (p9a) await p9a;
+  await tick();
+  const h9 = buttons();
+  const msg9 = document.getElementById("routeMsg");
+  P("S9 旧反馈未返回时发起新查询：旧请求成功不回写新结果",
+    !!p9a && old9Sent >= 1 && new9Enabled
+      && h9.length === 4 && h9.every((b) => !b.disabled)
+      && !msg9.textContent.includes("反馈已记录") && msg9.textContent.includes("找到"),
+    `新查询可点=${new9Enabled} 新按钮数=${h9.length} 旧成功后新按钮禁用=${h9.length > 0 && h9.every((b) => b.disabled)} 文案=${JSON.stringify(msg9.textContent)}`);
+
+  feedbackMode = "defer";
+  pendingFb = [];
+  resolveFb = null;
+  await renderWith(payload);
+  let p10a = null;
+  if (badBtn().length) p10a = badBtn()[0].onclick();
+  await renderWith(payloadB);
+  let p10b = null;
+  if (badBtn().length) p10b = badBtn()[0].onclick();
+  const h10lock = buttons();
+  const locked10 = h10lock.length === 4 && h10lock.every((b) => b.disabled === true);
+  if (pendingFb.length) pendingFb[0](jsonResp({ ok: false, error: "run 未结算" }));
+  if (p10a) await p10a;
+  await tick();
+  const h10mid = buttons();
+  const msg10 = document.getElementById("routeMsg");
+  const stillLocked = h10mid.length === 4 && h10mid.every((b) => b.disabled === true);
+  const notPolluted = !String(msg10.className).includes("error") && !msg10.textContent.includes("未结算");
+  if (pendingFb.length > 1) pendingFb[1](jsonResp({ ok: true }));
+  if (p10b) await p10b;
+  await tick();
+  const h10end = buttons();
+  P("S10 旧反馈失败不改新结果按钮与提示（新反馈锁不被旧请求解开）",
+    !!p10a && !!p10b && locked10 && stillLocked && notPolluted
+      && h10end.length === 4 && h10end.every((b) => b.disabled === true)
+      && msg10.textContent === "反馈已记录",
+    `新锁=${locked10} 旧失败后仍锁=${stillLocked} 提示未被污染=${notPolluted} 终态=${JSON.stringify(msg10.textContent)}`);
 
   const failCount = printed.filter((l) => l.startsWith("FAIL")).length;
   console.log(`通过 ${printed.length - failCount} 失败 ${failCount}`);
