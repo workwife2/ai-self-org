@@ -152,9 +152,12 @@ const jsonResp = (payload, httpOk = true) => ({ ok: httpOk, json: async () => pa
 
 let feedbackMode = "ok";
 let resolveFb = null;
+let routePayload = null;
 const fetchLog = [];
 function fetchImpl(path, opt) {
   fetchLog.push({ path, opt });
+  if (path === "/api/route") return Promise.resolve(jsonResp(routePayload));
+  if (path === "/api/status") return Promise.resolve(jsonResp({ ok: true, counts: { nodes: 0, runs: 0, events: 0 }, schema_version: 10, integrity: "ok", database: "stub" }));
   if (path === "/api/feedback") {
     if (feedbackMode === "throw") return Promise.reject(new Error("网络断了"));
     if (feedbackMode === "okfalse") return Promise.resolve(jsonResp({ ok: false, error: "run 未结算" }));
@@ -196,16 +199,18 @@ async function main() {
   vm.runInContext(code, sandbox, { filename: "launcher_inline.js" });
   await tick();
 
-  const renderWith = (data) => {
-    sandbox.__payload = data;
-    vm.runInContext("render(__payload)", sandbox);
+  const renderWith = async (data) => {
+    routePayload = data;
+    vm.runInContext("route()", sandbox);
+    await tick();
+    await tick();
   };
   const buttons = () => document.querySelectorAll("#results .result button");
   const badBtn = () => buttons().filter((b) => b.textContent.includes("这条不对"));
   const goodBtn = () => buttons().filter((b) => b.textContent.includes("这条有用"));
   const fbCalls = () => fetchLog.filter((c) => c.path === "/api/feedback");
 
-  renderWith(payload);
+  await renderWith(payload);
   const first = buttons();
   P("S1 每条结果两个按钮（3 条共 6 个）",
     first.length === 6 && badBtn().length === 3 && goodBtn().length === 3,
@@ -238,7 +243,7 @@ async function main() {
     `禁用=${held.length === 6 && held.every((b) => b.disabled)} 文案=${JSON.stringify(msg3.textContent)}`);
 
   feedbackMode = "okfalse";
-  renderWith(payload);
+  await renderWith(payload);
   let p4 = null;
   if (badBtn().length) p4 = badBtn()[0].onclick();
   if (p4) await p4;
@@ -251,7 +256,7 @@ async function main() {
     `可点=${h4.length === 6 && h4.every((b) => !b.disabled)} 文案=${JSON.stringify(msg4.textContent)} class=${msg4.className}`);
 
   feedbackMode = "throw";
-  renderWith(payload);
+  await renderWith(payload);
   let p5 = null;
   if (badBtn().length) p5 = badBtn()[0].onclick();
   if (p5) await p5;
@@ -264,14 +269,14 @@ async function main() {
     `可点=${h5.length === 6 && h5.every((b) => !b.disabled)} 文案=${JSON.stringify(msg5.textContent)}`);
 
   feedbackMode = "ok";
-  renderWith(payload);
+  await renderWith(payload);
   let p6 = null;
   if (badBtn().length) p6 = badBtn()[0].onclick();
   if (p6) await p6;
   await tick();
   const h6 = buttons();
   const lockedOk = h6.length === 6 && h6.every((b) => b.disabled === true);
-  renderWith(payload);
+  await renderWith(payload);
   const h6b = buttons();
   P("S6 成功后新一次查询重新可点（旧锁不带走）",
     !!p6 && lockedOk && h6b.length === 6 && h6b.every((b) => !b.disabled),
@@ -280,7 +285,7 @@ async function main() {
   feedbackMode = "defer";
   resolveFb = null;
   const beforeS7 = fbCalls().length;
-  renderWith(payload);
+  await renderWith(payload);
   let p7a = null;
   let p7b = null;
   if (badBtn().length) {
@@ -299,7 +304,7 @@ async function main() {
     `请求数=${s7Calls} 保持禁用=${h7.length === 6 && h7.every((b) => b.disabled)}`);
 
   feedbackMode = "ok";
-  renderWith(payload);
+  await renderWith(payload);
   let p8 = null;
   if (goodBtn().length) p8 = goodBtn()[0].onclick();
   if (p8) await p8;

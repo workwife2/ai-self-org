@@ -231,7 +231,7 @@ button.secondary{background:#e7edf7;color:var(--ink)}button:disabled{opacity:.45
 <div class="footer">关闭此窗口不会删除本地数据。程序只监听本机 127.0.0.1。</div>
 <script>
 const TOKEN = "__APP_TOKEN__";
-let lastResult = null, configText = "";
+let lastResult = null, configText = "", feedbackLocked = false;
 const esc = s => String(s ?? "");
 async function api(path, opt={}){
   opt.headers = Object.assign({"X-App-Token":TOKEN,"Content-Type":"application/json"}, opt.headers||{});
@@ -278,6 +278,7 @@ async function route(){
   }catch(e){m.className="msg error";m.textContent=e.message}finally{b.disabled=false}
 }
 function render(d){
+  feedbackLocked=false;
   const root=document.getElementById("results");
   if(!d.nodes.length){root.className="empty";root.textContent="没有找到可用知识。可以补充知识后重试。";return}
   root.className="";root.innerHTML="";
@@ -287,14 +288,24 @@ function render(d){
     div.querySelector("h3").textContent=`#${n.id} ${n.title}`;
     div.querySelector(".meta").textContent=`匹配分 ${n.score.toFixed(4)} · 信息素 ${n.pheromone.toFixed(2)} · 触发词：${n.trigger}`;
     div.querySelector(".body").textContent=n.body||"（没有正文）";
-    const good=document.createElement("button");good.textContent="这条有用";good.onclick=()=>feedback(n.id,1,good);
-    div.appendChild(good);root.appendChild(div);
+    const good=document.createElement("button");good.textContent="这条有用";good.onclick=()=>feedback(n.id,1);
+    const bad=document.createElement("button");bad.textContent="这条不对";bad.onclick=()=>feedback(n.id,0);
+    div.appendChild(good);div.appendChild(bad);root.appendChild(div);
   });
 }
-async function feedback(id,score,btn){
-  if(!lastResult)return;btn.disabled=true;
-  try{await api("/api/feedback",{method:"POST",body:JSON.stringify({run_id:lastResult.run_id,score,used_ids:[id]})});document.getElementById("routeMsg").textContent="反馈已记录";}
-  catch(e){document.getElementById("routeMsg").className="msg error";document.getElementById("routeMsg").textContent=e.message}
+function setFeedbackButtons(disabled){document.querySelectorAll("#results .result button").forEach(b=>{b.disabled=disabled})}
+async function feedback(id,score){
+  if(!lastResult||feedbackLocked)return;
+  feedbackLocked=true;setFeedbackButtons(true);
+  const m=document.getElementById("routeMsg");m.className="msg";m.textContent="正在记录反馈…";
+  try{
+    const d=await api("/api/feedback",{method:"POST",body:JSON.stringify({run_id:lastResult.run_id,score,used_ids:[id]})});
+    if(!d||d.ok!==true)throw new Error("反馈未被接受");
+    m.className="msg";m.textContent="反馈已记录";
+  }catch(e){
+    feedbackLocked=false;setFeedbackButtons(false);
+    m.className="msg error";m.textContent=e.message||"反馈失败";
+  }
 }
 async function backup(){
   try{const d=await api("/api/backup",{method:"POST",body:"{}"});document.getElementById("dbpath").textContent="备份完成："+d.path}
