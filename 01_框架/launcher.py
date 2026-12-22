@@ -296,13 +296,16 @@ function render(d){
 function setFeedbackButtons(disabled){document.querySelectorAll("#results .result button").forEach(b=>{b.disabled=disabled})}
 async function feedback(id,score){
   if(!lastResult||feedbackLocked)return;
+  const runId=lastResult.run_id;
   feedbackLocked=true;setFeedbackButtons(true);
   const m=document.getElementById("routeMsg");m.className="msg";m.textContent="正在记录反馈…";
   try{
-    const d=await api("/api/feedback",{method:"POST",body:JSON.stringify({run_id:lastResult.run_id,score,used_ids:[id]})});
+    const d=await api("/api/feedback",{method:"POST",body:JSON.stringify({run_id:runId,score,used_ids:[id]})});
     if(!d||d.ok!==true)throw new Error("反馈未被接受");
+    if(!lastResult||lastResult.run_id!==runId)return;
     m.className="msg";m.textContent="反馈已记录";
   }catch(e){
+    if(!lastResult||lastResult.run_id!==runId)return;
     feedbackLocked=false;setFeedbackButtons(false);
     m.className="msg error";m.textContent=e.message||"反馈失败";
   }
