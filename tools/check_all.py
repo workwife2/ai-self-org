@@ -41,7 +41,8 @@ SUITES = ["test_txn.py", "test_draft.py", "test_regression.py",
           "test_feedback_mechanism.py", "test_small_candidates.py",
           "test_selftest_safety.py",
           "test_pilot_learning_red.py", "test_pilot_learning_green.py",
-          "test_negative_feedback_ui.py", "test_task_card_ledger.py"]
+          "test_negative_feedback_ui.py", "test_task_card_ledger.py",
+          "test_schema_migrate_contract.py"]
 EXPECTED = {"test_txn.py": 14, "test_draft.py": 19, "test_regression.py": 38,
             "test_cli_contract.py": 70, "test_from_pick.py": 27,
             "test_feedback_contract.py": 48, "test_route_status.py": 24,
@@ -62,7 +63,8 @@ EXPECTED = {"test_txn.py": 14, "test_draft.py": 19, "test_regression.py": 38,
             "test_pilot_learning_red.py": 4,
             "test_pilot_learning_green.py": 17,
             "test_negative_feedback_ui.py": 21,
-            "test_task_card_ledger.py": 50}
+            "test_task_card_ledger.py": 50,
+            "test_schema_migrate_contract.py": 8}
 
 # 预注册协议冻结后的指纹：结果一旦落盘，协议即只读；改一个字门禁当场红
 PROTOCOL_SHA256 = "a40c6855a00f2f801a7031e63ef338b8bc5885f33a1764910089f6ee0ec8b128"
