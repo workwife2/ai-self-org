@@ -81,6 +81,7 @@ def downgrade_to_10(db):
     try:
         conn.execute("DROP TABLE IF EXISTS task_card_runs")
         conn.execute("DROP TABLE IF EXISTS task_cards")
+        conn.execute("DROP TABLE IF EXISTS attribution_ledger")
         have = set(cols_of(conn, "run_steps"))
         for c in NEW_COLS:
             if c in have:
@@ -107,7 +108,7 @@ def main():
         db1 = os.path.join(d1, "fresh.db")
         st = m.Store(db1)
 
-        check("A1 空库打开 schema 版本为 11", st.schema_version() == 11,
+        check("A1 空库打开 schema 版本为 12", st.schema_version() == 12,
               f"v={st.schema_version()}")
         t1 = tables_of(st.conn)
         check("A2 空库有 task_cards 与 task_card_runs 两张表",
@@ -446,8 +447,8 @@ def main():
         v_m2 = st_m2.schema_version()
         t_m2 = tables_of(st_m2.conn)
         cols_m2 = cols_of(st_m2.conn, "run_steps")
-        check("F1 旧库打开后升到 v11：两张新表 + run_steps 4 新列",
-              v_m2 == 11 and {"task_cards", "task_card_runs"} <= t_m2
+        check("F1 旧库打开后升到 v12：三张新表 + run_steps 4 新列",
+              v_m2 == 12 and {"task_cards", "task_card_runs", "attribution_ledger"} <= t_m2
               and all(c in cols_m2 for c in NEW_COLS),
               f"v={v_m2} cols={len(cols_m2)} tables={len(t_m2)}")
         same = True
@@ -459,7 +460,7 @@ def main():
             if now_rows != rows_before:
                 same = False
                 bad_t = t
-        check("F2 旧表旧行逐字段不变", same and v_m2 == 11,
+        check("F2 旧表旧行逐字段不变", same and v_m2 == 12,
               bad_t or f"{sum(len(v[1]) for v in before.values())} 行")
         check("F3 升级后 integrity_check=ok",
               st_m2.integrity_check() == "ok", st_m2.integrity_check())
@@ -496,8 +497,8 @@ def main():
         cols4 = cols_of(st_m4.conn, "run_steps")
         st_m4.close()
         baks_after = glob.glob(os.path.join(d_m, "*.bak-v10-*"))
-        check("F6 已是 v11 再开两次幂等：版本 11、列数不变、不再生成备份",
-              v3 == 11 and v4 == 11 and len(cols3) == 14 and len(cols4) == 14
+        check("F6 已是 v12 再开两次幂等：版本 12、列数不变、不再生成备份",
+              v3 == 12 and v4 == 12 and len(cols3) == 14 and len(cols4) == 14
               and n3 == 1 and len(baks_after) == 1,
               f"v={v3}/{v4} cols={len(cols3)}/{len(cols4)} bak={len(baks_after)}")
 
@@ -508,17 +509,17 @@ def main():
         baks2 = sorted(glob.glob(os.path.join(d_m, "*.bak-v10-*")))
         names2 = {os.path.basename(p) for p in baks2}
         check("F7 降级回 v10 后再升级成功，两次备份不重名",
-              v5 == 11 and len(baks2) == 2 and len(names2) == 2,
+              v5 == 12 and len(baks2) == 2 and len(names2) == 2,
               f"v={v5} baks={sorted(names2)}")
 
         db_future = os.path.join(d_m, "future.db")
         shutil.copy2(db_m, db_future)
         conn = sqlite3.connect(db_future)
-        conn.execute("PRAGMA user_version=12")
+        conn.execute("PRAGMA user_version=13")
         conn.commit()
         conn.close()
         k_future, msg_future = raises(lambda: m.Store(db_future))
-        check("F8 user_version > 11 直接失败（不猜不降）", k_future == "DBError",
+        check("F8 user_version > 12 直接失败（不猜不降）", k_future == "DBError",
               f"{k_future or '未抛异常'} {str(msg_future)[:60]}")
 
         db_half = os.path.join(d_m, "half.db")

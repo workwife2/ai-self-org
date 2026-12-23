@@ -31,8 +31,8 @@ KEPT = ("_abort_open", "_json_str_list", "_terminal_tool_call")
 COMPAT = ("SCHEMA", "SCHEMA_VERSION", "V11_TABLES", "V11_STEP_COLS",
           "V11_TASK_CARDS_DDL", "V11_TASK_CARD_RUNS_DDL",
           "V11_TASK_CARD_RUNS_INDEX", "BACKUP_TABLES", "MIGRATIONS")
-REASON_V12 = "库 schema v12 高于本程序支持的 v11"
-REASON_HALF = "库标为 v11 但表/列不全（半升级），拒绝打开"
+REASON_FUTURE = "库 schema v13 高于本程序支持的 v12"
+REASON_HALF = "库标为 v12 但表/列不全（半升级），拒绝打开"
 
 
 def check(name, cond, detail=""):
@@ -72,6 +72,7 @@ def make_v10(db):
     try:
         conn.execute("DROP TABLE IF EXISTS task_card_runs")
         conn.execute("DROP TABLE IF EXISTS task_cards")
+        conn.execute("DROP TABLE IF EXISTS attribution_ledger")
         have = set(cols_of(conn, "run_steps"))
         for c in NEW_COLS:
             if c in have:
@@ -121,7 +122,7 @@ def main():
         check("T2 独立模块自洽：无 Store、只引入标准库、签名与异常基类正确",
               callable(sm.ensure_schema) and sig == ["conn", "path"]
               and issubclass(sm.SchemaError, RuntimeError)
-              and sm.SCHEMA_VERSION == 11 and not hasattr(sm, "Store")
+              and sm.SCHEMA_VERSION == 12 and not hasattr(sm, "Store")
               and imports == want_imports,
               f"sig={sig} imports={imports}")
 
@@ -141,8 +142,8 @@ def main():
         init_src = inspect.getsource(store_cls.__init__)
         engine_src = io.open(m.__file__, encoding="utf-8").read()
         defs_left = [n for n in MOVED if f"    def {n}(" in engine_src]
-        check("T4 Store 私有方法只剩 3 个守住的、公开方法 52 个、模块内已无 5 个被移走函数",
-              sorted(priv) == sorted(KEPT) and len(pub) == 52 and defs_left == []
+        check("T4 Store 私有方法只剩 3 个守住的、公开方法 58 个、模块内已无 5 个被移走函数",
+              sorted(priv) == sorted(KEPT) and len(pub) == 58 and defs_left == []
               and "ensure_schema(self.conn, self.path)" in init_src
               and "except SchemaError as exc:" in init_src,
               f"priv={priv} pub={len(pub)} defs_left={defs_left}")
@@ -170,9 +171,9 @@ def main():
                           and bc.execute("PRAGMA user_version").fetchone()[0] == 10)
             finally:
                 bc.close()
-        check("T5 v10 旧库经 ensure_schema 升到 v11，建备份且备份完整可检",
-              len(before_cols) == 10 and after_ver == 11 and len(after_cols) == 14
-              and {"task_cards", "task_card_runs"} <= tabs and integ == "ok"
+        check("T5 v10 旧库经 ensure_schema 升到 v12，建备份且备份完整可检",
+              len(before_cols) == 10 and after_ver == 12 and len(after_cols) == 14
+              and {"task_cards", "task_card_runs", "attribution_ledger"} <= tabs and integ == "ok"
               and len(baks) == 1 and bool(re.search(r"\.bak-v10-\d{8}-\d{6}-\d{6}$", baks[0]))
               and bak_ok,
               f"ver={after_ver} cols={len(after_cols)} baks={len(baks)}")
@@ -184,8 +185,8 @@ def main():
             ver2 = conn.execute("PRAGMA user_version").fetchone()[0]
         finally:
             conn.close()
-        check("T6 已是 v11 再调 ensure_schema 幂等、不新增备份",
-              ver2 == 11 and backups_of(db5) == baks,
+        check("T6 已是 v12 再调 ensure_schema 幂等、不新增备份",
+              ver2 == 12 and backups_of(db5) == baks,
               f"ver={ver2} baks={len(backups_of(db5))}")
 
         d7 = os.path.join(tmp, "reject")
@@ -194,7 +195,7 @@ def main():
         st = m.Store(db_v12)
         st.close()
         c = sqlite3.connect(db_v12)
-        c.execute("PRAGMA user_version=12")
+        c.execute("PRAGMA user_version=13")
         c.commit()
         c.close()
         h12 = sha(db_v12)
@@ -219,7 +220,7 @@ def main():
             c.close()
 
         check("T7 未来版本与半升级直接抛 SchemaError、reason 逐字正确、不生成备份不改库字节",
-              k1 == "SchemaError" and msg1 == REASON_V12
+              k1 == "SchemaError" and msg1 == REASON_FUTURE
               and k2 == "SchemaError" and msg2 == REASON_HALF
               and sha(db_v12) == h12 and sha(db_half) == hh
               and backups_of(db_v12) == [] and backups_of(db_half) == [],
@@ -227,7 +228,7 @@ def main():
 
         k3, m3 = raises_call(lambda: m.Store(db_v12))
         k4, m4 = raises_call(lambda: m.Store(db_half))
-        want3 = f"数据库无法使用：{REASON_V12}（路径：{Path(db_v12)}）"
+        want3 = f"数据库无法使用：{REASON_FUTURE}（路径：{Path(db_v12)}）"
         want4 = f"数据库无法使用：{REASON_HALF}（路径：{Path(db_half)}）"
         check("T8 Store 同两例仍抛 DBError，报错文案与旧格式逐字一致",
               k3 == "DBError" and m3 == want3 and k4 == "DBError" and m4 == want4
