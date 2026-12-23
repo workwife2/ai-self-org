@@ -23,7 +23,9 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "01_框架"))
 import eval_binding  # noqa: E402
+import pheromone_engine as pe  # noqa: E402
 
 SNAP_PREFIX = "evalbind_snap_"
 QUIET_READS = 20
@@ -60,7 +62,7 @@ def run(rounds):
     wcon = sqlite3.connect(db, timeout=10.0, check_same_thread=False)
     wcon.execute("PRAGMA journal_mode=WAL")
     wcon.execute("PRAGMA busy_timeout=10000")
-    wcon.execute("PRAGMA user_version=10")
+    wcon.execute(f"PRAGMA user_version={pe.SCHEMA_VERSION}")
     wcon.execute("CREATE TABLE nodes (id INTEGER PRIMARY KEY, title TEXT, "
                  "trigger TEXT, status TEXT)")
     wcon.execute("CREATE TABLE runs (id INTEGER PRIMARY KEY, query TEXT, path TEXT)")
@@ -111,7 +113,7 @@ def run(rounds):
                 rows = con.execute("SELECT COUNT(*) FROM nodes").fetchone()[0]
                 con.execute("SELECT COUNT(*) FROM runs").fetchone()[0]
                 ver = con.execute("PRAGMA user_version").fetchone()[0]
-                if ver != 10:
+                if ver != pe.SCHEMA_VERSION:
                     raise AssertionError(f"user_version={ver}，快照不自洽")
                 if n % 20 == 0:
                     res = con.execute("PRAGMA integrity_check").fetchone()[0]

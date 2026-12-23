@@ -21,6 +21,7 @@ import sqlite3
 import sys
 import time
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from typing import Callable, Optional
 
@@ -184,8 +185,27 @@ CREATE TABLE IF NOT EXISTS run_steps (
     validation TEXT NOT NULL DEFAULT 'unknown',
     error TEXT NOT NULL DEFAULT '',
     created_at REAL NOT NULL,
+    evidence TEXT,
+    duration_ms INTEGER,
+    fix_count INTEGER,
+    risk_flag TEXT,
     UNIQUE (run_id, step_index)
 );
+CREATE TABLE IF NOT EXISTS task_cards (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    goal TEXT NOT NULL,
+    redlines TEXT,
+    traits TEXT,
+    created_at REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS task_card_runs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    task_card_id INTEGER NOT NULL,
+    run_id INTEGER NOT NULL UNIQUE,
+    created_at REAL NOT NULL,
+    UNIQUE (task_card_id, run_id)
+);
+CREATE INDEX IF NOT EXISTS idx_task_card_runs_card ON task_card_runs(task_card_id);
 CREATE INDEX IF NOT EXISTS idx_nodes_status ON nodes(status);
 CREATE INDEX IF NOT EXISTS idx_edges_src ON edges(src);
 CREATE INDEX IF NOT EXISTS idx_versions_node ON node_versions(node_id);
@@ -194,7 +214,25 @@ CREATE INDEX IF NOT EXISTS idx_events_run ON events(run_id);
 CREATE INDEX IF NOT EXISTS idx_events_scope ON events(scope);
 """
 
-SCHEMA_VERSION = 10
+SCHEMA_VERSION = 11
+
+V11_TABLES = ("task_cards", "task_card_runs")
+V11_STEP_COLS = (("evidence", "TEXT"), ("duration_ms", "INTEGER"),
+                 ("fix_count", "INTEGER"), ("risk_flag", "TEXT"))
+V11_TASK_CARDS_DDL = (
+    "CREATE TABLE IF NOT EXISTS task_cards ("
+    "id INTEGER PRIMARY KEY AUTOINCREMENT, goal TEXT NOT NULL,"
+    " redlines TEXT, traits TEXT, created_at REAL NOT NULL)")
+V11_TASK_CARD_RUNS_DDL = (
+    "CREATE TABLE IF NOT EXISTS task_card_runs ("
+    "id INTEGER PRIMARY KEY AUTOINCREMENT, task_card_id INTEGER NOT NULL,"
+    " run_id INTEGER NOT NULL UNIQUE, created_at REAL NOT NULL,"
+    " UNIQUE (task_card_id, run_id))")
+V11_TASK_CARD_RUNS_INDEX = (
+    "CREATE INDEX IF NOT EXISTS idx_task_card_runs_card"
+    " ON task_card_runs(task_card_id)")
+RISK_FLAGS = ("low", "mid", "high")
+BACKUP_TABLES = ("nodes", "edges", "runs", "run_steps", "events", "tool_calls")
 
 # 旧库升级：(表, 列, 列定义)
 MIGRATIONS = [
@@ -377,13 +415,16 @@ class Store:
             fresh = self.conn.execute(
                 "SELECT COUNT(*) FROM sqlite_master WHERE type='table'"
             ).fetchone()[0] == 0
-            self.conn.executescript(SCHEMA)
-            # 新库自带快照表；已有旧库不自动迁移，反馈前必须单独走迁移
             if fresh:
+                self.conn.executescript(SCHEMA)
+                # 新库自带快照表；已有旧库不自动迁移，反馈前必须单独走迁移
                 self.conn.execute(
                     "CREATE TABLE IF NOT EXISTS feedback_snapshots ("
                     "run_id INTEGER PRIMARY KEY, payload TEXT NOT NULL,"
                     " created_at REAL NOT NULL)")
+            else:
+                self._upgrade_v11()
+                self.conn.executescript(SCHEMA)
             self._migrate()
             for k, v in DEFAULT_PARAMS.items():
                 self.conn.execute(
@@ -397,9 +438,95 @@ class Store:
             if int(self.conn.execute("PRAGMA user_version").fetchone()[0]) != SCHEMA_VERSION:
                 self.conn.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
             self.conn.commit()
+        except DBError:
+            self._abort_open(existed, side_before)
+            raise
         except (sqlite3.Error, OSError) as exc:
             self._abort_open(existed, side_before)
             raise DBError(self.path, exc) from None
+
+    def _has_table(self, name: str) -> bool:
+        return self.conn.execute(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name=?",
+            (name,)).fetchone()[0] > 0
+
+    def _upgrade_v11(self) -> None:
+        version = int(self.conn.execute("PRAGMA user_version").fetchone()[0])
+        if version > SCHEMA_VERSION:
+            raise DBError(
+                self.path, f"库 schema v{version} 高于本程序支持的 v{SCHEMA_VERSION}")
+        missing_tables = [t for t in V11_TABLES if not self._has_table(t)]
+        has_steps = self._has_table("run_steps")
+        have_cols = set()
+        if has_steps:
+            have_cols = {r["name"] for r in
+                         self.conn.execute("PRAGMA table_info(run_steps)").fetchall()}
+        missing_cols = [c for c, _ in V11_STEP_COLS if c not in have_cols]
+        complete = not missing_tables and has_steps and not missing_cols
+        if version == SCHEMA_VERSION:
+            if not complete:
+                raise DBError(self.path, "库标为 v11 但表/列不全（半升级），拒绝打开")
+            return
+        if complete:
+            self.conn.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
+            self.conn.commit()
+            return
+        present = (len(V11_TABLES) - len(missing_tables)) + \
+            (len(V11_STEP_COLS) - len(missing_cols))
+        if present:
+            raise DBError(self.path, "v11 的表/列只存在一部分（半升级），拒绝打开")
+        self._backup_before_upgrade(version)
+        self._migrate_v11(has_steps, missing_cols, missing_tables)
+
+    def _backup_before_upgrade(self, version: int) -> Path:
+        while True:
+            stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
+            dst = self.path.with_name(f"{self.path.name}.bak-v{version}-{stamp}")
+            if not dst.exists():
+                break
+        self.conn.execute("VACUUM INTO ?", (str(dst),))
+        chk = sqlite3.connect(str(dst))
+        try:
+            ok = chk.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+            chk.execute(f"PRAGMA user_version={version}")
+            chk.commit()
+            src_counts = {}
+            dst_counts = {}
+            for t in BACKUP_TABLES:
+                if self._has_table(t):
+                    src_counts[t] = self.conn.execute(
+                        f"SELECT COUNT(*) FROM {t}").fetchone()[0]
+                    dst_counts[t] = chk.execute(
+                        f"SELECT COUNT(*) FROM {t}").fetchone()[0]
+        finally:
+            chk.close()
+        if not ok or src_counts != dst_counts:
+            try:
+                dst.unlink()
+            except OSError:
+                pass
+            raise DBError(self.path, f"升级前备份校验失败（{dst.name}）")
+        return dst
+
+    def _migrate_v11(self, has_steps: bool, missing_cols: list,
+                     missing_tables: list) -> None:
+        self.conn.execute("BEGIN IMMEDIATE")
+        try:
+            if "task_cards" in missing_tables:
+                self.conn.execute(V11_TASK_CARDS_DDL)
+            if "task_card_runs" in missing_tables:
+                self.conn.execute(V11_TASK_CARD_RUNS_DDL)
+                self.conn.execute(V11_TASK_CARD_RUNS_INDEX)
+            if has_steps:
+                for col, decl in V11_STEP_COLS:
+                    if col in missing_cols:
+                        self.conn.execute(
+                            f"ALTER TABLE run_steps ADD COLUMN {col} {decl}")
+            self.conn.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
+            self.conn.commit()
+        except Exception:
+            self.conn.rollback()
+            raise
 
     def _abort_open(self, existed_before: bool, side_before: dict) -> None:
         """开库失败时收拾现场：不留半截库，不留本次新建的 -wal/-shm/-journal。"""
@@ -680,7 +807,8 @@ class Store:
 
     def add_run_step(self, run_id, step_index, node_ids=None, tool_call_ids=None,
                      input_summary="", output_summary="", validation="unknown",
-                     error="") -> int:
+                     error="", evidence=None, duration_ms=None, fix_count=None,
+                     risk_flag=None) -> int:
         """落一个检查点：(run_id,step_index) 唯一；node/tool 须属该 run；枚举合法；failed/partial 带 error；summary 截断。"""
         row = self.conn.execute("SELECT * FROM runs WHERE id=?", (run_id,)).fetchone()
         if not row:
@@ -691,6 +819,31 @@ class Store:
             raise ValueError(f"未知 validation {validation!r}，只允许 {RUN_STEP_VALIDATIONS}")
         if validation in ("failed", "partial") and not (error or "").strip():
             raise ValueError(f"validation={validation} 必须带错误或未完成原因")
+
+        def _nonneg(x, name):
+            if x is None:
+                return None
+            if isinstance(x, bool) or not isinstance(x, int) or x < 0:
+                raise ValueError(f"{name} 必须是 >=0 的整数或 None，收到 {x!r}")
+            return int(x)
+
+        dur = _nonneg(duration_ms, "duration_ms")
+        fix = _nonneg(fix_count, "fix_count")
+        if risk_flag is not None and risk_flag not in RISK_FLAGS:
+            raise ValueError(f"risk_flag 只允许 {RISK_FLAGS} 或 None，收到 {risk_flag!r}")
+        if evidence is None:
+            ev = None
+        elif isinstance(evidence, str):
+            try:
+                json.loads(evidence)
+            except (ValueError, TypeError):
+                raise ValueError(f"evidence 不是合法 JSON：{evidence!r}")
+            ev = evidence
+        elif isinstance(evidence, (dict, list)):
+            ev = json.dumps(evidence, ensure_ascii=False)
+        else:
+            raise ValueError(
+                f"evidence 只能是 None、dict/list 或合法 JSON 文本，收到 {type(evidence).__name__}")
 
         def _ids(x):
             if x is None:
@@ -724,22 +877,97 @@ class Store:
             "SELECT * FROM run_steps WHERE run_id=? AND step_index=?", (run_id, step_index)).fetchone()
         if existing:
             same = (existing["node_ids"], existing["tool_call_ids"], existing["input_summary"],
-                    existing["output_summary"], existing["validation"], existing["error"]) \
-                == (nn, nc, in_s, out_s, validation, err)
+                    existing["output_summary"], existing["validation"], existing["error"],
+                    existing["evidence"], existing["duration_ms"], existing["fix_count"],
+                    existing["risk_flag"]) \
+                == (nn, nc, in_s, out_s, validation, err, ev, dur, fix, risk_flag)
             if same:
                 return int(existing["id"])
             raise ValueError(f"run#{run_id} step#{step_index} 已存在，拒绝覆盖")
         cur = self.conn.execute(
             "INSERT INTO run_steps(run_id, step_index, node_ids, tool_call_ids,"
-            " input_summary, output_summary, validation, error, created_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (run_id, step_index, nn, nc, in_s, out_s, validation, err, time.time()))
+            " input_summary, output_summary, validation, error, created_at,"
+            " evidence, duration_ms, fix_count, risk_flag)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (run_id, step_index, nn, nc, in_s, out_s, validation, err, time.time(),
+             ev, dur, fix, risk_flag))
         self.conn.commit()
         return int(cur.lastrowid)
 
     def list_run_steps(self, run_id) -> list:
         return [dict(r) for r in self.conn.execute(
             "SELECT * FROM run_steps WHERE run_id=? ORDER BY step_index", (run_id,)).fetchall()]
+
+    @staticmethod
+    def _json_str_list(value, field: str) -> Optional[str]:
+        if value is None:
+            return None
+        if isinstance(value, str):
+            try:
+                value = json.loads(value)
+            except (ValueError, TypeError):
+                raise ValueError(f"{field} 不是合法 JSON：{value!r}")
+        if not isinstance(value, list):
+            raise ValueError(f"{field} 必须是字符串数组或 None，收到 {value!r}")
+        for item in value:
+            if not isinstance(item, str) or not item.strip():
+                raise ValueError(f"{field} 只能包含非空字符串，收到 {item!r}")
+        return json.dumps(value, ensure_ascii=False)
+
+    def create_task_card(self, goal: str, redlines=None, traits=None) -> int:
+        if not isinstance(goal, str) or not goal.strip():
+            raise ValueError(f"goal 不能为空，收到 {goal!r}")
+        rl = self._json_str_list(redlines, "redlines")
+        tr = self._json_str_list(traits, "traits")
+        cur = self.conn.execute(
+            "INSERT INTO task_cards(goal, redlines, traits, created_at) VALUES (?, ?, ?, ?)",
+            (goal.strip(), rl, tr, time.time()))
+        self.conn.commit()
+        return int(cur.lastrowid)
+
+    def get_task_card(self, card_id) -> Optional[dict]:
+        row = self.conn.execute(
+            "SELECT * FROM task_cards WHERE id=?", (card_id,)).fetchone()
+        return dict(row) if row else None
+
+    def list_task_cards(self) -> list:
+        return [dict(r) for r in self.conn.execute(
+            "SELECT * FROM task_cards ORDER BY id").fetchall()]
+
+    def link_task_card_run(self, task_card_id, run_id) -> int:
+        card = self.conn.execute(
+            "SELECT id FROM task_cards WHERE id=?", (task_card_id,)).fetchone()
+        if card is None:
+            raise LookupError(f"task_card#{task_card_id} 不存在")
+        run = self.conn.execute("SELECT id FROM runs WHERE id=?", (run_id,)).fetchone()
+        if run is None:
+            raise LookupError(f"run#{run_id} 不存在")
+        owner = self.conn.execute(
+            "SELECT task_card_id FROM task_card_runs WHERE run_id=?", (run_id,)).fetchone()
+        if owner is not None:
+            if int(owner["task_card_id"]) == int(task_card_id):
+                raise ValueError(f"任务卡#{task_card_id} 已关联 run#{run_id}")
+            raise ValueError(
+                f"run#{run_id} 已属于任务卡#{owner['task_card_id']}，一次 run 只能挂一张卡")
+        try:
+            cur = self.conn.execute(
+                "INSERT INTO task_card_runs(task_card_id, run_id, created_at)"
+                " VALUES (?, ?, ?)", (task_card_id, run_id, time.time()))
+            self.conn.commit()
+        except sqlite3.IntegrityError as exc:
+            self.conn.rollback()
+            raise ValueError(f"任务卡关联被唯一约束拒绝：{exc}") from None
+        return int(cur.lastrowid)
+
+    def get_task_card_run(self, run_id) -> Optional[dict]:
+        row = self.conn.execute(
+            "SELECT * FROM task_card_runs WHERE run_id=?", (run_id,)).fetchone()
+        return dict(row) if row else None
+
+    def list_task_card_runs(self, task_card_id) -> list:
+        return [dict(r) for r in self.conn.execute(
+            "SELECT * FROM task_card_runs WHERE task_card_id=? ORDER BY id",
+            (task_card_id,)).fetchall()]
 
     def mark_run_fed(self, run_id: int, score: float, scope: str = "unspecified",
                      used_ids: Optional[list] = None, commit: bool = True) -> None:

@@ -90,7 +90,7 @@ def main():
             check(name, kind == exc_type, kind or "未抛异常")
 
         # 1 schema 9 -> 10
-        check("1 schema 版本升到 10", st.schema_version() == 10,
+        check("1 schema 版本与引擎常量一致", st.schema_version() == m.SCHEMA_VERSION,
               f"v={st.schema_version()}")
 
         # 2 新库有 run_steps 表
@@ -109,8 +109,8 @@ def main():
         mig_row = stm.get_run(old_id)
         t_after = {r["name"] for r in stm.conn.execute(
             "SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
-        check("3 旧库迁移保留数据并升到 10",
-              stm.schema_version() == 10 and "run_steps" in t_after
+        check("3 旧库迁移保留数据并升到当前版本",
+              stm.schema_version() == m.SCHEMA_VERSION and "run_steps" in t_after
               and mig_row["query"] == old_row["query"] and mig_row["path"] == old_row["path"],
               f"v={stm.schema_version()} 表={'有' if 'run_steps' in t_after else '无'}")
         stm.close()

@@ -100,7 +100,7 @@ def main():
               mig.get("outcome") == "unknown" and mig.get("verified_by") == "none"
               and mig.get("query") == old_row["query"]
               and mig.get("path") == old_row["path"]
-              and before == after == 1 and st8.schema_version() == 10,
+              and before == after == 1 and st8.schema_version() == m.SCHEMA_VERSION,
               f"v={st8.schema_version()} rows={before}->{after}")
         st8.close()
 
