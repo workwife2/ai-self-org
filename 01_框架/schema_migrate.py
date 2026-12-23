@@ -1,4 +1,4 @@
-"""开库时的 schema 整理：空库建表、旧库升到 v11、老库补列。"""
+"""开库时的 schema 整理：空库建表、旧库升到 v12、老库补列。"""
 
 from __future__ import annotations
 
@@ -145,6 +145,31 @@ CREATE TABLE IF NOT EXISTS task_card_runs (
     UNIQUE (task_card_id, run_id)
 );
 CREATE INDEX IF NOT EXISTS idx_task_card_runs_card ON task_card_runs(task_card_id);
+CREATE TABLE IF NOT EXISTS attribution_ledger (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    run_id INTEGER NOT NULL,
+    step_id INTEGER,
+    node_id INTEGER NOT NULL,
+    policy TEXT NOT NULL CHECK (policy = 'used_only_v1'),
+    state TEXT NOT NULL CHECK (state IN ('used','unused','failed','unknown')),
+    local_outcome TEXT NOT NULL CHECK (local_outcome IN ('success','partial','failed','unknown')),
+    verified_by TEXT NOT NULL CHECK (verified_by IN ('user','tool','fact','none')),
+    evidence TEXT,
+    candidate_credit REAL NOT NULL DEFAULT 0,
+    credit_reason TEXT,
+    cost_ms INTEGER,
+    cost_tool_calls INTEGER,
+    applied INTEGER NOT NULL DEFAULT 0 CHECK (applied = 0),
+    revision INTEGER NOT NULL DEFAULT 1,
+    voided INTEGER NOT NULL DEFAULT 0 CHECK (voided IN (0,1)),
+    created_at REAL NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_attr_ledger_active
+    ON attribution_ledger(run_id, COALESCE(step_id, -1), node_id, policy)
+    WHERE voided = 0;
+CREATE INDEX IF NOT EXISTS idx_attr_ledger_run_step ON attribution_ledger(run_id, step_id);
+CREATE INDEX IF NOT EXISTS idx_attr_ledger_node ON attribution_ledger(node_id);
+CREATE INDEX IF NOT EXISTS idx_attr_ledger_run_node ON attribution_ledger(run_id, node_id);
 CREATE INDEX IF NOT EXISTS idx_nodes_status ON nodes(status);
 CREATE INDEX IF NOT EXISTS idx_edges_src ON edges(src);
 CREATE INDEX IF NOT EXISTS idx_versions_node ON node_versions(node_id);
@@ -153,7 +178,7 @@ CREATE INDEX IF NOT EXISTS idx_events_run ON events(run_id);
 CREATE INDEX IF NOT EXISTS idx_events_scope ON events(scope);
 """
 
-SCHEMA_VERSION = 11
+SCHEMA_VERSION = 12
 
 V11_TABLES = ("task_cards", "task_card_runs")
 V11_STEP_COLS = (("evidence", "TEXT"), ("duration_ms", "INTEGER"),
@@ -170,6 +195,34 @@ V11_TASK_CARD_RUNS_DDL = (
 V11_TASK_CARD_RUNS_INDEX = (
     "CREATE INDEX IF NOT EXISTS idx_task_card_runs_card"
     " ON task_card_runs(task_card_id)")
+V12_TABLE = "attribution_ledger"
+V12_INDEXES = ("idx_attr_ledger_active", "idx_attr_ledger_run_step",
+               "idx_attr_ledger_node", "idx_attr_ledger_run_node")
+V12_LEDGER_DDL = (
+    "CREATE TABLE IF NOT EXISTS attribution_ledger ("
+    "id INTEGER PRIMARY KEY AUTOINCREMENT, run_id INTEGER NOT NULL,"
+    " step_id INTEGER, node_id INTEGER NOT NULL,"
+    " policy TEXT NOT NULL CHECK (policy = 'used_only_v1'),"
+    " state TEXT NOT NULL CHECK (state IN ('used','unused','failed','unknown')),"
+    " local_outcome TEXT NOT NULL CHECK (local_outcome IN"
+    " ('success','partial','failed','unknown')),"
+    " verified_by TEXT NOT NULL CHECK (verified_by IN ('user','tool','fact','none')),"
+    " evidence TEXT, candidate_credit REAL NOT NULL DEFAULT 0,"
+    " credit_reason TEXT, cost_ms INTEGER, cost_tool_calls INTEGER,"
+    " applied INTEGER NOT NULL DEFAULT 0 CHECK (applied = 0),"
+    " revision INTEGER NOT NULL DEFAULT 1,"
+    " voided INTEGER NOT NULL DEFAULT 0 CHECK (voided IN (0,1)),"
+    " created_at REAL NOT NULL)")
+V12_INDEX_DDLS = (
+    "CREATE UNIQUE INDEX IF NOT EXISTS idx_attr_ledger_active"
+    " ON attribution_ledger(run_id, COALESCE(step_id, -1), node_id, policy)"
+    " WHERE voided = 0",
+    "CREATE INDEX IF NOT EXISTS idx_attr_ledger_run_step"
+    " ON attribution_ledger(run_id, step_id)",
+    "CREATE INDEX IF NOT EXISTS idx_attr_ledger_node ON attribution_ledger(node_id)",
+    "CREATE INDEX IF NOT EXISTS idx_attr_ledger_run_node"
+    " ON attribution_ledger(run_id, node_id)",
+)
 BACKUP_TABLES = ("nodes", "edges", "runs", "run_steps", "events", "tool_calls")
 
 # 旧库升级：(表, 列, 列定义)
@@ -208,7 +261,7 @@ def ensure_schema(conn: sqlite3.Connection, path: Path) -> None:
             "run_id INTEGER PRIMARY KEY, payload TEXT NOT NULL,"
             " created_at REAL NOT NULL)")
     else:
-        _upgrade_v11(conn, path)
+        _upgrade(conn, path)
         conn.executescript(SCHEMA)
     _migrate(conn)
 
@@ -219,7 +272,7 @@ def _has_table(conn, name: str) -> bool:
         (name,)).fetchone()[0] > 0
 
 
-def _upgrade_v11(conn, path) -> None:
+def _upgrade(conn, path) -> None:
     version = int(conn.execute("PRAGMA user_version").fetchone()[0])
     if version > SCHEMA_VERSION:
         raise SchemaError(f"库 schema v{version} 高于本程序支持的 v{SCHEMA_VERSION}")
@@ -230,21 +283,35 @@ def _upgrade_v11(conn, path) -> None:
         have_cols = {r["name"] for r in
                      conn.execute("PRAGMA table_info(run_steps)").fetchall()}
     missing_cols = [c for c, _ in V11_STEP_COLS if c not in have_cols]
-    complete = not missing_tables and has_steps and not missing_cols
+    v11_complete = not missing_tables and has_steps and not missing_cols
+    has_ledger = _has_table(conn, V12_TABLE)
+    idx_names = {r["name"] for r in conn.execute(
+        "SELECT name FROM sqlite_master WHERE type='index'").fetchall()}
+    missing_idx = [n for n in V12_INDEXES if n not in idx_names]
+    v12_complete = has_ledger and not missing_idx
     if version == SCHEMA_VERSION:
-        if not complete:
-            raise SchemaError("库标为 v11 但表/列不全（半升级），拒绝打开")
+        if not (v11_complete and v12_complete):
+            raise SchemaError("库标为 v12 但表/列不全（半升级），拒绝打开")
         return
-    if complete:
-        conn.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
-        conn.commit()
+    if version == 11 and not v11_complete:
+        raise SchemaError("库标为 v11 但表/列不全（半升级），拒绝打开")
+    v12_present = has_ledger or len(missing_idx) < len(V12_INDEXES)
+    if v12_present:
+        if v12_complete and v11_complete:
+            conn.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
+            conn.commit()
+            return
+        raise SchemaError("v12 的表/索引只存在一部分（半升级），拒绝打开")
+    if v11_complete:
+        _backup_before_upgrade(conn, path, version)
+        _upgrade_table(conn, has_steps, missing_cols, missing_tables, has_ledger)
         return
     present = (len(V11_TABLES) - len(missing_tables)) + \
         (len(V11_STEP_COLS) - len(missing_cols))
     if present:
         raise SchemaError("v11 的表/列只存在一部分（半升级），拒绝打开")
     _backup_before_upgrade(conn, path, version)
-    _migrate_v11(conn, has_steps, missing_cols, missing_tables)
+    _upgrade_table(conn, has_steps, missing_cols, missing_tables, has_ledger)
 
 
 def _backup_before_upgrade(conn, path, version: int) -> Path:
@@ -278,8 +345,8 @@ def _backup_before_upgrade(conn, path, version: int) -> Path:
     return dst
 
 
-def _migrate_v11(conn, has_steps: bool, missing_cols: list,
-                 missing_tables: list) -> None:
+def _upgrade_table(conn, has_steps: bool, missing_cols: list,
+                   missing_tables: list, has_ledger: bool) -> None:
     conn.execute("BEGIN IMMEDIATE")
     try:
         if "task_cards" in missing_tables:
@@ -292,6 +359,10 @@ def _migrate_v11(conn, has_steps: bool, missing_cols: list,
                 if col in missing_cols:
                     conn.execute(
                         f"ALTER TABLE run_steps ADD COLUMN {col} {decl}")
+        if not has_ledger:
+            conn.execute(V12_LEDGER_DDL)
+            for ddl in V12_INDEX_DDLS:
+                conn.execute(ddl)
         conn.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
         conn.commit()
     except Exception:
