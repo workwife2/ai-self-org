@@ -354,7 +354,7 @@ def c_schema_unchanged():
     try:
         row = st.conn.execute("PRAGMA user_version").fetchone()
         got = int(row[0]) if row else -1
-        ok = (int(pe.SCHEMA_VERSION) == 12 and got == 12
+        ok = (int(pe.SCHEMA_VERSION) == 13 and got == 13
               and "node_creation_enabled" not in pe.DEFAULT_PARAMS
               and len(pe.SCOPES) == 10 and len(set(pe.SCOPES)) == 10)
         return ok, "SCHEMA_VERSION=%s user_version=%s scopes=%d default_params_has_switch=%s" % (

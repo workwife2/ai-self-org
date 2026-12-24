@@ -135,7 +135,8 @@ CREATE TABLE IF NOT EXISTS task_cards (
     goal TEXT NOT NULL,
     redlines TEXT,
     traits TEXT,
-    created_at REAL NOT NULL
+    created_at REAL NOT NULL,
+    fingerprint TEXT
 );
 CREATE TABLE IF NOT EXISTS task_card_runs (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -178,7 +179,7 @@ CREATE INDEX IF NOT EXISTS idx_events_run ON events(run_id);
 CREATE INDEX IF NOT EXISTS idx_events_scope ON events(scope);
 """
 
-SCHEMA_VERSION = 12
+SCHEMA_VERSION = 13
 
 V11_TABLES = ("task_cards", "task_card_runs")
 V11_STEP_COLS = (("evidence", "TEXT"), ("duration_ms", "INTEGER"),
@@ -241,6 +242,7 @@ MIGRATIONS = [
     ("runs", "corrections", "INTEGER"),
     ("events", "call_id", "INTEGER"),
     ("tool_calls", "status", "TEXT NOT NULL DEFAULT 'pending'"),
+    ("task_cards", "fingerprint", "TEXT"),
 ]
 
 
@@ -289,9 +291,31 @@ def _upgrade(conn, path) -> None:
         "SELECT name FROM sqlite_master WHERE type='index'").fetchall()}
     missing_idx = [n for n in V12_INDEXES if n not in idx_names]
     v12_complete = has_ledger and not missing_idx
+    has_fp_col = False
+    if _has_table(conn, "task_cards"):
+        tc_cols = {r["name"] for r in
+                   conn.execute("PRAGMA table_info(task_cards)").fetchall()}
+        has_fp_col = "fingerprint" in tc_cols
     if version == SCHEMA_VERSION:
+        if not (v11_complete and v12_complete and has_fp_col):
+            raise SchemaError(f"库标为 v{SCHEMA_VERSION} 但表/列不全（半升级），拒绝打开")
+        return
+    if version == 12:
         if not (v11_complete and v12_complete):
             raise SchemaError("库标为 v12 但表/列不全（半升级），拒绝打开")
+        if has_fp_col:
+            conn.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
+            conn.commit()
+            return
+        _backup_before_upgrade(conn, path, version)
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            conn.execute("ALTER TABLE task_cards ADD COLUMN fingerprint TEXT")
+            conn.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
         return
     if version == 11 and not v11_complete:
         raise SchemaError("库标为 v11 但表/列不全（半升级），拒绝打开")

@@ -31,8 +31,8 @@ KEPT = ("_abort_open", "_json_str_list", "_terminal_tool_call")
 COMPAT = ("SCHEMA", "SCHEMA_VERSION", "V11_TABLES", "V11_STEP_COLS",
           "V11_TASK_CARDS_DDL", "V11_TASK_CARD_RUNS_DDL",
           "V11_TASK_CARD_RUNS_INDEX", "BACKUP_TABLES", "MIGRATIONS")
-REASON_FUTURE = "库 schema v13 高于本程序支持的 v12"
-REASON_HALF = "库标为 v12 但表/列不全（半升级），拒绝打开"
+REASON_FUTURE = "库 schema v14 高于本程序支持的 v13"
+REASON_HALF = "库标为 v13 但表/列不全（半升级），拒绝打开"
 
 
 def check(name, cond, detail=""):
@@ -122,7 +122,7 @@ def main():
         check("T2 独立模块自洽：无 Store、只引入标准库、签名与异常基类正确",
               callable(sm.ensure_schema) and sig == ["conn", "path"]
               and issubclass(sm.SchemaError, RuntimeError)
-              and sm.SCHEMA_VERSION == 12 and not hasattr(sm, "Store")
+              and sm.SCHEMA_VERSION == 13 and not hasattr(sm, "Store")
               and imports == want_imports,
               f"sig={sig} imports={imports}")
 
@@ -172,7 +172,7 @@ def main():
             finally:
                 bc.close()
         check("T5 v10 旧库经 ensure_schema 升到 v12，建备份且备份完整可检",
-              len(before_cols) == 10 and after_ver == 12 and len(after_cols) == 14
+              len(before_cols) == 10 and after_ver == 13 and len(after_cols) == 14
               and {"task_cards", "task_card_runs", "attribution_ledger"} <= tabs and integ == "ok"
               and len(baks) == 1 and bool(re.search(r"\.bak-v10-\d{8}-\d{6}-\d{6}$", baks[0]))
               and bak_ok,
@@ -186,7 +186,7 @@ def main():
         finally:
             conn.close()
         check("T6 已是 v12 再调 ensure_schema 幂等、不新增备份",
-              ver2 == 12 and backups_of(db5) == baks,
+              ver2 == 13 and backups_of(db5) == baks,
               f"ver={ver2} baks={len(backups_of(db5))}")
 
         d7 = os.path.join(tmp, "reject")
@@ -195,7 +195,7 @@ def main():
         st = m.Store(db_v12)
         st.close()
         c = sqlite3.connect(db_v12)
-        c.execute("PRAGMA user_version=13")
+        c.execute("PRAGMA user_version=14")
         c.commit()
         c.close()
         h12 = sha(db_v12)

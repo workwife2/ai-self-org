@@ -40,7 +40,7 @@ def main():
     tmp = tempfile.mkdtemp(prefix="p101_")
 
     # ---- A: schema 与常量 ----
-    check("A1 schema_version == 12", m.SCHEMA_VERSION == 12, str(m.SCHEMA_VERSION))
+    check("A1 schema_version == 13", m.SCHEMA_VERSION == 13, str(m.SCHEMA_VERSION))
     check("A2 TOOL_STATUSES 六状态",
           tuple(getattr(m, "TOOL_STATUSES", ())) ==
           ("pending", "running", "success", "failed", "denied", "expired"),

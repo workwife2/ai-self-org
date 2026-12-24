@@ -108,7 +108,7 @@ def main():
         db1 = os.path.join(d1, "fresh.db")
         st = m.Store(db1)
 
-        check("A1 空库打开 schema 版本为 12", st.schema_version() == 12,
+        check("A1 空库打开 schema 版本为 12", st.schema_version() == 13,
               f"v={st.schema_version()}")
         t1 = tables_of(st.conn)
         check("A2 空库有 task_cards 与 task_card_runs 两张表",
@@ -124,7 +124,7 @@ def main():
               str(sorted(os.path.basename(p) for p in glob.glob(os.path.join(d1, "*")))))
         tc_cols = cols_of(st.conn, "task_cards") if "task_cards" in t1 else []
         check("A5 task_cards 只有 id/goal/redlines/traits/created_at，无 name/title",
-              set(tc_cols) == {"id", "goal", "redlines", "traits", "created_at"},
+              set(tc_cols) == {"id", "goal", "redlines", "traits", "created_at", "fingerprint"},
               str(tc_cols))
         if "task_card_runs" in t1:
             usets = unique_col_sets(st.conn, "task_card_runs")
@@ -448,7 +448,7 @@ def main():
         t_m2 = tables_of(st_m2.conn)
         cols_m2 = cols_of(st_m2.conn, "run_steps")
         check("F1 旧库打开后升到 v12：三张新表 + run_steps 4 新列",
-              v_m2 == 12 and {"task_cards", "task_card_runs", "attribution_ledger"} <= t_m2
+              v_m2 == 13 and {"task_cards", "task_card_runs", "attribution_ledger"} <= t_m2
               and all(c in cols_m2 for c in NEW_COLS),
               f"v={v_m2} cols={len(cols_m2)} tables={len(t_m2)}")
         same = True
@@ -460,7 +460,7 @@ def main():
             if now_rows != rows_before:
                 same = False
                 bad_t = t
-        check("F2 旧表旧行逐字段不变", same and v_m2 == 12,
+        check("F2 旧表旧行逐字段不变", same and v_m2 == 13,
               bad_t or f"{sum(len(v[1]) for v in before.values())} 行")
         check("F3 升级后 integrity_check=ok",
               st_m2.integrity_check() == "ok", st_m2.integrity_check())
@@ -498,7 +498,7 @@ def main():
         st_m4.close()
         baks_after = glob.glob(os.path.join(d_m, "*.bak-v10-*"))
         check("F6 已是 v12 再开两次幂等：版本 12、列数不变、不再生成备份",
-              v3 == 12 and v4 == 12 and len(cols3) == 14 and len(cols4) == 14
+              v3 == 13 and v4 == 13 and len(cols3) == 14 and len(cols4) == 14
               and n3 == 1 and len(baks_after) == 1,
               f"v={v3}/{v4} cols={len(cols3)}/{len(cols4)} bak={len(baks_after)}")
 
@@ -509,13 +509,13 @@ def main():
         baks2 = sorted(glob.glob(os.path.join(d_m, "*.bak-v10-*")))
         names2 = {os.path.basename(p) for p in baks2}
         check("F7 降级回 v10 后再升级成功，两次备份不重名",
-              v5 == 12 and len(baks2) == 2 and len(names2) == 2,
+              v5 == 13 and len(baks2) == 2 and len(names2) == 2,
               f"v={v5} baks={sorted(names2)}")
 
         db_future = os.path.join(d_m, "future.db")
         shutil.copy2(db_m, db_future)
         conn = sqlite3.connect(db_future)
-        conn.execute("PRAGMA user_version=13")
+        conn.execute("PRAGMA user_version=14")
         conn.commit()
         conn.close()
         k_future, msg_future = raises(lambda: m.Store(db_future))
