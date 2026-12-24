@@ -1450,6 +1450,98 @@ def c_t19_state_machine():
         st.close()
 
 
+def c_t28_restart_confirm_reuse():
+    st, state = with_app("t28")
+    try:
+        did, run1, fx1 = one_candidate(st, title="重启候选一", trigger="重启 候选一")
+        eid = call_confirm(st, run1, content="确认转正一", app_token=state.token)
+        if not isinstance(eid, int) or isinstance(eid, bool):
+            return False, "record_user_confirm 未返回事件id: %s" % (eid,)
+        r1 = do(st, "promote_candidate", did, user_confirm_event_id=eid)
+        if not accepted(r1) or st.get_draft(did)["status"] != "approved":
+            return False, "首次消费未成功: %s" % (r1,)
+        did2, run2, _ = one_candidate(st, title="重启候选二", trigger="重启 候选二")
+        n_nodes = cnt(st, "nodes")
+    finally:
+        st.close()
+    db = str(db_file("t28"))
+    code = (
+        "import json,sys\n"
+        "sys.path.insert(0, r'%s')\n"
+        "import pheromone_engine as pe\n"
+        "pe.register_app_token(r'%s', r'%s')\n"
+        "st = pe.Store(r'%s')\n"
+        "try:\n"
+        "    r = st.promote_candidate(%d, user_confirm_event_id=%d)\n"
+        "    print(json.dumps({'r': r, 'status': st.get_draft(%d)['status'],\n"
+        "        'nodes': int(st.conn.execute('SELECT COUNT(*) FROM nodes').fetchone()[0])},\n"
+        "        ensure_ascii=False, default=str))\n"
+        "finally:\n"
+        "    st.close()\n"
+    ) % (str(FW), db, state.token, db, did2, eid, did2)
+    p = subprocess.run([sys.executable, "-B", "-c", code], capture_output=True, text=True,
+                       encoding="utf-8", errors="replace", timeout=120)
+    lines = (p.stdout or "").strip().splitlines()
+    data = {}
+    try:
+        data = json.loads(lines[-1]) if lines else {}
+    except Exception:
+        data = {}
+    r = data.get("r") if isinstance(data.get("r"), dict) else {}
+    ok = (p.returncode == 0 and r.get("ok") is False
+          and data.get("status") == "candidate" and data.get("nodes") == n_nodes)
+    return ok, "subproc=%s rc=%d stderr=%s" % (data, p.returncode, (p.stderr or "").strip()[:120])
+
+
+def c_t28b_confirm_consume_once_concurrent():
+    st, state = with_app("t28b")
+    try:
+        did1, run1, fx1 = one_candidate(st, title="并发候选一", trigger="并发 候选一")
+        did2, run2, fx2 = one_candidate(st, title="并发候选二", trigger="并发 候选二")
+        eid = call_confirm(st, run1, content="确认并发", app_token=state.token)
+        if not isinstance(eid, int) or isinstance(eid, bool):
+            return False, "record_user_confirm 未返回事件id: %s" % (eid,)
+        if fn_of(st, "promote_candidate") is None:
+            return False, "缺 promote_candidate"
+        n_nodes = cnt(st, "nodes")
+    finally:
+        st.close()
+    db = str(db_file("t28b"))
+    token = state.token
+    barrier = threading.Barrier(2)
+    results = [None, None]
+
+    def worker(i, did):
+        pe.register_app_token(db, token)
+        s = pe.Store(db)
+        try:
+            barrier.wait(timeout=30)
+            try:
+                results[i] = s.promote_candidate(did, user_confirm_event_id=eid)
+            except Exception as exc:  # noqa: BLE001
+                results[i] = {"_exc": type(exc).__name__, "_msg": str(exc)[:120]}
+        finally:
+            s.close()
+
+    ts = [threading.Thread(target=worker, args=(i, d)) for i, d in ((0, did1), (1, did2))]
+    for t in ts:
+        t.start()
+    for t in ts:
+        t.join(timeout=60)
+    ok_true = sum(1 for r in results if isinstance(r, dict) and r.get("ok") is True)
+    rej = sum(1 for r in results if isinstance(r, dict) and r.get("ok") is False and "_exc" not in r)
+    chk = pe.Store(db)
+    try:
+        nodes = cnt(chk, "nodes")
+        s1 = chk.get_draft(did1)["status"]
+        s2 = chk.get_draft(did2)["status"]
+    finally:
+        chk.close()
+    ok = (ok_true == 1 and rej == 1 and nodes == n_nodes + 1
+          and sorted([s1, s2]) == ["approved", "candidate"])
+    return ok, "results=%s nodes=%d->%d drafts=%s/%s" % (results, n_nodes, nodes, s1, s2)
+
+
 CHECKS = [
     ("A1 10个公开接口齐全且无 record_node_support", c_ifaces),
     ("A2 10个接口签名冻结（与规格4.1逐项一致）", c_signatures),
@@ -1493,6 +1585,8 @@ CHECKS = [
     ("T14 reopen_node 只数 retired_at 之后 node_support，node_support 不混数", c_t14_reopen_node),
     ("T14b reopen_node 1 个新 run + user_confirm 可重开（version+1）", c_t14b_reopen_with_confirm),
     ("T19 非法状态迁移被拒（draft_transition_rejected），旧 draft 生命周期不变", c_t19_state_machine),
+    ("T28 重启后复用已消费 user_confirm 被拒（消费记录落盘 events）", c_t28_restart_confirm_reuse),
+    ("T28b 并发复用同一 user_confirm 只允许一次消费", c_t28b_confirm_consume_once_concurrent),
 ]
 
 

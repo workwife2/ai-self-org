@@ -6,6 +6,7 @@ import hashlib
 import hmac
 import json
 import os
+import sqlite3
 import sys
 import time
 
@@ -17,7 +18,6 @@ SWITCH_KEY = "node_creation_enabled"
 SHADOW = SCOPE_SHADOW
 
 _APP_TOKENS: dict = {}
-_CONSUMED: dict = {}
 
 
 class ConfirmError(PermissionError):
@@ -77,9 +77,48 @@ class NodeCreationMixin:
                        kind, SHADOW, 0.0, _dumps(detail))
         return {"ok": False, "reason": extra.get("reason", kind)}
 
-    def _nc_consume(self, eid) -> None:
-        if _is_int(eid):
-            _CONSUMED.setdefault(self._nc_key(), set()).add(eid)
+    def _nc_consumed_ids(self) -> set:
+        ids = set()
+        for r in self.conn.execute(
+                "SELECT detail FROM events WHERE kind='user_confirm_consumed'").fetchall():
+            v = _loads(r["detail"]).get("confirm_event_id")
+            if _is_int(v):
+                ids.add(int(v))
+        return ids
+
+    def _nc_claim_confirm(self, eid, purpose: str, **refs) -> bool:
+        if not _is_int(eid):
+            return False
+        try:
+            if self.conn.in_transaction:
+                self.conn.commit()
+            self.conn.execute("BEGIN IMMEDIATE")
+        except sqlite3.Error:
+            return False
+        try:
+            rows = self.conn.execute(
+                "SELECT detail FROM events WHERE kind='user_confirm_consumed'").fetchall()
+            if any(_loads(r["detail"]).get("confirm_event_id") == int(eid) for r in rows):
+                self.conn.rollback()
+                return False
+            conf = self.conn.execute(
+                "SELECT run_id, node_id FROM events WHERE id=?", (int(eid),)).fetchone()
+            detail = {"v": 1, "confirm_event_id": int(eid), "purpose": purpose}
+            detail.update(refs)
+            self.conn.execute(
+                "INSERT INTO events(run_id, node_id, call_id, kind, scope, weight, detail,"
+                " created_at) VALUES (?, ?, NULL, 'user_confirm_consumed', ?, 0.0, ?, ?)",
+                (conf["run_id"] if conf is not None else None,
+                 conf["node_id"] if conf is not None else None,
+                 SHADOW, _dumps(detail)[:400], time.time()))
+            self.conn.commit()
+            return True
+        except sqlite3.Error:
+            try:
+                self.conn.rollback()
+            except sqlite3.Error:
+                pass
+            return False
 
     def _nc_sim(self, docs: dict, query: str) -> dict:
         if not docs:
@@ -302,7 +341,7 @@ class NodeCreationMixin:
         if not _is_int(eid):
             return False, None
         key = self._nc_key()
-        if eid in _CONSUMED.get(key, set()):
+        if int(eid) in self._nc_consumed_ids():
             return False, None
         row = self.conn.execute("SELECT * FROM events WHERE id=?", (eid,)).fetchone()
         if row is None or row["kind"] != "user_confirm" or row["scope"] != SHADOW:
@@ -383,7 +422,8 @@ class NodeCreationMixin:
             condition = "X"
         else:
             okc, _ = self._nc_confirm(user_confirm_event_id, draft)
-            if okc and len(runs) >= 1:
+            if okc and len(runs) >= 1 and self._nc_claim_confirm(
+                    user_confirm_event_id, "promote", draft_id=draft_id):
                 condition = "Y"
         if condition is None:
             self.add_event(None, None, "promotion_blocked", SHADOW, 0.0,
@@ -402,8 +442,6 @@ class NodeCreationMixin:
                        _dumps({"v": 1, "draft_id": draft_id, "node_id": nid,
                                "run_ids": sorted(runs), "supports": len(runs),
                                "condition": condition}))
-        if condition == "Y":
-            self._nc_consume(user_confirm_event_id)
         return {"ok": True, "node_id": nid, "draft_id": draft_id,
                 "condition": condition, "supports": len(runs)}
 
@@ -437,6 +475,11 @@ class NodeCreationMixin:
             if not okc:
                 return self._nc_reject("draft_transition_rejected", reason="confirm_required",
                                        draft_id=draft_id)
+            tid = int(target["id"])
+            if not self._nc_claim_confirm(user_confirm_event_id, "merge",
+                                          draft_id=draft_id, target_id=tid):
+                return self._nc_reject("draft_transition_rejected", reason="confirm_required",
+                                       draft_id=draft_id)
         tid = int(target["id"])
         reason = "duplicate_of:#%d" % tid
         if kind == "draft":
@@ -464,8 +507,6 @@ class NodeCreationMixin:
             self.add_event(None, tid, "draft_merged", SHADOW, 0.0,
                            _dumps({"v": 1, "draft_id": draft_id, "target_id": tid,
                                    "target_kind": "node", "reason": reason}))
-        if proof is not None:
-            self._nc_consume(user_confirm_event_id)
         return {"ok": True, "draft_id": draft_id, "merge_target": tid, "kind": kind}
 
     def expire_candidates(self, now=None):
@@ -550,6 +591,9 @@ class NodeCreationMixin:
         if detail.get("node_id") != node_id and detail.get("run_id") not in runs:
             return self._nc_reject("node_retire_rejected", node_id=node_id,
                                    reason="confirm_not_for_node")
+        if not self._nc_claim_confirm(user_confirm_event_id, "retire", node_id=node_id):
+            return self._nc_reject("node_retire_rejected", node_id=node_id,
+                                   reason="confirm_required")
         reason = {"v": 1, "policy": LOW_EFF_POLICY, "n": stats["n"],
                   "success": stats["success"], "failed": stats["failed"],
                   "confirmed_by": "user", "user_confirm_event_id": int(user_confirm_event_id)}
@@ -557,7 +601,6 @@ class NodeCreationMixin:
             "UPDATE nodes SET status='retired', retired_at=?, retire_reason=? WHERE id=?",
             (time.time(), _dumps(reason), node_id))
         self.conn.commit()
-        self._nc_consume(user_confirm_event_id)
         self.add_event(None, node_id, "node_retired", SHADOW, 0.0,
                        _dumps({"v": 1, "node_id": node_id, "policy": LOW_EFF_POLICY,
                                "n": stats["n"], "success": stats["success"],
@@ -612,7 +655,8 @@ class NodeCreationMixin:
             condition = "X"
         else:
             okc, _ = self._nc_confirm(user_confirm_event_id)
-            if okc and len(runs) >= 1:
+            if okc and len(runs) >= 1 and self._nc_claim_confirm(
+                    user_confirm_event_id, "reopen", node_id=node_id):
                 condition = "Y"
         if condition is None:
             self.add_event(None, node_id, "node_reopen_rejected", SHADOW, 0.0,
@@ -625,8 +669,6 @@ class NodeCreationMixin:
             " WHERE id=?", (new_v, node_id))
         self.conn.commit()
         self.snapshot(node_id, reason="reopened_v%d_%s" % (new_v, condition))
-        if condition == "Y":
-            self._nc_consume(user_confirm_event_id)
         self.add_event(run_id, node_id, "node_reopened", SHADOW, 0.0,
                        _dumps({"v": 1, "node_id": node_id, "run_id": run_id,
                                "supports": len(runs), "condition": condition}))

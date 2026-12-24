@@ -79,11 +79,14 @@ try:
           os.path.normcase(os.path.abspath(resolved)) == os.path.normcase(os.path.abspath(MAIN_DB)),
           resolved)
 
-    # 4. 换目录跑 ls：读到的必须是同一个默认库（输出逐字相同）
-    code_h, out_h = run(["ls"], cwd=HERE)
-    code_o, out_o = run(["ls"], cwd=other_cwd)
-    check("异地 cwd 跑 ls 仍指向同一库", code_h == 0 and code_o == 0 and out_h == out_o,
-          f"exit={code_h}/{code_o} len={len(out_h)}/{len(out_o)}")
+    # 4. 换目录跑 ls：读到的必须是同一个库（输出逐字相同）；用临时隔离库，不打开默认库
+    iso_db = os.path.join(tmp, "cwd_iso.db")
+    code_i, _ = run(["--db", iso_db, "add", "--title", "异地探针", "--trigger", "异地 探针"])
+    code_h, out_h = run(["--db", iso_db, "ls"], cwd=HERE)
+    code_o, out_o = run(["--db", iso_db, "ls"], cwd=other_cwd)
+    check("异地 cwd 跑 ls 仍指向同一库",
+          code_i == 0 and code_h == 0 and code_o == 0 and out_h == out_o and "异地探针" in out_h,
+          f"exit={code_i}/{code_h}/{code_o} len={len(out_h)}/{len(out_o)}")
 
     # 5. --db 指向不存在的多层目录：自动建目录后可用（Store 里 mkdir parents）
     missing = os.path.join(tmp, "no_such_dir", "deep", "c.db")
@@ -140,14 +143,10 @@ try:
     code, out = run(["--db", src, "check"])
     check("check 通过", code == 0 and ("ok" in out.lower() or "完整性" in out), f"exit={code}")
 
-    # 11. §8-10 这些 --db 命令全程没碰主库（快照取自上一段主库被 ls 打开之后）
+    # 11. §8-10 这些 --db 命令全程没碰主库（快照取自 demo 之前，本套全程不打开默认库）
     check("--db 命令全程未写主库", main_mtime() == baseline, f"{baseline}->{main_mtime()}")
 
-    # 12. 第 4 项必须打开默认库才能验证「不加 --db 时库锚定脚本目录」这条契约，
-    #     所以跑完要把自己造的那个收掉：开跑前没有就删掉、开跑前就有就一字不动。
-    #     否则下游套件会把这个空库当成个人主库，报出假红。
-    if not main_existed_before and os.path.exists(MAIN_DB):
-        os.remove(MAIN_DB)
+    # 12. 第 4 项已改用临时隔离库，全程不打开默认库；这里核对默认库存在性一字未动。
     check("主库存在性与开跑前一致", os.path.exists(MAIN_DB) == main_existed_before,
           f"before={main_existed_before} after={os.path.exists(MAIN_DB)}")
 
