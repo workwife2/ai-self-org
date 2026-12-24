@@ -27,3 +27,4 @@ tools/_add_reconfigure.py
 01_框架/work/
 01_框架/AI连接配置.json
 *.bak_*
+.cursor/

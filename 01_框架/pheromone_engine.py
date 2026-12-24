@@ -29,6 +29,7 @@ from schema_migrate import SchemaError, ensure_schema
 import attribution_ledger
 from attribution_ledger import (SCOPE_SHADOW, RUN_VERIFIED_BY, RUN_STEP_VALIDATIONS,
                                 ATTRIBUTION_POLICY, ATTRIBUTION_STATES)
+from node_creation import NodeCreationMixin, register_app_token
 
 try:
     sys.stdout.reconfigure(encoding="utf-8")
@@ -229,7 +230,7 @@ class DBError(RuntimeError):
 _SIDE_SUFFIXES = ("-wal", "-shm", "-journal")
 
 
-class Store:
+class Store(NodeCreationMixin):
     """SQLite 持久层：节点、边、运行记录、工具调用、超参。"""
 
     def __init__(self, path: os.PathLike | str = DB_PATH):

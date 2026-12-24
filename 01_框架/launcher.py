@@ -66,9 +66,27 @@ class AppState:
         store = pe.Store(str(self.db_path))
         store.close()
         self.token = secrets.token_urlsafe(24)
+        pe.register_app_token(str(self.db_path), self.token)
 
     def _store(self) -> pe.Store:
         return pe.Store(str(self.db_path))
+
+    def user_confirm(self, data: dict[str, Any]) -> dict[str, Any]:
+        store = self._store()
+        try:
+            run_id = data.get("run_id")
+            node_id = data.get("node_id")
+            if "actor" in data:
+                store.add_event(run_id if isinstance(run_id, int) else None,
+                                node_id if isinstance(node_id, int) else None,
+                                "user_confirm_rejected", pe.SCOPE_SHADOW, 0.0,
+                                json.dumps({"v": 1, "reason": "forged_actor"}, ensure_ascii=False))
+                raise ValueError("确认必须来自受信入口，不能自带 actor")
+            eid = store.record_user_confirm(int(run_id), node_id, data.get("content"),
+                                            app_token=self.token)
+            return {"ok": True, "event_id": int(eid)}
+        finally:
+            store.close()
 
     def status(self) -> dict[str, Any]:
         conn = sqlite3.connect(self.db_path)
@@ -423,6 +441,8 @@ class Handler(BaseHTTPRequestHandler):
             elif parsed.path == "/api/open-folder":
                 os.startfile(self.app.db_path.parent)  # type: ignore[attr-defined]
                 result = {"ok": True}
+            elif parsed.path == "/api/user-confirm":
+                result = self.app.user_confirm(data)
             elif parsed.path == "/api/shutdown":
                 result = {"ok": True}
                 threading.Thread(target=self.server.shutdown, daemon=True).start()
