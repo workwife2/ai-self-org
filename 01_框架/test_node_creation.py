@@ -1542,6 +1542,173 @@ def c_t28b_confirm_consume_once_concurrent():
     return ok, "results=%s nodes=%d->%d drafts=%s/%s" % (results, n_nodes, nodes, s1, s2)
 
 
+def c_t29_failed_write_keeps_confirm_promote():
+    st, state = with_app("t29a")
+    try:
+        did, run1, fx1 = one_candidate(st, title="必败转正候选", trigger="必败 转正")
+        did2, run2, fx2 = one_candidate(st, title="合法候选甲", trigger="合法 候选甲")
+        if not did or not did2:
+            return False, "候选准备失败 did=%s did2=%s" % (did, did2)
+        eid = call_confirm(st, run1, content="确认必败转正", app_token=state.token)
+        if not isinstance(eid, int) or isinstance(eid, bool):
+            return False, "record_user_confirm 未返回事件id: %s" % (eid,)
+        st.conn.execute(
+            "CREATE TRIGGER nc_t29a_abort BEFORE INSERT ON nodes"
+            " WHEN NEW.title='必败转正候选'"
+            " BEGIN SELECT RAISE(ABORT, 't29a injected'); END")
+        st.conn.commit()
+        r_fail = do(st, "promote_candidate", did, user_confirm_event_id=eid)
+        n1 = cnt(st, "events", "WHERE kind='user_confirm_consumed'")
+        s1 = st.get_draft(did)["status"]
+        st.conn.execute("DROP TRIGGER nc_t29a_abort")
+        st.conn.commit()
+        r_ok = do(st, "promote_candidate", did, user_confirm_event_id=eid)
+        n2 = cnt(st, "events", "WHERE kind='user_confirm_consumed'")
+        d_ok = st.get_draft(did)
+        r_again = do(st, "promote_candidate", did2, user_confirm_event_id=eid)
+        n3 = cnt(st, "events", "WHERE kind='user_confirm_consumed'")
+        s_again = st.get_draft(did2)["status"]
+        ok = (blocked(r_fail) and n1 == 0 and s1 == "candidate"
+              and accepted(r_ok) and d_ok["status"] == "approved" and d_ok.get("node_id")
+              and n2 == 1
+              and blocked(r_again) and n3 == 1 and s_again == "candidate")
+        return ok, "fail=%s consumed=%d status=%s | ok=%s node=%s consumed=%d | again=%s consumed=%d status=%s" % (
+            r_fail, n1, s1, r_ok, d_ok.get("node_id"), n2, r_again, n3, s_again)
+    finally:
+        st.close()
+
+
+def c_t29b_rejected_promote_keeps_confirm():
+    st, state = with_app("t29b")
+    try:
+        run_empty = mk_run(st)
+        fx_empty = mk_step(st, run_empty, input_summary="查到 E", output_summary="输出 E")
+        propose(st, run_empty, fx_empty["step"], title="空正文候选", trigger="空正文 触发",
+                body="", tool="")
+        did_empty = last_draft_id(st)
+        did_ok, run2, fx2 = one_candidate(st, title="合法候选乙", trigger="合法 候选乙")
+        if not did_empty or not did_ok:
+            return False, "候选准备失败 empty=%s ok=%s" % (did_empty, did_ok)
+        eid = call_confirm(st, run_empty, content="确认空正文候选", app_token=state.token)
+        if not isinstance(eid, int) or isinstance(eid, bool):
+            return False, "record_user_confirm 未返回事件id: %s" % (eid,)
+        r_bad = do(st, "promote_candidate", did_empty, user_confirm_event_id=eid)
+        n1 = cnt(st, "events", "WHERE kind='user_confirm_consumed'")
+        s_bad = st.get_draft(did_empty)["status"]
+        r_ok = do(st, "promote_candidate", did_ok, user_confirm_event_id=eid)
+        n2 = cnt(st, "events", "WHERE kind='user_confirm_consumed'")
+        s_ok = st.get_draft(did_ok)["status"]
+        ok = (blocked(r_bad) and n1 == 0 and s_bad == "candidate"
+              and accepted(r_ok) and n2 == 1 and s_ok == "approved")
+        return ok, "bad=%s consumed=%d status=%s | ok=%s consumed=%d status=%s" % (
+            r_bad, n1, s_bad, r_ok, n2, s_ok)
+    finally:
+        st.close()
+
+
+def c_t29c_failed_write_keeps_confirm_merge():
+    st, state = with_app("t29c")
+    try:
+        st.add_node("占位节点", "占位 触发", "正文", "tool-x", pheromone=0.5)
+        nid = st.add_node("并入目标标题", "并入目标 触发", "目标正文", "tool-x", pheromone=0.5)
+        did, run1, fx1 = one_candidate(st, title="并入目标标题", trigger="并入目标 触发",
+                                       body="并入正文", tool="tool-x")
+        if not did:
+            return False, "候选准备失败 did=%s" % (did,)
+        eid = call_confirm(st, run1, content="确认并入", app_token=state.token)
+        if not isinstance(eid, int) or isinstance(eid, bool):
+            return False, "record_user_confirm 未返回事件id: %s" % (eid,)
+        v0 = int(st.get_node(nid)["version"])
+        st.conn.execute(
+            "CREATE TRIGGER nc_t29c_abort BEFORE INSERT ON merge_conflicts"
+            " BEGIN SELECT RAISE(ABORT, 't29c injected'); END")
+        st.conn.commit()
+        r_fail = do(st, "merge_decision", did, nid, user_confirm_event_id=eid)
+        n1 = cnt(st, "events", "WHERE kind='user_confirm_consumed'")
+        s1 = st.get_draft(did)["status"]
+        v1 = int(st.get_node(nid)["version"])
+        st.conn.execute("DROP TRIGGER nc_t29c_abort")
+        st.conn.commit()
+        r_ok = do(st, "merge_decision", did, nid, user_confirm_event_id=eid)
+        n2 = cnt(st, "events", "WHERE kind='user_confirm_consumed'")
+        s2 = st.get_draft(did)["status"]
+        v2 = int(st.get_node(nid)["version"])
+        ok = (blocked(r_fail) and n1 == 0 and s1 == "candidate" and v1 == v0
+              and accepted(r_ok) and n2 == 1 and s2 == "merged" and v2 == v0 + 1)
+        return ok, "fail=%s consumed=%d status=%s v=%d->%d | ok=%s consumed=%d status=%s v=%d" % (
+            r_fail, n1, s1, v0, v1, r_ok, n2, s2, v2)
+    finally:
+        st.close()
+
+
+def c_t29d_failed_write_keeps_confirm_retire():
+    st, state = with_app("t29d")
+    try:
+        nid = st.add_node("退役必败节点", "退役必败 触发", "正文", "tool-x", pheromone=0.5)
+        low_eff_runs(st, nid, n_success=2, n_failed=8)
+        run_any = int(st.conn.execute("SELECT MIN(run_id) FROM attribution_ledger").fetchone()[0])
+        eid = call_confirm(st, run_any, node_id=nid, content="确认退役", app_token=state.token)
+        if not isinstance(eid, int) or isinstance(eid, bool):
+            return False, "record_user_confirm 未返回事件id: %s" % (eid,)
+        st.conn.execute(
+            "CREATE TRIGGER nc_t29d_abort BEFORE UPDATE OF status ON nodes"
+            " WHEN NEW.status='retired'"
+            " BEGIN SELECT RAISE(ABORT, 't29d injected'); END")
+        st.conn.commit()
+        r_fail = do(st, "retire_node", nid, "low_efficiency_v1", eid)
+        n1 = cnt(st, "events", "WHERE kind='user_confirm_consumed'")
+        s1 = st.get_node(nid)["status"]
+        st.conn.execute("DROP TRIGGER nc_t29d_abort")
+        st.conn.commit()
+        r_ok = do(st, "retire_node", nid, "low_efficiency_v1", eid)
+        n2 = cnt(st, "events", "WHERE kind='user_confirm_consumed'")
+        s2 = st.get_node(nid)["status"]
+        ok = (blocked(r_fail) and n1 == 0 and s1 == "active"
+              and accepted(r_ok) and n2 == 1 and s2 == "retired")
+        return ok, "fail=%s consumed=%d status=%s | ok=%s consumed=%d status=%s" % (
+            r_fail, n1, s1, r_ok, n2, s2)
+    finally:
+        st.close()
+
+
+def c_t29e_failed_write_keeps_confirm_reopen():
+    st, state = with_app("t29e")
+    try:
+        nid = st.add_node("重开必败节点", "重开必败 触发", "正文", "tool-x", pheromone=0.5)
+        low_eff_runs(st, nid, n_success=2, n_failed=8)
+        first_run = int(st.conn.execute("SELECT MIN(run_id) FROM attribution_ledger").fetchone()[0])
+        eid = call_confirm(st, first_run, node_id=nid, content="确认退役", app_token=state.token)
+        rr = do(st, "retire_node", nid, "low_efficiency_v1", eid)
+        if not accepted(rr):
+            return False, "退役未成功: %s" % (rr,)
+        time.sleep(0.02)
+        run_c = mk_run(st, [nid])
+        fx_c = mk_step(st, run_c, node_ids=[nid], tool="tool-x", evidence=None)
+        eid2 = call_confirm(st, run_c, node_id=nid, content="确认重开", app_token=state.token)
+        if not isinstance(eid2, int) or isinstance(eid2, bool):
+            return False, "record_user_confirm 未返回事件id: %s" % (eid2,)
+        base = cnt(st, "events", "WHERE kind='user_confirm_consumed'")
+        st.conn.execute(
+            "CREATE TRIGGER nc_t29e_abort BEFORE UPDATE OF status ON nodes"
+            " WHEN NEW.status='active'"
+            " BEGIN SELECT RAISE(ABORT, 't29e injected'); END")
+        st.conn.commit()
+        r_fail = do(st, "reopen_node", nid, run_c, fx_c["step"], user_confirm_event_id=eid2)
+        n1 = cnt(st, "events", "WHERE kind='user_confirm_consumed'")
+        s1 = st.get_node(nid)["status"]
+        st.conn.execute("DROP TRIGGER nc_t29e_abort")
+        st.conn.commit()
+        r_ok = do(st, "reopen_node", nid, run_c, fx_c["step"], user_confirm_event_id=eid2)
+        n2 = cnt(st, "events", "WHERE kind='user_confirm_consumed'")
+        s2 = st.get_node(nid)["status"]
+        ok = (blocked(r_fail) and n1 == base and s1 == "retired"
+              and accepted(r_ok) and n2 == base + 1 and s2 == "active")
+        return ok, "fail=%s consumed=%d(base=%d) status=%s | ok=%s consumed=%d status=%s" % (
+            r_fail, n1, base, s1, r_ok, n2, s2)
+    finally:
+        st.close()
+
+
 CHECKS = [
     ("A1 10个公开接口齐全且无 record_node_support", c_ifaces),
     ("A2 10个接口签名冻结（与规格4.1逐项一致）", c_signatures),
@@ -1587,6 +1754,11 @@ CHECKS = [
     ("T19 非法状态迁移被拒（draft_transition_rejected），旧 draft 生命周期不变", c_t19_state_machine),
     ("T28 重启后复用已消费 user_confirm 被拒（消费记录落盘 events）", c_t28_restart_confirm_reuse),
     ("T28b 并发复用同一 user_confirm 只允许一次消费", c_t28b_confirm_consume_once_concurrent),
+    ("T29 转正业务写入失败不烧 user_confirm（同令牌随后成功一次）", c_t29_failed_write_keeps_confirm_promote),
+    ("T29b 缺 body/tool 转正被拒不烧令牌（同令牌随后转正成功一次）", c_t29b_rejected_promote_keeps_confirm),
+    ("T29c 并入业务写入失败不烧 user_confirm（同令牌随后成功一次）", c_t29c_failed_write_keeps_confirm_merge),
+    ("T29d 退役业务写入失败不烧 user_confirm（同令牌随后成功一次）", c_t29d_failed_write_keeps_confirm_retire),
+    ("T29e 重开业务写入失败不烧 user_confirm（同令牌随后成功一次）", c_t29e_failed_write_keeps_confirm_reopen),
 ]
 
 

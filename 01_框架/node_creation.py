@@ -24,6 +24,15 @@ class ConfirmError(PermissionError):
     """受信确认入口的拒绝信号：只写 shadow 审计事件，不改业务表。"""
 
 
+class _NcReject(Exception):
+    """事务内业务拒绝：回滚后在事务外记拒绝事件。"""
+
+    def __init__(self, kind, **kwargs):
+        super().__init__(kind)
+        self.kind = kind
+        self.kwargs = kwargs
+
+
 def _key(db_path) -> str:
     return os.path.normcase(os.path.abspath(str(db_path)))
 
@@ -86,39 +95,125 @@ class NodeCreationMixin:
                 ids.add(int(v))
         return ids
 
-    def _nc_claim_confirm(self, eid, purpose: str, **refs) -> bool:
-        if not _is_int(eid):
-            return False
+    def _nc_begin(self) -> bool:
         try:
             if self.conn.in_transaction:
                 self.conn.commit()
             self.conn.execute("BEGIN IMMEDIATE")
-        except sqlite3.Error:
-            return False
-        try:
-            rows = self.conn.execute(
-                "SELECT detail FROM events WHERE kind='user_confirm_consumed'").fetchall()
-            if any(_loads(r["detail"]).get("confirm_event_id") == int(eid) for r in rows):
-                self.conn.rollback()
-                return False
-            conf = self.conn.execute(
-                "SELECT run_id, node_id FROM events WHERE id=?", (int(eid),)).fetchone()
-            detail = {"v": 1, "confirm_event_id": int(eid), "purpose": purpose}
-            detail.update(refs)
-            self.conn.execute(
-                "INSERT INTO events(run_id, node_id, call_id, kind, scope, weight, detail,"
-                " created_at) VALUES (?, ?, NULL, 'user_confirm_consumed', ?, 0.0, ?, ?)",
-                (conf["run_id"] if conf is not None else None,
-                 conf["node_id"] if conf is not None else None,
-                 SHADOW, _dumps(detail)[:400], time.time()))
-            self.conn.commit()
             return True
         except sqlite3.Error:
-            try:
-                self.conn.rollback()
-            except sqlite3.Error:
-                pass
             return False
+
+    def _nc_rollback(self) -> None:
+        try:
+            if self.conn.in_transaction:
+                self.conn.rollback()
+        except sqlite3.Error:
+            pass
+
+    def _nc_atomic(self, work, purpose: str = "", refs=None):
+        if not self._nc_begin():
+            return {"ok": False, "reason": "tx_busy"}
+        try:
+            try:
+                res = work()
+            except _NcReject as rej:
+                self._nc_rollback()
+                return self._nc_reject(rej.kind, **rej.kwargs)
+            if not isinstance(res, dict):
+                self._nc_rollback()
+                return res
+            if res.get("_nc_commit") is True:
+                res.pop("_nc_commit")
+                self.conn.commit()
+                return res
+            if res.get("ok") is not True:
+                self._nc_rollback()
+                return res
+            eid = res.pop("_nc_consume", None)
+            if eid is not None:
+                if not _is_int(eid) or int(eid) in self._nc_consumed_ids():
+                    raise _NcReject("draft_transition_rejected", reason="confirm_required",
+                                    draft_id=(refs or {}).get("draft_id"))
+                self._nc_write_consumed(eid, purpose, refs or {})
+            self.conn.commit()
+            return res
+        except _NcReject as rej:
+            self._nc_rollback()
+            return self._nc_reject(rej.kind, **rej.kwargs)
+        except Exception:
+            self._nc_rollback()
+            raise
+
+    def _nc_write_consumed(self, eid, purpose: str, refs: dict) -> None:
+        conf = self.conn.execute(
+            "SELECT run_id, node_id FROM events WHERE id=?", (int(eid),)).fetchone()
+        detail = {"v": 1, "confirm_event_id": int(eid), "purpose": purpose}
+        detail.update(refs)
+        self.conn.execute(
+            "INSERT INTO events(run_id, node_id, call_id, kind, scope, weight, detail,"
+            " created_at) VALUES (?, ?, NULL, 'user_confirm_consumed', ?, 0.0, ?, ?)",
+            (conf["run_id"] if conf is not None else None,
+             conf["node_id"] if conf is not None else None,
+             SHADOW, _dumps(detail)[:400], time.time()))
+
+    def _nc_insert_node(self, title, trigger, body, tool, tau) -> int:
+        cur = self.conn.execute(
+            "INSERT INTO nodes(title, trigger, body, tool, pheromone, created_at)"
+            " VALUES (?, ?, ?, ?, ?, ?)",
+            (title, trigger, body, tool, float(tau), time.time()))
+        return int(cur.lastrowid)
+
+    def _nc_insert_version(self, node_id, reason: str) -> None:
+        n = self.get_node(node_id)
+        if n is None:
+            return
+        self.conn.execute(
+            "INSERT INTO node_versions(node_id, title, trigger, body, tool, reason, created_at)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (node_id, n["title"], n["trigger"], n["body"], n["tool"], reason, time.time()))
+
+    def _nc_set_draft(self, draft_id, status, node_id=None, action: str = "",
+                      reason: str = "") -> None:
+        self.conn.execute(
+            "UPDATE drafts SET status=?, action=?, reason=?, node_id=?, decided_at=?"
+            " WHERE id=?", (status, action, reason, node_id, time.time(), draft_id))
+
+    def _nc_merge_nodes(self, target_id, source: dict, bonus: float = 0.5,
+                        reason: str = "merge") -> dict:
+        node = self.get_node(target_id)
+        if not node:
+            return {"ok": False, "reason": "target 不存在"}
+        self._nc_insert_version(target_id, "before_%s" % reason)
+        diffs, conflicts = [], []
+        trig = node["trigger"]
+        src_trig = (source.get("trigger") or "").strip()
+        if src_trig and src_trig not in trig:
+            trig = (trig + " / " + src_trig).strip(" /")
+            diffs.append("trigger: +%s" % src_trig)
+        body = node["body"]
+        src_body = (source.get("body") or "").strip()
+        if src_body and src_body not in body:
+            body = (body + "\n\n【并入 #%s】\n" % source.get("id", "?") + src_body).strip()
+            diffs.append("body: 已追加")
+        tool = node["tool"]
+        src_tool = (source.get("tool") or "").strip()
+        if src_tool and not tool:
+            tool = src_tool
+            diffs.append("tool: 采用 %s" % src_tool)
+        elif src_tool and tool and src_tool != tool:
+            conflicts.append({"field": "tool", "kept": tool, "dropped": src_tool})
+            self.conn.execute(
+                "INSERT INTO merge_conflicts(target_id, field, kept, dropped, created_at)"
+                " VALUES (?, ?, ?, ?, ?)",
+                (target_id, "tool", tool, src_tool, time.time()))
+            body = body + "\n\n【工具冲突，保留 %s，未采用 %s】" % (tool, src_tool)
+        tau = min(self.get_param("tau_max"), node["pheromone"] + bonus)
+        self.conn.execute(
+            "UPDATE nodes SET trigger=?, body=?, tool=?, pheromone=?, version=version+1"
+            " WHERE id=?",
+            (trig, body, tool, tau, target_id))
+        return {"ok": True, "target": target_id, "diffs": diffs, "conflicts": conflicts}
 
     def _nc_sim(self, docs: dict, query: str) -> dict:
         if not docs:
@@ -417,33 +512,46 @@ class NodeCreationMixin:
             return self._nc_reject("promotion_blocked", reason="empty_body_and_tool",
                                    draft_id=draft_id)
         runs = self._nc_support_runs(draft_id)
-        condition = None
-        if len(runs) >= 2:
-            condition = "X"
-        else:
-            okc, _ = self._nc_confirm(user_confirm_event_id, draft)
-            if okc and len(runs) >= 1 and self._nc_claim_confirm(
-                    user_confirm_event_id, "promote", draft_id=draft_id):
+        use_confirm = len(runs) < 2
+
+        def work():
+            cur = self.get_draft(draft_id)
+            if cur is None or cur["status"] != "candidate":
+                raise _NcReject("draft_transition_rejected", reason="not_candidate",
+                                draft_id=draft_id, status=cur["status"] if cur else None)
+            if not (cur.get("body") or "").strip() and not (cur.get("tool") or "").strip():
+                raise _NcReject("promotion_blocked", reason="empty_body_and_tool",
+                                draft_id=draft_id)
+            if use_confirm:
+                okc, _ = self._nc_confirm(user_confirm_event_id, cur)
+                if not okc or len(runs) < 1:
+                    return {"ok": False, "reason": "need_more_support", "supports": len(runs)}
                 condition = "Y"
-        if condition is None:
+            else:
+                condition = "X"
+            p = self.params()
+            nodes = self.active_nodes()
+            mean_tau = (sum(n["pheromone"] for n in nodes) / len(nodes)) if nodes else p.get("tau_init", 1.0)
+            tau = mean_tau * p.get("new_node_ratio", 0.6)
+            nid = self._nc_insert_node(cur["title"], cur["trigger"], cur["body"], cur["tool"], tau)
+            self._nc_insert_version(nid, "promoted_from_draft_%d" % draft_id)
+            self._nc_set_draft(draft_id, "approved", node_id=nid, action="created",
+                               reason="promoted_from_draft_%d" % draft_id)
+            self.add_event(None, nid, "node_promoted", SHADOW, 0.0,
+                           _dumps({"v": 1, "draft_id": draft_id, "node_id": nid,
+                                   "run_ids": sorted(runs), "supports": len(runs),
+                                   "condition": condition}), commit=False)
+            out = {"ok": True, "node_id": nid, "draft_id": draft_id,
+                   "condition": condition, "supports": len(runs)}
+            if use_confirm:
+                out["_nc_consume"] = user_confirm_event_id
+            return out
+
+        res = self._nc_atomic(work, purpose="promote", refs={"draft_id": draft_id})
+        if res.get("ok") is not True and res.get("reason") == "need_more_support":
             self.add_event(None, None, "promotion_blocked", SHADOW, 0.0,
                            _dumps({"v": 1, "draft_id": draft_id, "supports": len(runs)}))
-            return {"ok": False, "reason": "need_more_support", "supports": len(runs)}
-        p = self.params()
-        nodes = self.active_nodes()
-        mean_tau = (sum(n["pheromone"] for n in nodes) / len(nodes)) if nodes else p.get("tau_init", 1.0)
-        tau = mean_tau * p.get("new_node_ratio", 0.6)
-        nid = self.add_node(draft["title"], draft["trigger"], draft["body"], draft["tool"],
-                            pheromone=tau)
-        self.snapshot(nid, reason="promoted_from_draft_%d" % draft_id)
-        self.set_draft_status(draft_id, "approved", node_id=nid, action="created",
-                              reason="promoted_from_draft_%d" % draft_id)
-        self.add_event(None, nid, "node_promoted", SHADOW, 0.0,
-                       _dumps({"v": 1, "draft_id": draft_id, "node_id": nid,
-                               "run_ids": sorted(runs), "supports": len(runs),
-                               "condition": condition}))
-        return {"ok": True, "node_id": nid, "draft_id": draft_id,
-                "condition": condition, "supports": len(runs)}
+        return res
 
     def merge_decision(self, draft_id, target_id, user_confirm_event_id=None):
         if not self._nc_on():
@@ -458,56 +566,62 @@ class NodeCreationMixin:
         if user_confirm_event_id is not None and not _is_int(user_confirm_event_id):
             return self._nc_reject("draft_transition_rejected", reason="bad_confirm",
                                    draft_id=draft_id)
-        kind, target = self._nc_target(draft, target_id)
-        if target is None:
-            return self._nc_reject("draft_transition_rejected", reason="target_missing",
-                                   draft_id=draft_id)
-        if kind == "draft" and int(target["id"]) == int(draft["id"]):
-            return self._nc_reject("draft_transition_rejected", reason="self_merge",
-                                   draft_id=draft_id)
-        chk = self.check_merge(draft_id, target_id)
-        if chk["mismatched"]:
-            return self._nc_reject("draft_transition_rejected", reason="field_mismatch",
-                                   draft_id=draft_id, mismatched=chk["mismatched"])
-        proof = None
-        if not chk["ok"]:
-            okc, proof = self._nc_confirm(user_confirm_event_id, draft)
-            if not okc:
-                return self._nc_reject("draft_transition_rejected", reason="confirm_required",
-                                       draft_id=draft_id)
+
+        def work():
+            cur = self.get_draft(draft_id)
+            if cur is None or cur["status"] != "candidate":
+                raise _NcReject("draft_transition_rejected", reason="not_candidate",
+                                draft_id=draft_id, status=cur["status"] if cur else None)
+            kind, target = self._nc_target(cur, target_id)
+            if target is None:
+                raise _NcReject("draft_transition_rejected", reason="target_missing",
+                                draft_id=draft_id)
+            if kind == "draft" and int(target["id"]) == int(cur["id"]):
+                raise _NcReject("draft_transition_rejected", reason="self_merge",
+                                draft_id=draft_id)
+            chk = self.check_merge(draft_id, target_id)
+            if chk["mismatched"]:
+                raise _NcReject("draft_transition_rejected", reason="field_mismatch",
+                                draft_id=draft_id, mismatched=chk["mismatched"])
+            eid = None
+            if not chk["ok"]:
+                okc, _ = self._nc_confirm(user_confirm_event_id, cur)
+                if not okc:
+                    raise _NcReject("draft_transition_rejected", reason="confirm_required",
+                                    draft_id=draft_id)
+                eid = user_confirm_event_id
             tid = int(target["id"])
-            if not self._nc_claim_confirm(user_confirm_event_id, "merge",
-                                          draft_id=draft_id, target_id=tid):
-                return self._nc_reject("draft_transition_rejected", reason="confirm_required",
-                                       draft_id=draft_id)
-        tid = int(target["id"])
-        reason = "duplicate_of:#%d" % tid
-        if kind == "draft":
-            self.conn.execute(
-                "UPDATE drafts SET status='merged', merge_target=?, reason=?, decided_at=?"
-                " WHERE id=?", (tid, reason, time.time(), draft_id))
-            self.conn.commit()
-            self.add_event(None, None, "draft_merged", SHADOW, 0.0,
-                           _dumps({"v": 1, "draft_id": draft_id, "target_id": tid,
-                                   "target_kind": "draft", "reason": reason}))
-        else:
-            self.merge_nodes(tid, {"id": draft_id, "title": draft["title"],
-                                   "trigger": draft["trigger"], "body": draft["body"],
-                                   "tool": draft["tool"]},
-                             bonus=0.5, reason="merge_decision_%d" % draft_id)
-            self.conn.execute(
-                "INSERT INTO merge_conflicts(target_id, field, kept, dropped, created_at)"
-                " VALUES (?, ?, ?, ?, ?)",
-                (tid, "draft_merge", "node#%d" % tid, "draft#%d" % draft_id, time.time()))
-            self.conn.execute(
-                "UPDATE drafts SET status='merged', merge_target=?, node_id=?, reason=?,"
-                " decided_at=? WHERE id=?",
-                (tid, tid, reason, time.time(), draft_id))
-            self.conn.commit()
-            self.add_event(None, tid, "draft_merged", SHADOW, 0.0,
-                           _dumps({"v": 1, "draft_id": draft_id, "target_id": tid,
-                                   "target_kind": "node", "reason": reason}))
-        return {"ok": True, "draft_id": draft_id, "merge_target": tid, "kind": kind}
+            reason = "duplicate_of:#%d" % tid
+            if kind == "draft":
+                self.conn.execute(
+                    "UPDATE drafts SET status='merged', merge_target=?, reason=?, decided_at=?"
+                    " WHERE id=?", (tid, reason, time.time(), draft_id))
+                self.add_event(None, None, "draft_merged", SHADOW, 0.0,
+                               _dumps({"v": 1, "draft_id": draft_id, "target_id": tid,
+                                       "target_kind": "draft", "reason": reason}), commit=False)
+            else:
+                self._nc_merge_nodes(tid, {"id": draft_id, "title": cur["title"],
+                                           "trigger": cur["trigger"], "body": cur["body"],
+                                           "tool": cur["tool"]},
+                                     bonus=0.5, reason="merge_decision_%d" % draft_id)
+                self.conn.execute(
+                    "INSERT INTO merge_conflicts(target_id, field, kept, dropped, created_at)"
+                    " VALUES (?, ?, ?, ?, ?)",
+                    (tid, "draft_merge", "node#%d" % tid, "draft#%d" % draft_id, time.time()))
+                self.conn.execute(
+                    "UPDATE drafts SET status='merged', merge_target=?, node_id=?, reason=?,"
+                    " decided_at=? WHERE id=?",
+                    (tid, tid, reason, time.time(), draft_id))
+                self.add_event(None, tid, "draft_merged", SHADOW, 0.0,
+                               _dumps({"v": 1, "draft_id": draft_id, "target_id": tid,
+                                       "target_kind": "node", "reason": reason}), commit=False)
+            out = {"ok": True, "draft_id": draft_id, "merge_target": tid, "kind": kind}
+            if eid is not None:
+                out["_nc_consume"] = eid
+            return out
+
+        return self._nc_atomic(work, purpose="merge",
+                               refs={"draft_id": draft_id, "target_id": target_id})
 
     def expire_candidates(self, now=None):
         t = time.time() if now is None else float(now)
@@ -581,34 +695,44 @@ class NodeCreationMixin:
         if stats["n"] < 10 or stats["success"] * 3 > stats["n"]:
             return self._nc_reject("node_retire_rejected", node_id=node_id,
                                    reason="not_low_efficiency", n=stats["n"])
-        okc, detail = self._nc_confirm(user_confirm_event_id)
-        if not okc:
-            return self._nc_reject("node_retire_rejected", node_id=node_id,
-                                   reason="confirm_required")
-        runs = {int(r[0]) for r in self.conn.execute(
-            "SELECT DISTINCT run_id FROM attribution_ledger WHERE node_id=? AND voided=0",
-            (node_id,)).fetchall()}
-        if detail.get("node_id") != node_id and detail.get("run_id") not in runs:
-            return self._nc_reject("node_retire_rejected", node_id=node_id,
-                                   reason="confirm_not_for_node")
-        if not self._nc_claim_confirm(user_confirm_event_id, "retire", node_id=node_id):
-            return self._nc_reject("node_retire_rejected", node_id=node_id,
-                                   reason="confirm_required")
-        reason = {"v": 1, "policy": LOW_EFF_POLICY, "n": stats["n"],
-                  "success": stats["success"], "failed": stats["failed"],
-                  "confirmed_by": "user", "user_confirm_event_id": int(user_confirm_event_id)}
-        self.conn.execute(
-            "UPDATE nodes SET status='retired', retired_at=?, retire_reason=? WHERE id=?",
-            (time.time(), _dumps(reason), node_id))
-        self.conn.commit()
-        self.add_event(None, node_id, "node_retired", SHADOW, 0.0,
-                       _dumps({"v": 1, "node_id": node_id, "policy": LOW_EFF_POLICY,
-                               "n": stats["n"], "success": stats["success"],
-                               "failed": stats["failed"],
-                               "user_confirm_event_id": int(user_confirm_event_id)}))
-        out = {"n": stats["n"], "success": stats["success"], "failed": stats["failed"],
-               "policy": LOW_EFF_POLICY}
-        return {"ok": True, "node_id": node_id, "stats": out}
+
+        def work():
+            cur = self.get_node(node_id)
+            if cur is None or cur.get("status") != "active":
+                raise _NcReject("node_retire_rejected", node_id=node_id,
+                                reason="node_not_active")
+            st = self._nc_ledger_stats(node_id)
+            if st["n"] < 10 or st["success"] * 3 > st["n"]:
+                raise _NcReject("node_retire_rejected", node_id=node_id,
+                                reason="not_low_efficiency", n=st["n"])
+            okc, detail = self._nc_confirm(user_confirm_event_id)
+            if not okc:
+                raise _NcReject("node_retire_rejected", node_id=node_id,
+                                reason="confirm_required")
+            runs = {int(r[0]) for r in self.conn.execute(
+                "SELECT DISTINCT run_id FROM attribution_ledger WHERE node_id=? AND voided=0",
+                (node_id,)).fetchall()}
+            if detail.get("node_id") != node_id and detail.get("run_id") not in runs:
+                raise _NcReject("node_retire_rejected", node_id=node_id,
+                                reason="confirm_not_for_node")
+            reason = {"v": 1, "policy": LOW_EFF_POLICY, "n": st["n"],
+                      "success": st["success"], "failed": st["failed"],
+                      "confirmed_by": "user", "user_confirm_event_id": int(user_confirm_event_id)}
+            self.conn.execute(
+                "UPDATE nodes SET status='retired', retired_at=?, retire_reason=? WHERE id=?",
+                (time.time(), _dumps(reason), node_id))
+            self.add_event(None, node_id, "node_retired", SHADOW, 0.0,
+                           _dumps({"v": 1, "node_id": node_id, "policy": LOW_EFF_POLICY,
+                                   "n": st["n"], "success": st["success"],
+                                   "failed": st["failed"],
+                                   "user_confirm_event_id": int(user_confirm_event_id)}),
+                           commit=False)
+            out = {"n": st["n"], "success": st["success"], "failed": st["failed"],
+                   "policy": LOW_EFF_POLICY}
+            return {"ok": True, "node_id": node_id, "stats": out,
+                    "_nc_consume": user_confirm_event_id}
+
+        return self._nc_atomic(work, purpose="retire", refs={"node_id": node_id})
 
     def reopen_node(self, node_id, run_id, step_id, user_confirm_event_id=None):
         if not self._nc_on():
@@ -617,59 +741,73 @@ class NodeCreationMixin:
         if node is None or node.get("status") != "retired":
             return self._nc_reject("node_reopen_rejected", node_id=node_id,
                                    reason="node_not_retired")
-        retired_at = float(node.get("retired_at") or 0.0)
-        step_ok = False
-        ev_text = None
-        if _is_int(run_id) and _is_int(step_id):
-            row = self.conn.execute(
-                "SELECT * FROM run_steps WHERE id=? AND run_id=?", (step_id, run_id)).fetchone()
-            if row is not None and row["validation"] == "success":
-                try:
-                    ids = json.loads(row["node_ids"] or "[]")
-                except ValueError:
-                    ids = []
-                if node_id in ids and float(row["created_at"] or 0.0) > retired_at:
-                    step_ok = True
-                    ev_text = row["evidence"]
-        if not step_ok:
-            return self._nc_reject("node_reopen_rejected", node_id=node_id,
-                                   reason="support_step_invalid")
-        self.add_event(run_id, node_id, "node_support", SHADOW, 0.0,
-                       _dumps({"v": 1, "node_id": node_id, "run_id": run_id,
-                               "step_id": step_id, "validation": "success",
-                               "evidence": ev_text}))
-        runs = set()
-        for r in self.conn.execute(
-                "SELECT run_id, detail, created_at FROM events WHERE kind='node_support'"
-                " AND node_id=? ORDER BY id", (node_id,)).fetchall():
-            if float(r["created_at"] or 0.0) <= retired_at:
-                continue
-            d = _loads(r["detail"])
-            if d.get("validation") != "success":
-                continue
-            rid = d.get("run_id", r["run_id"])
-            if _is_int(rid):
-                runs.add(rid)
-        condition = None
-        if len(runs) >= 2:
-            condition = "X"
-        else:
-            okc, _ = self._nc_confirm(user_confirm_event_id)
-            if okc and len(runs) >= 1 and self._nc_claim_confirm(
-                    user_confirm_event_id, "reopen", node_id=node_id):
+
+        def work():
+            cur = self.get_node(node_id)
+            if cur is None or cur.get("status") != "retired":
+                raise _NcReject("node_reopen_rejected", node_id=node_id,
+                                reason="node_not_retired")
+            retired_at = float(cur.get("retired_at") or 0.0)
+            step_ok = False
+            ev_text = None
+            if _is_int(run_id) and _is_int(step_id):
+                row = self.conn.execute(
+                    "SELECT * FROM run_steps WHERE id=? AND run_id=?",
+                    (step_id, run_id)).fetchone()
+                if row is not None and row["validation"] == "success":
+                    try:
+                        ids = json.loads(row["node_ids"] or "[]")
+                    except ValueError:
+                        ids = []
+                    if node_id in ids and float(row["created_at"] or 0.0) > retired_at:
+                        step_ok = True
+                        ev_text = row["evidence"]
+            if not step_ok:
+                raise _NcReject("node_reopen_rejected", node_id=node_id,
+                                reason="support_step_invalid")
+            self.add_event(run_id, node_id, "node_support", SHADOW, 0.0,
+                           _dumps({"v": 1, "node_id": node_id, "run_id": run_id,
+                                   "step_id": step_id, "validation": "success",
+                                   "evidence": ev_text}), commit=False)
+            runs = set()
+            for r in self.conn.execute(
+                    "SELECT run_id, detail, created_at FROM events WHERE kind='node_support'"
+                    " AND node_id=? ORDER BY id", (node_id,)).fetchall():
+                if float(r["created_at"] or 0.0) <= retired_at:
+                    continue
+                d = _loads(r["detail"])
+                if d.get("validation") != "success":
+                    continue
+                rid = d.get("run_id", r["run_id"])
+                if _is_int(rid):
+                    runs.add(rid)
+            use_confirm = len(runs) < 2
+            if use_confirm:
+                okc, _ = self._nc_confirm(user_confirm_event_id)
+                if not okc or len(runs) < 1:
+                    return {"ok": False, "reason": "need_more_support", "supports": len(runs),
+                            "_nc_commit": True}
                 condition = "Y"
-        if condition is None:
+            else:
+                condition = "X"
+            new_v = int(cur.get("version") or 1) + 1
+            self.conn.execute(
+                "UPDATE nodes SET status='active', retired_at=NULL, retire_reason='', version=?"
+                " WHERE id=?", (new_v, node_id))
+            self._nc_insert_version(node_id, "reopened_v%d_%s" % (new_v, condition))
+            self.add_event(run_id, node_id, "node_reopened", SHADOW, 0.0,
+                           _dumps({"v": 1, "node_id": node_id, "run_id": run_id,
+                                   "supports": len(runs), "condition": condition}),
+                           commit=False)
+            out = {"ok": True, "node_id": node_id, "version": new_v, "condition": condition}
+            if use_confirm:
+                out["_nc_consume"] = user_confirm_event_id
+            return out
+
+        res = self._nc_atomic(work, purpose="reopen", refs={"node_id": node_id})
+        if res.get("ok") is not True and res.get("reason") == "need_more_support":
             self.add_event(None, node_id, "node_reopen_rejected", SHADOW, 0.0,
-                           _dumps({"v": 1, "node_id": node_id, "supports": len(runs),
+                           _dumps({"v": 1, "node_id": node_id,
+                                   "supports": res.get("supports", 0),
                                    "reason": "need_more_support"}))
-            return {"ok": False, "reason": "need_more_support", "supports": len(runs)}
-        new_v = int(node.get("version") or 1) + 1
-        self.conn.execute(
-            "UPDATE nodes SET status='active', retired_at=NULL, retire_reason='', version=?"
-            " WHERE id=?", (new_v, node_id))
-        self.conn.commit()
-        self.snapshot(node_id, reason="reopened_v%d_%s" % (new_v, condition))
-        self.add_event(run_id, node_id, "node_reopened", SHADOW, 0.0,
-                       _dumps({"v": 1, "node_id": node_id, "run_id": run_id,
-                               "supports": len(runs), "condition": condition}))
-        return {"ok": True, "node_id": node_id, "version": new_v, "condition": condition}
+        return res
