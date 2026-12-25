@@ -412,6 +412,16 @@ class PathReuseMixin:
         self._rr_event("route_reuse_refused", {"reason": reason})
         return {"ok": False, "reason": reason, "spec_version": SPEC_VERSION}
 
+    def _rr_case_eligibility(self, run_id, outcome) -> dict:
+        if outcome != "success":
+            return {"eligible": False, "status": "outcome_not_success", "steps": None}
+        steps = self.list_run_steps(run_id)
+        if not steps:
+            return {"eligible": False, "status": "trace_missing", "steps": []}
+        if all(s.get("validation") == "failed" for s in steps):
+            return {"eligible": False, "status": "trace_contradiction", "steps": steps}
+        return {"eligible": True, "status": "ok", "steps": steps}
+
     def _rr_limit(self, limit) -> int:
         if limit is None:
             limit = int(self.get_param("top_k"))
@@ -515,16 +525,13 @@ class PathReuseMixin:
                 continue
             if verdict.get("skip"):
                 continue
-            if row["outcome"] != "success":
+            elig = self._rr_case_eligibility(run_id, row["outcome"])
+            if elig["status"] == "outcome_not_success":
                 continue
-            steps = self.list_run_steps(run_id)
-            if not steps:
-                refused.append({"run_id": run_id, "reason": "trace_missing"})
+            if not elig["eligible"]:
+                refused.append({"run_id": run_id, "reason": elig["status"]})
                 continue
-            if all(s.get("validation") == "failed" for s in steps):
-                refused.append({"run_id": run_id, "reason": "trace_contradiction"})
-                continue
-            candidates.append(self._rr_candidate(row, cid, run_id, steps, verdict))
+            candidates.append(self._rr_candidate(row, cid, run_id, elig["steps"], verdict))
         candidates.sort(key=lambda c: (-float(c["score"]), int(c["run_id"])))
         candidates = candidates[:lim]
         if refused:
@@ -625,11 +632,12 @@ class PathReuseMixin:
             return self._rr_refused("invalid_target_fingerprint")
         run_row = self.conn.execute(
             "SELECT * FROM runs WHERE id=?", (source_run_id,)).fetchone()
-        if run_row is None or run_row["outcome"] != "success":
+        if run_row is None:
             return self._rr_refused("route_reuse_not_eligible")
-        steps = self.list_run_steps(source_run_id)
-        if not steps or all(s.get("validation") == "failed" for s in steps):
+        elig = self._rr_case_eligibility(source_run_id, run_row["outcome"])
+        if not elig["eligible"]:
             return self._rr_refused("route_reuse_not_eligible")
+        steps = elig["steps"]
         try:
             path = json.loads(run_row["path"] or "[]")
         except (ValueError, TypeError):

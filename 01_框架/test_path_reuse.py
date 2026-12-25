@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""F2-ROUTE-04 任务指纹与路径复用（route_reuse_v1）契约红测：A1–A3 护栏 + R1–R17 共 22 项。
+"""F2-ROUTE-04 任务指纹与路径复用（route_reuse_v1）契约红测：A1–A3 护栏 + R1–R17 + D4A-1~4 共 26 项。
 
 红基线 e711a1a：Store 无 set_path_reuse / create_task_fingerprint / find_similar_paths / plan_replay，
 模块无 SPEC_VERSION / ROUTE_REUSE_WEAK_FLOOR / READ_ONLY_ACTIONS_V1 / REUSE_KINDS 等常量，
@@ -1054,6 +1054,301 @@ def c_r17_plan_replay_target_validation():
         st.close()
 
 
+def _seam_get(st):
+    return getattr(st, "_rr_case_eligibility", None)
+
+
+def _seam_spy(st, calls):
+    orig = getattr(pe.PathReuseMixin, "_rr_case_eligibility", None)
+    if orig is None:
+        return None
+    def wrapped(self, run_id, outcome):
+        res = orig(self, run_id, outcome)
+        calls.append((int(run_id), outcome, res))
+        return res
+    pe.PathReuseMixin._rr_case_eligibility = wrapped
+    return orig
+
+
+def _seam_unspy(orig):
+    if orig is not None:
+        pe.PathReuseMixin._rr_case_eligibility = orig
+
+
+def _calls_for(calls, run_id):
+    return [x for x in calls if x[0] == int(run_id)]
+
+
+def _seam_status(calls, run_id):
+    hits = _calls_for(calls, run_id)
+    if not hits:
+        return None
+    res = hits[-1][2]
+    return res.get("status") if isinstance(res, dict) else None
+
+
+def c_d4a1_shared_seam():
+    name = "D4A-1 交叉入口共享资格seam:两入口都调用同一内部seam且对合格run结论一致"
+    st = fresh("d4a1")
+    orig = None
+    try:
+        miss = missing_ifaces(st, ("set_path_reuse", "create_task_fingerprint", "find_similar_paths", "plan_replay"))
+        if miss:
+            return check(name, False, "缺接口: %s" % miss)
+        if _seam_get(st) is None:
+            return check(name, False, "缺内部seam _rr_case_eligibility")
+        ok_sw, msg = switch_on(st)
+        if not ok_sw:
+            return check(name, False, msg)
+        src, msg = make_fp(st, GOAL)
+        if src is None:
+            return check(name, False, msg)
+        run_id, _ = add_history(st, src["task_card_id"], tools=("read",))
+        q, msg = make_fp(st, GOAL)
+        if q is None:
+            return check(name, False, msg)
+        calls_f = []
+        orig = _seam_spy(st, calls_f)
+        rf = call(st.find_similar_paths, task_card_id=q["task_card_id"])
+        _seam_unspy(orig)
+        orig = None
+        calls_p = []
+        orig = _seam_spy(st, calls_p)
+        rp = call(st.plan_replay, run_id, q["task_card_id"])
+        _seam_unspy(orig)
+        orig = None
+        cands = (rf.get("candidates") if isinstance(rf, dict) else None) or []
+        sf = _seam_status(calls_f, run_id)
+        sp = _seam_status(calls_p, run_id)
+        plan_ok = isinstance(rp, dict) and rp.get("ok") is True and isinstance(rp.get("plan"), dict)
+        ok = (len(cands) == 1 and plan_ok and sf == "ok" and sp == "ok"
+              and len(_calls_for(calls_f, run_id)) >= 1 and len(_calls_for(calls_p, run_id)) >= 1)
+        return check(name, ok, "cands=%d plan=%s find_status=%s play_status=%s find_calls=%d play_calls=%d"
+                     % (len(cands), plan_ok, sf, sp, len(_calls_for(calls_f, run_id)),
+                        len(_calls_for(calls_p, run_id))))
+    finally:
+        _seam_unspy(orig)
+        st.close()
+
+
+def c_d4a2_outcome_not_success_diff():
+    name = "D4A-2 保留差异:outcome!=success时find跳过(无refused/no_hit)、plan拒route_reuse_not_eligible,seam结论同"
+    st = fresh("d4a2")
+    orig = None
+    try:
+        miss = missing_ifaces(st, ("set_path_reuse", "create_task_fingerprint", "find_similar_paths", "plan_replay"))
+        if miss:
+            return check(name, False, "缺接口: %s" % miss)
+        if _seam_get(st) is None:
+            return check(name, False, "缺内部seam _rr_case_eligibility")
+        ok_sw, msg = switch_on(st)
+        if not ok_sw:
+            return check(name, False, msg)
+        src, msg = make_fp(st, GOAL)
+        if src is None:
+            return check(name, False, msg)
+        run_id, _ = add_history(st, src["task_card_id"], tools=("read",), outcome="partial")
+        q, msg = make_fp(st, GOAL)
+        if q is None:
+            return check(name, False, msg)
+        e0 = max_event_id(st)
+        calls_f = []
+        orig = _seam_spy(st, calls_f)
+        rf = call(st.find_similar_paths, task_card_id=q["task_card_id"])
+        _seam_unspy(orig)
+        orig = None
+        ev_f = ev_since(st, e0)
+        find_ok = (isinstance(rf, dict) and rf.get("candidates") == [] and rf.get("refused") == []
+                   and rf.get("fallback") == "route" and len(ev_f) == 1
+                   and ev_f[0]["kind"] == "route_reuse_no_hit")
+        e1 = max_event_id(st)
+        calls_p = []
+        orig = _seam_spy(st, calls_p)
+        rp = call(st.plan_replay, run_id, q["task_card_id"])
+        _seam_unspy(orig)
+        orig = None
+        ev_p = ev_since(st, e1)
+        play_ok = (isinstance(rp, dict) and rp.get("ok") is False
+                   and rp.get("reason") == "route_reuse_not_eligible" and not rp.get("plan")
+                   and len(ev_p) == 1 and ev_p[0]["kind"] == "route_reuse_refused"
+                   and detail_has_reason(parse_detail(ev_p[0]), "route_reuse_not_eligible"))
+        sf = _seam_status(calls_f, run_id)
+        sp = _seam_status(calls_p, run_id)
+        ok = (find_ok and play_ok and sf == "outcome_not_success"
+              and sp == "outcome_not_success")
+        return check(name, ok, "find_ok=%s play_ok=%s seam_find=%s seam_play=%s"
+                     % (find_ok, play_ok, sf, sp))
+    finally:
+        _seam_unspy(orig)
+        st.close()
+
+
+def c_d4a3_trace_diff():
+    name = "D4A-3 保留差异:trace_missing/trace_contradiction时find分因refused、plan一律not_eligible,seam结论同"
+    st1 = fresh("d4a3a")
+    orig = None
+    missing_ok = False
+    try:
+        miss = missing_ifaces(st1, ("set_path_reuse", "create_task_fingerprint", "find_similar_paths", "plan_replay"))
+        if miss:
+            return check(name, False, "缺接口: %s" % miss)
+        if _seam_get(st1) is None:
+            return check(name, False, "缺内部seam _rr_case_eligibility")
+        ok_sw, msg = switch_on(st1)
+        if not ok_sw:
+            return check(name, False, msg)
+        src, msg = make_fp(st1, GOAL)
+        if src is None:
+            return check(name, False, msg)
+        nid = st1.add_node("空轨迹节点", "空 轨迹")
+        run_m = st1.log_run(GOAL, [nid], [0.9], 1, 0.0, False)
+        st1.conn.execute("UPDATE runs SET outcome='success', verified_by='user' WHERE id=?", (run_m,))
+        st1.conn.commit()
+        st1.link_task_card_run(src["task_card_id"], run_m)
+        q, msg = make_fp(st1, GOAL)
+        if q is None:
+            return check(name, False, msg)
+        e0 = max_event_id(st1)
+        calls_f = []
+        orig = _seam_spy(st1, calls_f)
+        rf = call(st1.find_similar_paths, task_card_id=q["task_card_id"])
+        _seam_unspy(orig)
+        orig = None
+        ev_f = ev_since(st1, e0)
+        ref_f = (rf.get("refused") if isinstance(rf, dict) else None) or []
+        find_ok = (not ((rf.get("candidates") if isinstance(rf, dict) else None) or [])
+                   and any(x.get("run_id") == run_m and x.get("reason") == "trace_missing" for x in ref_f)
+                   and len(ev_f) == 1 and ev_f[0]["kind"] == "route_reuse_refused"
+                   and detail_has_reason(parse_detail(ev_f[0]), "trace_missing"))
+        e1 = max_event_id(st1)
+        calls_p = []
+        orig = _seam_spy(st1, calls_p)
+        rp = call(st1.plan_replay, run_m, q["task_card_id"])
+        _seam_unspy(orig)
+        orig = None
+        ev_p = ev_since(st1, e1)
+        play_ok = (isinstance(rp, dict) and rp.get("ok") is False
+                   and rp.get("reason") == "route_reuse_not_eligible" and not rp.get("plan")
+                   and len(ev_p) == 1 and ev_p[0]["kind"] == "route_reuse_refused"
+                   and detail_has_reason(parse_detail(ev_p[0]), "route_reuse_not_eligible"))
+        missing_ok = (find_ok and play_ok
+                      and _seam_status(calls_f, run_m) == "trace_missing"
+                      and _seam_status(calls_p, run_m) == "trace_missing")
+    except Exception as exc:
+        return check(name, False, "trace_missing 子场景异常 %s: %s" % (type(exc).__name__, str(exc)[:120]))
+    finally:
+        _seam_unspy(orig)
+        st1.close()
+    st2 = fresh("d4a3b")
+    orig = None
+    try:
+        ok_sw, msg = switch_on(st2)
+        if not ok_sw:
+            return check(name, False, msg)
+        src2, msg = make_fp(st2, GOAL)
+        if src2 is None:
+            return check(name, False, msg)
+        run_c, _ = add_history(st2, src2["task_card_id"], tools=("read",), validations=["failed"])
+        q2, msg = make_fp(st2, GOAL)
+        if q2 is None:
+            return check(name, False, msg)
+        e2 = max_event_id(st2)
+        calls_f2 = []
+        orig = _seam_spy(st2, calls_f2)
+        rf2 = call(st2.find_similar_paths, task_card_id=q2["task_card_id"])
+        _seam_unspy(orig)
+        orig = None
+        ev_f2 = ev_since(st2, e2)
+        ref_f2 = (rf2.get("refused") if isinstance(rf2, dict) else None) or []
+        find_ok2 = (not ((rf2.get("candidates") if isinstance(rf2, dict) else None) or [])
+                    and any(x.get("run_id") == run_c and x.get("reason") == "trace_contradiction" for x in ref_f2)
+                    and len(ev_f2) == 1 and ev_f2[0]["kind"] == "route_reuse_refused"
+                    and detail_has_reason(parse_detail(ev_f2[0]), "trace_contradiction"))
+        e3 = max_event_id(st2)
+        calls_p2 = []
+        orig = _seam_spy(st2, calls_p2)
+        rp2 = call(st2.plan_replay, run_c, q2["task_card_id"])
+        _seam_unspy(orig)
+        orig = None
+        ev_p2 = ev_since(st2, e3)
+        play_ok2 = (isinstance(rp2, dict) and rp2.get("ok") is False
+                    and rp2.get("reason") == "route_reuse_not_eligible" and not rp2.get("plan")
+                    and len(ev_p2) == 1 and ev_p2[0]["kind"] == "route_reuse_refused"
+                    and detail_has_reason(parse_detail(ev_p2[0]), "route_reuse_not_eligible"))
+        contrad_ok = (find_ok2 and play_ok2
+                      and _seam_status(calls_f2, run_c) == "trace_contradiction"
+                      and _seam_status(calls_p2, run_c) == "trace_contradiction")
+        return check(name, missing_ok and contrad_ok,
+                     "missing=%s contrad=%s" % (missing_ok, contrad_ok))
+    except Exception as exc:
+        return check(name, False, "trace_contradiction 子场景异常 %s: %s" % (type(exc).__name__, str(exc)[:120]))
+    finally:
+        _seam_unspy(orig)
+        st2.close()
+
+
+def c_d4a4_seam_states_and_ok_path():
+    name = "D4A-4 seam四态与合格路径不回归:四态判定正确,合格run仍进候选可回放"
+    st = fresh("d4a4")
+    try:
+        miss = missing_ifaces(st, ("set_path_reuse", "create_task_fingerprint", "find_similar_paths", "plan_replay"))
+        if miss:
+            return check(name, False, "缺接口: %s" % miss)
+        if _seam_get(st) is None:
+            return check(name, False, "缺内部seam _rr_case_eligibility")
+        ok_sw, msg = switch_on(st)
+        if not ok_sw:
+            return check(name, False, msg)
+        c1, msg = make_fp(st, GOAL)
+        if c1 is None:
+            return check(name, False, msg)
+        run1, _ = add_history(st, c1["task_card_id"], tools=("read",), outcome="partial")
+        c2, msg = make_fp(st, GOAL)
+        if c2 is None:
+            return check(name, False, msg)
+        nid2 = st.add_node("空轨迹节点二", "空 轨迹")
+        run2 = st.log_run(GOAL, [nid2], [0.9], 1, 0.0, False)
+        st.conn.execute("UPDATE runs SET outcome='success', verified_by='user' WHERE id=?", (run2,))
+        st.conn.commit()
+        st.link_task_card_run(c2["task_card_id"], run2)
+        c3, msg = make_fp(st, GOAL)
+        if c3 is None:
+            return check(name, False, msg)
+        run3, _ = add_history(st, c3["task_card_id"], tools=("read",), validations=["failed"])
+        c4, msg = make_fp(st, GOAL)
+        if c4 is None:
+            return check(name, False, msg)
+        run4, _ = add_history(st, c4["task_card_id"], tools=("read", "read"), validations=["failed", "success"])
+        q, msg = make_fp(st, GOAL)
+        if q is None:
+            return check(name, False, msg)
+        seam = getattr(st, "_rr_case_eligibility")
+        r1 = call(seam, run1, "partial")
+        r2 = call(seam, run2, "success")
+        r3 = call(seam, run3, "success")
+        r4 = call(seam, run4, "success")
+        states_ok = (isinstance(r1, dict) and r1.get("status") == "outcome_not_success" and r1.get("eligible") is False
+                     and isinstance(r2, dict) and r2.get("status") == "trace_missing" and r2.get("eligible") is False
+                     and isinstance(r3, dict) and r3.get("status") == "trace_contradiction" and r3.get("eligible") is False
+                     and isinstance(r4, dict) and r4.get("status") == "ok" and r4.get("eligible") is True
+                     and len(r4.get("steps") or []) == 2)
+        rf = call(st.find_similar_paths, task_card_id=q["task_card_id"])
+        cands = (rf.get("candidates") if isinstance(rf, dict) else None) or []
+        ref = (rf.get("refused") if isinstance(rf, dict) else None) or []
+        find_ok = (len(cands) == 1 and cands[0].get("run_id") == run4
+                   and any(x.get("run_id") == run2 and x.get("reason") == "trace_missing" for x in ref)
+                   and any(x.get("run_id") == run3 and x.get("reason") == "trace_contradiction" for x in ref)
+                   and not any(x.get("run_id") == run1 for x in ref))
+        rp = call(st.plan_replay, run4, q["task_card_id"])
+        play_ok = (isinstance(rp, dict) and rp.get("ok") is True
+                   and isinstance(rp.get("plan"), dict) and rp["plan"].get("executed") is False)
+        ok = states_ok and find_ok and play_ok
+        return check(name, ok, "states=%s find=%s play=%s"
+                     % (states_ok, find_ok, play_ok))
+    finally:
+        st.close()
+
+
 CHECKS = [
     ("A1 四接口齐全", c_a1_interfaces),
     ("A2 签名冻结", c_a2_signatures),
@@ -1077,6 +1372,10 @@ CHECKS = [
     ("R12 事件口径", c_r12_event_contract),
     ("R13 回放隔离", c_r13_plan_replay_isolation),
     ("R17 目标卡不合法拒", c_r17_plan_replay_target_validation),
+    ("D4A-1 交叉入口共享seam", c_d4a1_shared_seam),
+    ("D4A-2 outcome非success差异", c_d4a2_outcome_not_success_diff),
+    ("D4A-3 轨迹缺失与矛盾差异", c_d4a3_trace_diff),
+    ("D4A-4 seam四态与合格路径", c_d4a4_seam_states_and_ok_path),
 ]
 
 
