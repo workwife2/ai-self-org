@@ -1299,7 +1299,7 @@ def c_rc3_null_world_minimal():
 
 
 def c_rc4_registered_gate():
-    name = "RC-4 check_all 已登记第 37 套（SUITES 37、EXPECTED 1121）+ path_compress.py 在位 + CHECKS=29"
+    name = "RC-4 check_all 已登记第 37 套（SUITES 37、EXPECTED 1123）+ path_compress.py 在位 + CHECKS=31"
     probs = []
     ca = ROOT / "tools" / "check_all.py"
     try:
@@ -1341,17 +1341,193 @@ def c_rc4_registered_gate():
         probs.append("找不到 EXPECTED")
     else:
         total = sum(int(v) for v in expected.values())
-        if total != 1121:
+        if total != 1123:
             probs.append("EXPECTED 合计=%d" % total)
-        if int(expected.get("test_path_compress.py") or 0) != 29:
+        if int(expected.get("test_path_compress.py") or 0) != 31:
             probs.append("EXPECTED[test_path_compress]=%r" % (expected.get("test_path_compress.py"),))
         if isinstance(suites, list) and len(expected) != len(suites):
             probs.append("EXPECTED 条目数=%d" % len(expected))
     if not (ROOT / "01_框架" / "path_compress.py").exists():
         probs.append("path_compress.py 不在位")
-    if len(CHECKS) != 29:
+    if len(CHECKS) != 31:
         probs.append("CHECKS=%d" % len(CHECKS))
-    return check(name, not probs, "; ".join(probs) if probs else "37 套/1121 已登记，CHECKS=29")
+    return check(name, not probs, "; ".join(probs) if probs else "37 套/1123 已登记，CHECKS=31")
+
+
+def _rc4_build_runs(st, prefix, n):
+    a, b = mk_nodes(st, 2, prefix)
+    made = []
+    for _ in range(n):
+        card = make_card(st)
+        r = pair_run(st, card["task_card_id"], a, b)
+        made.append(r["run_id"])
+    return a, b, sorted(made)
+
+
+def _rc4_rebuild_run_ids(st, a, b):
+    out = set()
+    rows = st.conn.execute(
+        "SELECT tcr.run_id AS run_id, r.outcome AS outcome, r.verified_by AS verified_by"
+        " FROM task_card_runs tcr JOIN runs r ON r.id = tcr.run_id").fetchall()
+    for row in rows:
+        if row["outcome"] != "success" or row["verified_by"] not in ("user", "tool", "fact"):
+            continue
+        rid = int(row["run_id"])
+        steps = st.list_run_steps(rid)
+        steps = sorted(steps, key=lambda s: (int(s["step_index"]), int(s["id"])))
+        for i in range(len(steps) - 1):
+            s1, s2 = steps[i], steps[i + 1]
+            try:
+                n1 = json.loads(s1.get("node_ids") or "[]")
+                n2 = json.loads(s2.get("node_ids") or "[]")
+            except Exception:  # noqa: BLE001
+                continue
+            if n1 == [a] and n2 == [b]:
+                out.add(rid)
+                break
+    return sorted(out)
+
+
+def _rc4_no_trunc(det, raw):
+    bad_keys = [k for k in det
+                if any(w in str(k).lower() for w in ("trunc", "omitted", "clipped"))]
+    if bad_keys:
+        return "截断字段=%r" % (bad_keys,)
+    if "…" in raw or "truncated" in raw.lower():
+        return "detail 原文有截断痕迹"
+    return ""
+
+
+def _rc4_step_rows_ok(st, sps, a, b):
+    for sp in sps:
+        rid = int(sp.get("run_id"))
+        idxs = [int(x) for x in (sp.get("step_index") or [])]
+        if len(idxs) != 2 or idxs[1] != idxs[0] + 1:
+            return "run#%d 步号不合法 %r" % (rid, idxs)
+        rows = st.conn.execute(
+            "SELECT node_ids FROM run_steps WHERE run_id=? AND step_index IN (?,?)"
+            " ORDER BY step_index", (rid, idxs[0], idxs[1])).fetchall()
+        if len(rows) != 2:
+            return "run#%d 回表步数=%d" % (rid, len(rows))
+        try:
+            n1 = json.loads(rows[0]["node_ids"] or "[]")
+            n2 = json.loads(rows[1]["node_ids"] or "[]")
+        except Exception:  # noqa: BLE001
+            return "run#%d node_ids 不是 JSON" % rid
+        if n1 != [a] or n2 != [b]:
+            return "run#%d 回表节点对 %r/%r" % (rid, n1, n2)
+    return ""
+
+
+def c_rc4_long_run_ids_audit():
+    name = "RC-4a 40 个不同 run_id 同候选：candidate_listed detail 40 条逐条完整、无截断、可回表重建"
+    if pc is None:
+        return check(name, False, "缺 path_compress 模块（无法导入）：%s" % PC_IMPORT_ERR)
+    st = fresh("rc4a")
+    try:
+        e = boot(st)
+        if e:
+            return check(name, False, e)
+        a, b, want = _rc4_build_runs(st, "rc4a", 40)
+        q = make_card(st)
+        n0 = max_event_id(st)
+        res = f_find(st, task_card_id=q["task_card_id"])
+        evs = events_after(st, n0)
+        cand = find_pair(res, (a, b))
+        probs = []
+        if cand is None:
+            return check(name, False, "没列出候选：%s" % str(res)[:160])
+        if len(want) != 40:
+            probs.append("构造 run 数=%d" % len(want))
+        if cand.get("votes") != 40:
+            probs.append("votes=%r" % (cand.get("votes"),))
+        if cand.get("run_ids") != want:
+            probs.append("返回 run_ids=%d 条" % len(cand.get("run_ids") or []))
+        if len(cand.get("step_pairs") or []) != 40:
+            probs.append("step_pairs=%d" % len(cand.get("step_pairs") or []))
+        listed = [x for x in evs if x.get("kind") == "route_compress_candidate_listed"]
+        det = {}
+        if len(listed) != 1:
+            probs.append("candidate_listed 事件=%d" % len(listed))
+        else:
+            raw = listed[0].get("detail") or ""
+            det = detail_of(listed[0])
+            if not det:
+                probs.append("detail 不是合法 JSON")
+            dr = det.get("run_ids")
+            if not (isinstance(dr, list) and len(dr) == 40):
+                probs.append("detail.run_ids=%r" % (len(dr) if isinstance(dr, list) else dr,))
+            elif sorted(int(x) for x in dr) != want:
+                probs.append("detail.run_ids 内容不符")
+            sps = det.get("step_pairs") or []
+            if len(sps) != 40:
+                probs.append("detail.step_pairs=%d" % len(sps))
+            t = _rc4_no_trunc(det, raw)
+            if t:
+                probs.append(t)
+            t = _rc4_step_rows_ok(st, sps, a, b)
+            if t:
+                probs.append(t)
+        rebuilt = _rc4_rebuild_run_ids(st, a, b)
+        if rebuilt != want:
+            probs.append("回表重建 run_ids=%d 条" % len(rebuilt))
+        return check(name, not probs, "; ".join(probs[:6]) if probs else
+                     "detail %d 字，run_ids=40、step_pairs=40、回表重建 40 条全等" % len(listed[0].get("detail") or "")
+                     if listed else "")
+    finally:
+        st.close()
+
+
+def c_rc4_planned_detail_audit():
+    name = "RC-4b 40 个 run_id 上 plan_compressed_path：planned detail 40 条可 json.loads、逐条回表可重建"
+    if pc is None:
+        return check(name, False, "缺 path_compress 模块（无法导入）：%s" % PC_IMPORT_ERR)
+    st = fresh("rc4b")
+    try:
+        e = boot(st)
+        if e:
+            return check(name, False, e)
+        a, b, want = _rc4_build_runs(st, "rc4b", 40)
+        q = make_card(st)
+        n0 = max_event_id(st)
+        pl = f_plan(st, want[0], q["task_card_id"])
+        evs = events_after(st, n0)
+        probs = []
+        if not (isinstance(pl, dict) and pl.get("ok") is True):
+            return check(name, False, "plan 未成功：%s" % str(pl)[:160])
+        if pl.get("votes") != 40:
+            probs.append("votes=%r" % (pl.get("votes"),))
+        if pl.get("run_ids") != want:
+            probs.append("返回 run_ids=%d 条" % len(pl.get("run_ids") or []))
+        planned = [x for x in evs if x.get("kind") == "route_compress_planned"]
+        if len(planned) != 1:
+            probs.append("planned 事件=%d" % len(planned))
+        else:
+            raw = planned[0].get("detail") or ""
+            det = detail_of(planned[0])
+            if not det:
+                probs.append("detail 不是合法 JSON")
+            dr = det.get("run_ids")
+            if not (isinstance(dr, list) and len(dr) == 40):
+                probs.append("detail.run_ids=%r" % (len(dr) if isinstance(dr, list) else dr,))
+            elif sorted(int(x) for x in dr) != want:
+                probs.append("detail.run_ids 内容不符")
+            sps = det.get("step_pairs") or []
+            if len(sps) != 40:
+                probs.append("detail.step_pairs=%d" % len(sps))
+            if det.get("executed") is not False:
+                probs.append("executed=%r" % (det.get("executed"),))
+            t = _rc4_no_trunc(det, raw)
+            if t:
+                probs.append(t)
+            t = _rc4_step_rows_ok(st, sps, a, b)
+            if t:
+                probs.append(t)
+        return check(name, not probs, "; ".join(probs[:6]) if probs else
+                     "planned detail %d 字，run_ids=40、step_pairs=40、逐条回表对得上" % len(planned[0].get("detail") or "")
+                     if planned else "")
+    finally:
+        st.close()
 
 
 CHECKS = [
@@ -1384,6 +1560,8 @@ CHECKS = [
     ("RC-2", c_rc2_pseudo_evidence_rejected),
     ("RC-3", c_rc3_null_world_minimal),
     ("RC-4", c_rc4_registered_gate),
+    ("RC-4a", c_rc4_long_run_ids_audit),
+    ("RC-4b", c_rc4_planned_detail_audit),
 ]
 
 
@@ -1400,7 +1578,7 @@ def main():
         shutil.rmtree(TMP, ignore_errors=True)
     n_pass = sum(1 for x in LINES if x.startswith("PASS "))
     n_fail = len(LINES) - n_pass
-    verdict = "PASS" if (n_fail == 0 and len(CHECKS) == 29 and len(LINES) == 29) else "FAIL"
+    verdict = "PASS" if (n_fail == 0 and len(CHECKS) == 31 and len(LINES) == 31) else "FAIL"
     print("合计: 共 %d 项 / 通过 %d / 失败 %d / 期望 %d → %s"
           % (len(LINES), n_pass, n_fail, len(CHECKS), verdict))
     return 0 if verdict == "PASS" else 1
