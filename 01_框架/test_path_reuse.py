@@ -173,9 +173,19 @@ def detail_has_reason(det, reason):
     return reason in json.dumps(det, ensure_ascii=False)
 
 
+def mark_governed(st, nid):
+    st.conn.execute(
+        "INSERT INTO drafts(title, trigger, body, tool, origin, status, action,"
+        " node_id, created_at, decided_at) VALUES (?, ?, '', '', 'fixture',"
+        " 'approved', 'promote', ?, 0.0, 0.0)",
+        ("执行步骤节点", "执行 步骤 节点", nid))
+    st.conn.commit()
+    return nid
+
+
 def add_history(st, card_id, tools=("read",), validations=None, outcome="success",
                 verified_by="user", query=GOAL):
-    nid = st.add_node("执行步骤节点", "执行 步骤 节点")
+    nid = mark_governed(st, st.add_node("执行步骤节点", "执行 步骤 节点"))
     run_id = st.log_run(query, [nid], [0.9], 1, 0.0, False)
     if validations is None:
         validations = ["success"] * max(1, len(tools) if tools is not None else 1)

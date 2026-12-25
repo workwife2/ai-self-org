@@ -401,7 +401,7 @@ class PathReuseMixin:
     def _rr_event(self, kind, detail) -> dict:
         payload = {"v": 1, "spec_version": SPEC_VERSION}
         payload.update(detail or {})
-        self.add_event(None, None, kind, SHADOW, 0.0, _dumps(payload)[:400])
+        self.add_event(None, None, kind, SHADOW, 0.0, _dumps(payload))
         return payload
 
     def _rr_blocked(self) -> dict:
@@ -421,6 +421,55 @@ class PathReuseMixin:
         if all(s.get("validation") == "failed" for s in steps):
             return {"eligible": False, "status": "trace_contradiction", "steps": steps}
         return {"eligible": True, "status": "ok", "steps": steps}
+
+    def _rr_governance(self, run_id, steps) -> dict:
+        nids = set()
+        for s in steps or []:
+            try:
+                raw = json.loads(s.get("node_ids") or "[]")
+            except (ValueError, TypeError):
+                raw = []
+            if not isinstance(raw, list):
+                raw = []
+            for x in raw:
+                if isinstance(x, int) and not isinstance(x, bool):
+                    nids.add(x)
+        rrow = self.conn.execute(
+            "SELECT path FROM runs WHERE id=?", (run_id,)).fetchone()
+        if rrow is not None:
+            try:
+                rpath = json.loads(rrow["path"] or "[]")
+            except (ValueError, TypeError):
+                rpath = []
+            if isinstance(rpath, list):
+                for x in rpath:
+                    if isinstance(x, int) and not isinstance(x, bool):
+                        nids.add(x)
+        if not nids:
+            return {"verified": False, "status": "no_nodes", "nodes": []}
+        out = []
+        bad = []
+        for nid in sorted(nids):
+            nrow = self.conn.execute(
+                "SELECT id, status FROM nodes WHERE id=?", (nid,)).fetchone()
+            if nrow is None:
+                out.append({"node_id": nid, "status": "missing", "approved": False})
+                bad.append("node_missing")
+                continue
+            st = nrow["status"]
+            arow = self.conn.execute(
+                "SELECT id FROM drafts WHERE node_id=? AND status='approved'"
+                " ORDER BY id LIMIT 1", (nid,)).fetchone()
+            approved = arow is not None
+            out.append({"node_id": nid, "status": st, "approved": approved})
+            if st != "active":
+                bad.append("node_" + str(st))
+            elif not approved:
+                bad.append("not_promoted")
+        if not bad:
+            return {"verified": True, "status": "approved", "nodes": out}
+        status = bad[0]
+        return {"verified": False, "status": status, "nodes": out}
 
     def _rr_limit(self, limit) -> int:
         if limit is None:
@@ -470,6 +519,24 @@ class PathReuseMixin:
                 self.conn.rollback()
             raise
         return {"ok": True, "task_card_id": cid, "fp_sha": sha,
+                "spec_version": SPEC_VERSION}
+
+    def attach_task_fingerprint(self, card_id, objects=None, env=None, preconditions=None,
+                                redlines=None, inputs=None, outputs=None) -> dict:
+        if not (self._rr_on() or self._rc_on()):
+            return {"ok": False, "reason": "switches_off"}
+        row = self.conn.execute(
+            "SELECT id, goal FROM task_cards WHERE id=?", (card_id,)).fetchone()
+        if row is None:
+            return {"ok": False, "reason": "task_card_missing"}
+        fp, raw, sha = _build_fp(row["goal"], objects, env, preconditions, redlines,
+                                 inputs, outputs)
+        reds_json = json.dumps([r["text"] for r in fp["redlines"]], ensure_ascii=False)
+        self.conn.execute(
+            "UPDATE task_cards SET fingerprint=?, redlines=? WHERE id=?",
+            (raw, reds_json, int(card_id)))
+        self.conn.commit()
+        return {"ok": True, "task_card_id": int(card_id), "fp_sha": sha,
                 "spec_version": SPEC_VERSION}
 
     def find_similar_paths(self, *, task_card_id=None, fp_sha=None, limit=None) -> dict:
@@ -531,7 +598,11 @@ class PathReuseMixin:
             if not elig["eligible"]:
                 refused.append({"run_id": run_id, "reason": elig["status"]})
                 continue
-            candidates.append(self._rr_candidate(row, cid, run_id, elig["steps"], verdict))
+            gov = self._rr_governance(run_id, elig["steps"])
+            if not gov["verified"]:
+                refused.append({"run_id": run_id, "reason": "governance_" + gov["status"]})
+                continue
+            candidates.append(self._rr_candidate(row, cid, run_id, elig["steps"], verdict, gov))
         candidates.sort(key=lambda c: (-float(c["score"]), int(c["run_id"])))
         candidates = candidates[:lim]
         if refused:
@@ -556,7 +627,7 @@ class PathReuseMixin:
             "notes": [],
         }
 
-    def _rr_candidate(self, row, cid, run_id, steps, verdict) -> dict:
+    def _rr_candidate(self, row, cid, run_id, steps, verdict, gov=None) -> dict:
         try:
             path = json.loads(row["path"] or "[]")
         except (ValueError, TypeError):
@@ -613,6 +684,7 @@ class PathReuseMixin:
             "diff": verdict["diff"],
             "conflicts": verdict["conflicts"],
             "side_effects": side,
+            "governance": gov or {"verified": False, "status": "unknown", "nodes": []},
         }
 
     def plan_replay(self, source_run_id, task_card_id) -> dict:
@@ -638,6 +710,9 @@ class PathReuseMixin:
         if not elig["eligible"]:
             return self._rr_refused("route_reuse_not_eligible")
         steps = elig["steps"]
+        gov = self._rr_governance(source_run_id, steps)
+        if not gov["verified"]:
+            return self._rr_refused("governance_" + gov["status"])
         try:
             path = json.loads(run_row["path"] or "[]")
         except (ValueError, TypeError):
@@ -716,6 +791,7 @@ class PathReuseMixin:
             "steps": plan_steps,
             "need_confirm": any(bool(x["need_confirm"]) for x in plan_steps),
             "executed": False,
+            "governance": gov,
         }
         self._rr_event("route_reuse_replay_planned", {
             "steps": len(plan_steps),

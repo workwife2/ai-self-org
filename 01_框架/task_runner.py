@@ -17,6 +17,7 @@ pending -> running -> settled，把一次真实的只读文件读取留成事件
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import time
 from pathlib import Path
@@ -85,6 +86,111 @@ def _auto_feedback(store, run_id: int, ok: bool, detail: str) -> Optional[dict]:
         return None
 
 
+def _seam_on(store) -> dict:
+    out = {}
+    for name in ("path_reuse_enabled", "node_creation_enabled",
+                 "path_compress_enabled", "attribution_shadow"):
+        try:
+            out[name] = float(store.get_param(name)) >= 0.5
+        except Exception:
+            out[name] = False
+    return out
+
+
+def _seam_after_feedback(store, run_id: int, ok: bool, detail: str) -> dict:
+    """任务结束的唯一接缝：归属账本记影子账，无节点成功步骤提候选证据。
+
+    开关都在各接口内部自己读：attribution_shadow 关时 record 返回 shadow_off，
+    node_creation 关时 propose_from_step 返回 blocked；这里一律只记不执行。
+    """
+    out = {"attribution": [], "candidate": [], "errors": []}
+    flags = _seam_on(store)
+    out["flags"] = flags
+    if not (flags["attribution_shadow"] or flags["node_creation_enabled"]):
+        out["skipped"] = "switches_off"
+        return out
+    try:
+        import attribution_ledger as al
+    except Exception as exc:
+        out["errors"].append("attribution_import:" + type(exc).__name__)
+        al = None
+    try:
+        steps = store.list_run_steps(run_id)
+    except Exception as exc:
+        out["errors"].append("steps:" + type(exc).__name__)
+        return out
+    wanted = "success" if ok else "failed"
+    for s in steps:
+        if s.get("validation") != wanted:
+            continue
+        try:
+            nids = json.loads(s.get("node_ids") or "[]") or []
+        except (ValueError, TypeError):
+            nids = []
+        if not isinstance(nids, list):
+            nids = []
+        for nid in nids:
+            if not isinstance(nid, int) or isinstance(nid, bool) or al is None:
+                continue
+            try:
+                rec = al.record(store, run_id, nid, wanted, "fact",
+                                evidence="run_step:%d" % int(s["id"]),
+                                step_id=int(s["id"]))
+                out["attribution"].append(
+                    {"node_id": nid, "step_id": int(s["id"]), **rec})
+            except Exception as exc:
+                out["errors"].append("attribution:" + type(exc).__name__)
+        if nids or not ok:
+            continue
+        try:
+            tool_name = ""
+            tids = json.loads(s.get("tool_call_ids") or "[]") or []
+            if tids:
+                trow = store.conn.execute(
+                    "SELECT tool FROM tool_calls WHERE id=? AND run_id=?",
+                    (tids[0], run_id)).fetchone()
+                if trow is not None and isinstance(trow["tool"], str):
+                    tool_name = trow["tool"].strip()
+            cand = store.propose_from_step(
+                run_id, int(s["id"]),
+                title="自动候选 run#%d step#%d" % (run_id, int(s["id"])),
+                trigger=(s.get("output_summary") or detail or "任务")[:80],
+                proposed_by="task_runner",
+                body=(s.get("output_summary") or detail or "任务结果")[:200],
+                tool=tool_name)
+            out["candidate"].append({"step_id": int(s["id"]), **cand})
+        except Exception as exc:
+            out["errors"].append("candidate:" + type(exc).__name__)
+    return out
+
+
+def _seam_before_run(store, node_id: int, query: str) -> dict:
+    """任务开始的唯一接缝：四开关全关时直接跳过，不写一行；
+    ④/⑤ 任一开才建卡挂指纹（attach 不依赖④开关），只查候选/折叠计划，不改路由。"""
+    out = {"reuse": None, "compress": None, "errors": []}
+    flags = _seam_on(store)
+    out["flags"] = flags
+    if not (flags["path_reuse_enabled"] or flags["path_compress_enabled"]):
+        out["skipped"] = "switches_off"
+        return out
+    try:
+        card_id = store.create_task_card(goal=query)
+        out["task_card_id"] = card_id
+        made = store.attach_task_fingerprint(
+            card_id, objects=[], env={}, preconditions=[], redlines=[],
+            inputs=[], outputs=[])
+        if not made.get("ok"):
+            out["errors"].append("fingerprint:" + str(made.get("reason")))
+            return out
+        if flags["path_reuse_enabled"]:
+            out["reuse"] = store.find_similar_paths(task_card_id=card_id)
+        if flags["path_compress_enabled"]:
+            out["compress"] = store.find_shortcut_candidates(task_card_id=card_id)
+    except Exception as exc:
+        out["errors"].append(type(exc).__name__ + ":" + str(exc)[:120])
+    return out
+
+
 def _settle_run(store, run_id: int, ok: bool, detail: str, *,
                 node_id: Optional[int] = None,
                 call_id: Optional[int] = None,
@@ -111,6 +217,10 @@ def _settle_run(store, run_id: int, ok: bool, detail: str, *,
             res = dict(res)
             res["feedback"] = {"applied": bool(fed.get("feedback_applied")),
                                "score": fed.get("score")}
+        seam = _seam_after_feedback(store, run_id, ok, detail)
+        if isinstance(res, dict):
+            res = dict(res)
+            res["seam"] = seam
     return res
 
 
@@ -193,6 +303,7 @@ def read_task(store, target: Path, *, node_id: int,
     if not store.get_node(node_id):
         raise TaskRejected(f"node#{node_id} 不存在，不能登记工具调用")
 
+    before = _seam_before_run(store, node_id, f"只读任务：{target.name}")
     run_id = store.log_run(
         query=f"只读任务：{target.name}",
         path=[node_id],
@@ -201,6 +312,11 @@ def read_task(store, target: Path, *, node_id: int,
         epsilon=0.0,
         cold=1,
     )
+    if before.get("task_card_id"):
+        try:
+            store.link_task_card_run(before["task_card_id"], run_id)
+        except Exception as exc:
+            before["errors"].append("link:" + type(exc).__name__)
     call_id = store.log_tool_call(
         run_id, node_id, TOOL_NAME, False,
         f"待执行：读取 {target}", status="pending")
@@ -208,7 +324,7 @@ def read_task(store, target: Path, *, node_id: int,
     started = time.monotonic()
 
     base = {"run_id": run_id, "call_id": call_id, "node_id": node_id,
-            "target": str(target)}
+            "target": str(target), "before": before}
     try:
         _text, facts = _read_text(target, max_bytes)
     except TaskRejected as exc:
@@ -232,11 +348,12 @@ def read_task(store, target: Path, *, node_id: int,
     detail = (f"读取成功：{target.name} {facts['bytes']} 字节 "
               f"{facts['lines']} 行 sha256={digest}")
     settled = store.settle_tool_call(call_id, 1, detail)
-    _settle_run(store, run_id, True, settled["detail"], node_id=node_id,
-                call_id=call_id,
-                duration_ms=int((time.monotonic() - started) * 1000))
+    seam = _settle_run(store, run_id, True, settled["detail"], node_id=node_id,
+                       call_id=call_id,
+                       duration_ms=int((time.monotonic() - started) * 1000))
     return {**base, "ok": 1, "detail": settled["detail"],
-            "event_id": settled["event_id"], "fed": (store.get_run(run_id) or {}).get("fed")}
+            "event_id": settled["event_id"], "fed": (store.get_run(run_id) or {}).get("fed"),
+            "seam": (seam or {}).get("seam")}
 
 
 def read_task_request(store, raw_target: str, roots: Iterable[os.PathLike | str],
@@ -249,15 +366,22 @@ def read_task_request(store, raw_target: str, roots: Iterable[os.PathLike | str]
     if not store.get_node(node_id):
         raise TaskRejected(f"node#{node_id} 不存在，不能登记工具调用")
 
+    before = _seam_before_run(
+        store, node_id, f"只读任务请求：{Path(raw_target).name or raw_target}")
     run_id = store.log_run(
         query=f"只读任务请求：{Path(raw_target).name or raw_target}",
         path=[node_id], scores=[], candidates=0, epsilon=0.0, cold=1,
     )
+    if before.get("task_card_id"):
+        try:
+            store.link_task_card_run(before["task_card_id"], run_id)
+        except Exception as exc:
+            before["errors"].append("link:" + type(exc).__name__)
     call_id = store.log_tool_call(
         run_id, node_id, TOOL_NAME, False,
         f"待执行：读取请求 {raw_target}", status="pending")
     base = {"run_id": run_id, "call_id": call_id, "node_id": node_id,
-            "target": str(raw_target)}
+            "target": str(raw_target), "before": before}
     try:
         target = resolve_target(raw_target, roots)
     except TaskRejected as exc:

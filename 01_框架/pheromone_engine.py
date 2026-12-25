@@ -233,6 +233,75 @@ class DBError(RuntimeError):
 
 _SIDE_SUFFIXES = ("-wal", "-shm", "-journal")
 
+_EV_DETAIL_PRIO = ("v", "spec_version", "reason", "run_id", "step_id", "node_id",
+                   "draft_id", "task_card_id", "source_run_id", "confirm_event_id",
+                   "policy", "enabled", "validation", "verified_by", "node_ids",
+                   "step_ids", "run_ids", "reasons", "evidence", "votes", "needed",
+                   "count", "level", "levels", "steps", "need_confirm_count", "target_id")
+
+
+def _ev_dumps(obj) -> str:
+    return json.dumps(obj, ensure_ascii=False, separators=(",", ":"), sort_keys=True)
+
+
+def _ev_compact(val, cap: int, depth: int = 0):
+    if isinstance(val, str):
+        return val if len(val) <= cap else val[:cap]
+    if val is None or isinstance(val, (int, float, bool)):
+        return val
+    if isinstance(val, list):
+        if depth >= 2:
+            return {"_len": len(val)}
+        items = [_ev_compact(x, cap, depth + 1) for x in val[:8]]
+        if len(val) > 8:
+            items.append("+%d" % (len(val) - 8))
+        return items
+    if isinstance(val, dict):
+        if depth >= 2:
+            return {"_keys": len(val)}
+        return {str(k): _ev_compact(x, cap, depth + 1) for k, x in val.items()}
+    return str(val)[:cap]
+
+
+def fit_event_detail(detail, limit: int = 400) -> str:
+    """把事件 detail 压进 limit：合法 JSON 只做结构化裁剪，不切断 JSON 字符串。"""
+    text = "" if detail is None else str(detail)
+    if not limit or limit <= 0 or len(text) <= limit:
+        return text
+    try:
+        obj = json.loads(text)
+    except ValueError:
+        return text[:limit]
+    if not isinstance(obj, dict):
+        return text[:limit]
+    orig_sha = hashlib.sha256(text.encode("utf-8")).hexdigest()
+    stamp = {"truncated": True, "orig_sha256": orig_sha, "orig_len": len(text)}
+
+    merged = dict(obj)
+    merged.update(stamp)
+    out = _ev_dumps(_ev_compact(merged, 120))
+    if len(out) <= limit:
+        return out
+
+    keep: dict = {}
+    for k in _EV_DETAIL_PRIO:
+        if k not in obj:
+            continue
+        trial = dict(keep)
+        trial[k] = _ev_compact(obj[k], 40)
+        trial.update(stamp)
+        if len(_ev_dumps(trial)) <= limit:
+            keep = trial
+    if keep and len(_ev_dumps(keep)) <= limit:
+        return _ev_dumps(keep)
+
+    mini = {"v": obj.get("v", 1), "truncated": True, "orig_sha256": orig_sha,
+            "orig_len": len(text), "preview": text[:24]}
+    out = _ev_dumps(mini)
+    if len(out) <= limit:
+        return out
+    return text[:limit]
+
 
 class Store(PathReuseMixin, NodeCreationMixin, PathCompressMixin):
     """SQLite 持久层：节点、边、运行记录、工具调用、超参。"""
@@ -885,7 +954,7 @@ class Store(PathReuseMixin, NodeCreationMixin, PathCompressMixin):
             "INSERT INTO events(run_id, node_id, call_id, kind, scope, weight,"
             " detail, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
             (run_id, node_id, call_id, kind, scope, float(weight),
-             detail[:limit], time.time()),
+             fit_event_detail(detail, limit), time.time()),
         )
         if commit:
             self.conn.commit()

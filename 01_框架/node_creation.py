@@ -150,12 +150,10 @@ class NodeCreationMixin:
             "SELECT run_id, node_id FROM events WHERE id=?", (int(eid),)).fetchone()
         detail = {"v": 1, "confirm_event_id": int(eid), "purpose": purpose}
         detail.update(refs)
-        self.conn.execute(
-            "INSERT INTO events(run_id, node_id, call_id, kind, scope, weight, detail,"
-            " created_at) VALUES (?, ?, NULL, 'user_confirm_consumed', ?, 0.0, ?, ?)",
-            (conf["run_id"] if conf is not None else None,
-             conf["node_id"] if conf is not None else None,
-             SHADOW, _dumps(detail)[:400], time.time()))
+        self.add_event(conf["run_id"] if conf is not None else None,
+                       conf["node_id"] if conf is not None else None,
+                       "user_confirm_consumed", SHADOW, 0.0, _dumps(detail),
+                       commit=False)
 
     def _nc_insert_node(self, title, trigger, body, tool, tau) -> int:
         cur = self.conn.execute(
