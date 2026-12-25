@@ -199,25 +199,30 @@ class PathCompressMixin:
                 })
         return groups
 
-    def _rc_eval_pair(self, occs: list, rep: dict | None = None):
+    def _rc_group_stats(self, occs: list):
+        card_ids = {o["card_id"] for o in occs if o.get("card_id") is not None}
+        return len(card_ids), sorted({o["run_id"] for o in occs})
+
+    def _rc_assess(self, occs: list, rep: dict | None = None, stats: tuple | None = None):
         rep = rep or sorted(occs, key=lambda o: o["run_id"])[0]
+        votes, run_ids = stats if stats is not None else self._rc_group_stats(occs)
         s1, s2 = rep["step1"], rep["step2"]
         out_raw = s1.get("output_summary") or ""
         in_raw = s2.get("input_summary") or ""
         no, ni = _norm_text(out_raw), _norm_text(in_raw)
         if not no or no != ni:
-            return {"reason": "output_input_mismatch"}
+            return {"reason": "output_input_mismatch", "votes": votes, "run_ids": run_ids}
         ids1 = _c_json_list(s1.get("tool_call_ids"))
         ids2 = _c_json_list(s2.get("tool_call_ids"))
         call_ids = list(ids1) + list(ids2)
         if not call_ids:
-            return {"reason": "tool_sequence_empty"}
+            return {"reason": "tool_sequence_empty", "votes": votes, "run_ids": run_ids}
         tools, unknown = self._rc_resolve_tools(rep["run_id"], call_ids)
         for s in (s1, s2):
             if s.get("validation") not in COMPRESS_STEP_VALIDATIONS:
-                return {"reason": "step_failed"}
+                return {"reason": "step_failed", "votes": votes, "run_ids": run_ids}
             if str(s.get("error") or "").strip():
-                return {"reason": "step_failed"}
+                return {"reason": "step_failed", "votes": votes, "run_ids": run_ids}
         for s in (s1, s2):
             ev = s.get("evidence")
             try:
@@ -225,13 +230,13 @@ class PathCompressMixin:
                     self, rep["run_id"], rep["verified_by"],
                     ev if isinstance(ev, str) else None)
             except (ValueError, TypeError):
-                return {"reason": "evidence_invalid"}
+                return {"reason": "evidence_invalid", "votes": votes, "run_ids": run_ids}
         for s in (s1, s2):
             if s.get("risk_flag") not in (None, "low"):
-                return {"reason": "risk_too_high"}
+                return {"reason": "risk_too_high", "votes": votes, "run_ids": run_ids}
         for o in occs:
             if _c_redlines_missing(o.get("redlines")):
-                return {"reason": "redline_missing"}
+                return {"reason": "redline_missing", "votes": votes, "run_ids": run_ids}
         need_count = 0
         for t in tools:
             if t not in READ_ONLY_ACTIONS_V1:
@@ -257,8 +262,6 @@ class PathCompressMixin:
             status = "ok" if not_worse else "unknown"
         ordered = sorted(occs, key=lambda o: (o["run_id"],
                                               int(o["step1"]["step_index"])))
-        run_ids = sorted({o["run_id"] for o in occs})
-        card_ids = {o["card_id"] for o in occs if o.get("card_id") is not None}
         step_pairs = []
         seen_sp = set()
         for o in ordered:
@@ -275,7 +278,7 @@ class PathCompressMixin:
         span_days = round((max(times) - min(times)) / 86400.0, 6) if times else 0.0
         candidate = {
             "node_pair": list(rep["key"]),
-            "votes": len(card_ids), "needed": COMPRESS_VOTES_NEEDED,
+            "votes": votes, "needed": COMPRESS_VOTES_NEEDED,
             "run_ids": run_ids, "step_pairs": step_pairs, "span_days": span_days,
             "tool_sequence": {"tool_call_ids": call_ids, "tools": tools,
                               "unknown": unknown},
@@ -287,7 +290,8 @@ class PathCompressMixin:
         }
         return {"candidate": candidate, "dims": dims, "tools": tools,
                 "call_ids": call_ids, "unknown": unknown,
-                "norm_equal_only": norm_equal_only, "need_count": need_count}
+                "norm_equal_only": norm_equal_only, "need_count": need_count,
+                "votes": votes, "run_ids": run_ids}
 
     def find_shortcut_candidates(self, *, task_card_id=None, fp_sha=None,
                                  limit=None) -> dict:
@@ -304,12 +308,11 @@ class PathCompressMixin:
         lows = []
         for key, occs in groups.items():
             a, b = key
-            votes = len({o["card_id"] for o in occs})
-            run_ids = sorted({o["run_id"] for o in occs})
+            votes, run_ids = self._rc_group_stats(occs)
             rep = sorted(occs, key=lambda o: o["run_id"])[0]
             rep = dict(rep)
             rep["key"] = key
-            res = self._rc_eval_pair(occs, rep)
+            res = self._rc_assess(occs, rep, (votes, run_ids))
             if res.get("reason"):
                 refused.append({"node_pair": [a, b], "reason": res["reason"],
                                 "votes": votes, "needed": COMPRESS_VOTES_NEEDED,
@@ -418,9 +421,7 @@ class PathCompressMixin:
         key, s1, s2 = pairs[0]
         groups = self._rc_scan()
         occs = groups.get(key) or []
-        card_ids = {o["card_id"] for o in occs if o.get("card_id") is not None}
-        votes = len(card_ids)
-        run_ids = sorted({o["run_id"] for o in occs})
+        votes, run_ids = self._rc_group_stats(occs)
         if votes < COMPRESS_VOTES_NEEDED:
             return self._rc_refuse("votes_insufficient",
                                    task_card_id=task_card_id,
@@ -429,7 +430,7 @@ class PathCompressMixin:
         rep = {"run_id": run_id, "card_id": None, "step1": s1, "step2": s2,
                "created_at": 0.0, "verified_by": run_row["verified_by"],
                "redlines": None, "key": key}
-        res = self._rc_eval_pair(occs, rep)
+        res = self._rc_assess(occs, rep, (votes, run_ids))
         if res.get("reason"):
             return self._rc_refuse(res["reason"], task_card_id=task_card_id,
                                    node_pair=[key[0], key[1]], votes=votes,
@@ -448,10 +449,10 @@ class PathCompressMixin:
                                    run_ids=run_ids, source_run_id=run_id)
         ids1 = _c_json_list(s1.get("tool_call_ids"))
         ids2 = _c_json_list(s2.get("tool_call_ids"))
-        tools1, _u1 = self._rc_resolve_tools(run_id, ids1)
-        tools2, _u2 = self._rc_resolve_tools(run_id, ids2)
         all_ids = list(ids1) + list(ids2)
-        all_tools = list(tools1) + list(tools2)
+        all_tools = list(res["tools"])
+        tools1 = all_tools[:len(ids1)]
+        tools2 = all_tools[len(ids1):]
         actions = [{"tool_call_id": tid, "tool": tname,
                     "need_confirm": tname not in READ_ONLY_ACTIONS_V1}
                    for tid, tname in zip(all_ids, all_tools)]

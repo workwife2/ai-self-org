@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""F2-ROUTE-05 熟路压缩与安全最短路线 · 契约红测：R1–R25 + RC-1~RC-4 共 29 项。
+"""F2-ROUTE-05 熟路压缩与安全最短路线 · 契约红测：R1–R25 + RC-1~RC-4b 共 31 项 + D4-A A-1~A-5 共 36 项。
 
 红基线：a5925fc（无 path_compress.py）→ 退出码 1，失败原因全部来自缺模块 / 缺接口 / 行为不符。
 """
@@ -1299,7 +1299,7 @@ def c_rc3_null_world_minimal():
 
 
 def c_rc4_registered_gate():
-    name = "RC-4 check_all 已登记第 37 套（SUITES 37、EXPECTED 1123）+ path_compress.py 在位 + CHECKS=31"
+    name = "RC-4 check_all 已登记第 37 套（SUITES 37、EXPECTED 1128）+ path_compress.py 在位 + CHECKS=36"
     probs = []
     ca = ROOT / "tools" / "check_all.py"
     try:
@@ -1341,17 +1341,17 @@ def c_rc4_registered_gate():
         probs.append("找不到 EXPECTED")
     else:
         total = sum(int(v) for v in expected.values())
-        if total != 1123:
+        if total != 1128:
             probs.append("EXPECTED 合计=%d" % total)
-        if int(expected.get("test_path_compress.py") or 0) != 31:
+        if int(expected.get("test_path_compress.py") or 0) != 36:
             probs.append("EXPECTED[test_path_compress]=%r" % (expected.get("test_path_compress.py"),))
         if isinstance(suites, list) and len(expected) != len(suites):
             probs.append("EXPECTED 条目数=%d" % len(expected))
     if not (ROOT / "01_框架" / "path_compress.py").exists():
         probs.append("path_compress.py 不在位")
-    if len(CHECKS) != 31:
+    if len(CHECKS) != 36:
         probs.append("CHECKS=%d" % len(CHECKS))
-    return check(name, not probs, "; ".join(probs) if probs else "37 套/1123 已登记，CHECKS=31")
+    return check(name, not probs, "; ".join(probs) if probs else "37 套/1128 已登记，CHECKS=36")
 
 
 def _rc4_build_runs(st, prefix, n):
@@ -1530,6 +1530,357 @@ def c_rc4_planned_detail_audit():
         st.close()
 
 
+def _rc_seam(st, name):
+    f = getattr(st, name, None)
+    return f if callable(f) else None
+
+
+def _rc_spy(attr, calls):
+    orig = getattr(pc.PathCompressMixin, attr, None)
+    if orig is None:
+        return None
+
+    def wrapped(self, *args, **kwargs):
+        res = orig(self, *args, **kwargs)
+        calls.append({"args": args, "kwargs": kwargs, "res": res})
+        return res
+
+    setattr(pc.PathCompressMixin, attr, wrapped)
+    return orig
+
+
+def _rc_unspy(attr, orig):
+    if orig is not None:
+        setattr(pc.PathCompressMixin, attr, orig)
+
+
+def _rc_call_rep(c):
+    if not c:
+        return {}
+    if len(c["args"]) > 1:
+        return c["args"][1]
+    return c["kwargs"].get("rep") or {}
+
+
+def _old_resolve_tools(st, run_id, ids):
+    tools = []
+    unknown = False
+    for tid in ids:
+        name = "unknown"
+        if isinstance(tid, int) and not isinstance(tid, bool):
+            row = st.conn.execute(
+                "SELECT tool FROM tool_calls WHERE id=? AND run_id=?",
+                (int(tid), int(run_id))).fetchone()
+            if row is not None and isinstance(row["tool"], str):
+                nm = norm(row["tool"])
+                if nm:
+                    name = nm
+        if name == "unknown":
+            unknown = True
+        tools.append(name)
+    return tools, unknown
+
+
+def c_a1_cross_entry_consistency():
+    name = "A-1 跨入口一致性：find 候选与 plan 的 votes/run_ids/tool 序列/unknown/need_confirm_count 逐项相等，且两入口都走内部 seam"
+    st = fresh("a1")
+    sf = sp = None
+    try:
+        e = boot(st)
+        if e:
+            return check(name, False, e)
+        probs = []
+        miss = [n for n in ("_rc_group_stats", "_rc_assess") if _rc_seam(st, n) is None]
+        if miss:
+            probs.append("缺内部seam %s" % miss)
+        a, b = mk_nodes(st, 2, "a1")
+        c1, c2 = make_card(st), make_card(st)
+        r1 = pair_run(st, c1["task_card_id"], a, b, tools=(("read", "edit"), ("write",)))
+        r2 = pair_run(st, c2["task_card_id"], a, b, tools=(("read", "edit"), ("write",)))
+        q = make_card(st)
+        calls_f, calls_p = [], []
+        if not miss:
+            sf = _rc_spy("_rc_assess", calls_f)
+            res = f_find(st, task_card_id=q["task_card_id"])
+            _rc_unspy("_rc_assess", sf)
+            sf = None
+            sp = _rc_spy("_rc_assess", calls_p)
+            pl = f_plan(st, r1["run_id"], q["task_card_id"])
+            _rc_unspy("_rc_assess", sp)
+            sp = None
+        else:
+            res = f_find(st, task_card_id=q["task_card_id"])
+            pl = f_plan(st, r1["run_id"], q["task_card_id"])
+        cd = find_pair(res, (a, b)) or {}
+        want_rids = sorted([r1["run_id"], r2["run_id"]])
+        ts = cd.get("tool_sequence") or {}
+        ms = (pl.get("macro_step") or {}) if isinstance(pl, dict) else {}
+        exp = ms.get("expand") or []
+        ids1 = list(r1["call_ids"][:2])
+        tools_f = list(ts.get("tools") or [])
+        tools_p = []
+        for x in exp:
+            tools_p += list(x.get("tools") or [])
+        if not cd:
+            probs.append("find 未列出候选")
+        if not (isinstance(pl, dict) and pl.get("ok") is True):
+            probs.append("plan 未成功：%s" % str(pl)[:120])
+        if len(calls_f) != 1 or len(calls_p) != 1:
+            probs.append("seam 调用次数 find=%d plan=%d（各应 1）" % (len(calls_f), len(calls_p)))
+        if cd.get("votes") != 2 or pl.get("votes") != 2:
+            probs.append("votes find=%r plan=%r" % (cd.get("votes"), pl.get("votes")))
+        if cd.get("run_ids") != want_rids or pl.get("run_ids") != want_rids:
+            probs.append("run_ids find=%r plan=%r" % (cd.get("run_ids"), pl.get("run_ids")))
+        if tools_f != tools_p or tools_f != ["read", "edit", "write"]:
+            probs.append("tools find=%r plan=%r" % (tools_f, tools_p))
+        if ts.get("unknown") is not False:
+            probs.append("find unknown=%r" % (ts.get("unknown"),))
+        if cd.get("need_confirm_count") != pl.get("need_confirm_count"):
+            probs.append("need_confirm_count find=%r plan=%r"
+                         % (cd.get("need_confirm_count"), pl.get("need_confirm_count")))
+        if len(exp) == 2 and (list(exp[0].get("tools") or []) != tools_f[:len(ids1)]
+                              or list(exp[1].get("tools") or []) != tools_f[len(ids1):]):
+            probs.append("expand 切片与 find.tool_sequence 不一致")
+        if calls_f and calls_p:
+            rf, rp = _rc_call_rep(calls_f[0]), _rc_call_rep(calls_p[0])
+            if rf.get("run_id") != r1["run_id"] or rp.get("run_id") != r1["run_id"]:
+                probs.append("seam rep run_id find=%r plan=%r" % (rf.get("run_id"), rp.get("run_id")))
+            if calls_f[0]["res"].get("votes") != 2 or calls_f[0]["res"].get("run_ids") != want_rids:
+                probs.append("seam 返回（find）votes/run_ids 不符")
+            if calls_p[0]["res"].get("votes") != 2 or calls_p[0]["res"].get("run_ids") != want_rids:
+                probs.append("seam 返回（plan）votes/run_ids 不符")
+        return check(name, not probs, "; ".join(probs[:6]) if probs else
+                     "votes=2 run_ids=2条 tools=%r need_confirm_count=%r 两入口一致"
+                     % (tools_f, cd.get("need_confirm_count")))
+    finally:
+        _rc_unspy("_rc_assess", sf)
+        _rc_unspy("_rc_assess", sp)
+        st.close()
+
+
+def c_a2_rep_anchor_retained():
+    name = "A-2 rep 锚点保留：find 取组内最小 run_id、plan 取来源 run 的步骤；非法 evidence 的来源 run 仍被 plan 拒 evidence_invalid"
+    st = fresh("a2")
+    sf = sp = None
+    try:
+        e = boot(st)
+        if e:
+            return check(name, False, e)
+        probs = []
+        miss = [n for n in ("_rc_group_stats", "_rc_assess") if _rc_seam(st, n) is None]
+        if miss:
+            probs.append("缺内部seam %s" % miss)
+        a, b = mk_nodes(st, 2, "a2")
+        c1, c2 = make_card(st), make_card(st)
+        r_ok = pair_run(st, c1["task_card_id"], a, b)
+        r_bad = pair_run(st, c2["task_card_id"], a, b, evs=("user_confirm", "ab"))
+        if not r_ok["run_id"] < r_bad["run_id"]:
+            probs.append("夹具顺序：最小 run 不是合法 run")
+        q = make_card(st)
+        calls_f, calls_p = [], []
+        if not miss:
+            sf = _rc_spy("_rc_assess", calls_f)
+            res = f_find(st, task_card_id=q["task_card_id"])
+            _rc_unspy("_rc_assess", sf)
+            sf = None
+            sp = _rc_spy("_rc_assess", calls_p)
+            pl = f_plan(st, r_bad["run_id"], q["task_card_id"])
+            _rc_unspy("_rc_assess", sp)
+            sp = None
+        else:
+            res = f_find(st, task_card_id=q["task_card_id"])
+            pl = f_plan(st, r_bad["run_id"], q["task_card_id"])
+        cd = find_pair(res, (a, b))
+        if cd is None or cd.get("votes") != 2:
+            probs.append("find 未按最小 run 列出候选：%r" % (cd.get("votes") if cd else None,))
+        rep_f = _rc_call_rep(calls_f[0]) if calls_f else {}
+        rep_p = _rc_call_rep(calls_p[0]) if calls_p else {}
+        if not calls_f or rep_f.get("run_id") != r_ok["run_id"]:
+            probs.append("find rep run=%r 应为 %d" % (rep_f.get("run_id"), r_ok["run_id"]))
+        if not calls_p or rep_p.get("run_id") != r_bad["run_id"]:
+            probs.append("plan rep run=%r 应为 %d" % (rep_p.get("run_id"), r_bad["run_id"]))
+        if not (isinstance(pl, dict) and pl.get("ok") is False and pl.get("reason") == "evidence_invalid"):
+            probs.append("plan 应拒 evidence_invalid，实得 %r"
+                         % (pl.get("reason") if isinstance(pl, dict) else pl,))
+        return check(name, not probs, "; ".join(probs[:6]) if probs else
+                     "find rep=run#%d 列候选；plan rep=run#%d 拒 evidence_invalid"
+                     % (r_ok["run_id"], r_bad["run_id"]))
+    finally:
+        _rc_unspy("_rc_assess", sf)
+        _rc_unspy("_rc_assess", sp)
+        st.close()
+
+
+def c_a3_priority_retained():
+    name = "A-3 优先级保留：votes<2 且 E 不过时 find 出 refused(E原因)、plan 出 votes_insufficient；seam 调用顺序不变"
+    st = fresh("a3")
+    sf = sp = None
+    try:
+        e = boot(st)
+        if e:
+            return check(name, False, e)
+        probs = []
+        miss = [n for n in ("_rc_group_stats", "_rc_assess") if _rc_seam(st, n) is None]
+        if miss:
+            probs.append("缺内部seam %s" % miss)
+        a, b = mk_nodes(st, 2, "a3")
+        c1 = make_card(st)
+        r = pair_run(st, c1["task_card_id"], a, b, evs=("user_confirm", "ab"))
+        q = make_card(st)
+        calls_f, calls_p = [], []
+        if not miss:
+            sf = _rc_spy("_rc_assess", calls_f)
+            res = f_find(st, task_card_id=q["task_card_id"])
+            _rc_unspy("_rc_assess", sf)
+            sf = None
+            sp = _rc_spy("_rc_assess", calls_p)
+            pl = f_plan(st, r["run_id"], q["task_card_id"])
+            _rc_unspy("_rc_assess", sp)
+            sp = None
+        else:
+            res = f_find(st, task_card_id=q["task_card_id"])
+            pl = f_plan(st, r["run_id"], q["task_card_id"])
+        if refused_pair(res, (a, b), "evidence_invalid") is None:
+            probs.append("find 未按 E 原因进 refused")
+        if find_pair(res, (a, b)) is not None:
+            probs.append("find 不应列候选")
+        if len(calls_f) != 1:
+            probs.append("find 组内 seam 调用=%d（应先评估 1 次）" % len(calls_f))
+        if not (isinstance(pl, dict) and pl.get("ok") is False and pl.get("reason") == "votes_insufficient"):
+            probs.append("plan 应拒 votes_insufficient，实得 %r"
+                         % (pl.get("reason") if isinstance(pl, dict) else pl,))
+        if len(calls_p) != 0:
+            probs.append("plan 在票数门槛前就调了 seam %d 次（应 0）" % len(calls_p))
+        return check(name, not probs, "; ".join(probs[:6]) if probs else
+                     "find refused=evidence_invalid(seam 1 次)；plan votes_insufficient(seam 0 次)")
+    finally:
+        _rc_unspy("_rc_assess", sf)
+        _rc_unspy("_rc_assess", sp)
+        st.close()
+
+
+def c_a4_tool_resolve_equivalence():
+    name = "A-4 tool 解析等价：plan 只调 1 次 _rc_resolve_tools，按 len(ids1) 切片，actions/expand 与旧逻辑逐项相同"
+    st = fresh("a4")
+    sa = sr = None
+    try:
+        e = boot(st)
+        if e:
+            return check(name, False, e)
+        probs = []
+        a, b = mk_nodes(st, 2, "a4")
+        c1, c2 = make_card(st), make_card(st)
+        r = pair_run(st, c1["task_card_id"], a, b, tools=(("read", "read"), ("write", "  ")))
+        ids1 = [r["call_ids"][0], r["call_ids"][1], "not-an-int", 9999999, r["call_ids"][0]]
+        ids2 = [r["call_ids"][2], None, r["call_ids"][3]]
+        st.conn.execute("UPDATE run_steps SET tool_call_ids=? WHERE id=?",
+                        (json.dumps(ids1), r["step_ids"][0]))
+        st.conn.execute("UPDATE run_steps SET tool_call_ids=? WHERE id=?",
+                        (json.dumps(ids2), r["step_ids"][1]))
+        st.conn.commit()
+        pair_run(st, c2["task_card_id"], a, b)
+        q = make_card(st)
+        calls_a, calls_r = [], []
+        sa = _rc_spy("_rc_assess", calls_a)
+        sr = _rc_spy("_rc_resolve_tools", calls_r)
+        pl = f_plan(st, r["run_id"], q["task_card_id"])
+        _rc_unspy("_rc_assess", sa)
+        sa = None
+        _rc_unspy("_rc_resolve_tools", sr)
+        sr = None
+        old1, u1 = _old_resolve_tools(st, r["run_id"], ids1)
+        old2, u2 = _old_resolve_tools(st, r["run_id"], ids2)
+        old_all = old1 + old2
+        res_a = calls_a[0]["res"] if calls_a else {}
+        ms = (pl.get("macro_step") or {}) if isinstance(pl, dict) else {}
+        acts = ms.get("actions") or []
+        exp = ms.get("expand") or []
+        exp_need = [t not in pc.READ_ONLY_ACTIONS_V1 for t in old_all]
+        if _rc_seam(st, "_rc_assess") is None:
+            probs.append("缺内部seam _rc_assess")
+        if len(calls_r) != 1:
+            probs.append("plan 调 _rc_resolve_tools=%d 次（应 1）" % len(calls_r))
+        if len(res_a.get("tools") or []) != len(ids1) + len(ids2):
+            probs.append("res['tools'] 长度=%r 应为 %d"
+                         % (len(res_a.get("tools") or []), len(ids1) + len(ids2)))
+        if list(res_a.get("tools") or []) != old_all:
+            probs.append("res['tools'] 与旧逻辑不同：%r" % (res_a.get("tools"),))
+        if res_a.get("unknown") != (u1 or u2):
+            probs.append("res['unknown']=%r 应为 %r" % (res_a.get("unknown"), u1 or u2))
+        if not (isinstance(pl, dict) and pl.get("ok") is True):
+            probs.append("plan 未成功：%s" % str(pl)[:120])
+        if len(acts) != len(old_all):
+            probs.append("actions 条数=%d 应为 %d" % (len(acts), len(old_all)))
+        else:
+            if [x.get("tool_call_id") for x in acts] != list(ids1) + list(ids2):
+                probs.append("actions.tool_call_id 与 ids1+ids2 不同")
+            if [x.get("tool") for x in acts] != old_all:
+                probs.append("actions.tool 与旧逻辑不同：%r" % ([x.get("tool") for x in acts],))
+            if [x.get("need_confirm") for x in acts] != exp_need:
+                probs.append("actions.need_confirm 与旧逻辑不同")
+        if len(exp) != 2:
+            probs.append("expand 段数=%d" % len(exp))
+        else:
+            if list(exp[0].get("tools") or []) != old1 or list(exp[0].get("tool_call_ids") or []) != ids1:
+                probs.append("expand[0] 与旧逻辑不同：tools=%r" % (exp[0].get("tools"),))
+            if list(exp[1].get("tools") or []) != old2 or list(exp[1].get("tool_call_ids") or []) != ids2:
+                probs.append("expand[1] 与旧逻辑不同：tools=%r" % (exp[1].get("tools"),))
+        if isinstance(pl, dict) and pl.get("need_confirm_count") != sum(1 for x in exp_need if x):
+            probs.append("need_confirm_count=%r 应为 %d"
+                         % (pl.get("need_confirm_count"), sum(1 for x in exp_need if x)))
+        if ms.get("need_confirm") is not True:
+            probs.append("macro_step.need_confirm=%r" % (ms.get("need_confirm"),))
+        rf = f_find(st, task_card_id=q["task_card_id"])
+        cd = find_pair(rf, (a, b)) or {}
+        ts = cd.get("tool_sequence") or {}
+        if list(ts.get("tools") or []) != old_all or ts.get("unknown") is not True:
+            probs.append("find tool_sequence 与旧逻辑不同：%r unknown=%r"
+                         % (ts.get("tools"), ts.get("unknown")))
+        return check(name, not probs, "; ".join(probs[:6]) if probs else
+                     "_rc_resolve_tools 1 次；tools=%r；actions=%d、expand 两段与旧逻辑逐项相同"
+                     % (old_all, len(acts)))
+    finally:
+        _rc_unspy("_rc_assess", sa)
+        _rc_unspy("_rc_resolve_tools", sr)
+        st.close()
+
+
+def c_a5_guard_retained():
+    name = "A-5 守卫保留：_rc_scan 的 int(task_card_id) 守卫在位、card_id 恒为 int；_rc_group_stats 的 votes 过滤 None"
+    st = fresh("a5")
+    try:
+        e = boot(st)
+        if e:
+            return check(name, False, e)
+        probs = []
+        src = (HERE / "path_compress.py").read_text(encoding="utf-8")
+        idx = src.find("def _rc_scan")
+        seg = src[idx:idx + 2500] if idx >= 0 else ""
+        if not re.search(r'card_id\s*=\s*int\(row\[["\']task_card_id["\']\]\)', seg):
+            probs.append("_rc_scan 缺 int(task_card_id) 守卫")
+        gs = _rc_seam(st, "_rc_group_stats")
+        if gs is None:
+            probs.append("缺内部seam _rc_group_stats")
+        else:
+            v, rids = gs([{"card_id": 1, "run_id": 3}, {"card_id": 1, "run_id": 5},
+                          {"card_id": None, "run_id": 4}, {"card_id": 2, "run_id": 6}])
+            if v != 2 or rids != [3, 4, 5, 6]:
+                probs.append("_rc_group_stats votes=%r run_ids=%r 应为 2/[3,4,5,6]" % (v, rids))
+        a, b = mk_nodes(st, 2, "a5")
+        c1, c2 = make_card(st), make_card(st)
+        pair_run(st, c1["task_card_id"], a, b)
+        pair_run(st, c2["task_card_id"], a, b)
+        occs = (st._rc_scan() or {}).get((a, b)) or []
+        bad = [o for o in occs
+               if isinstance(o.get("card_id"), bool) or not isinstance(o.get("card_id"), int)]
+        if len(occs) != 2 or bad:
+            probs.append("_rc_scan occs=%d card_id 非 int=%d" % (len(occs), len(bad)))
+        return check(name, not probs, "; ".join(probs[:6]) if probs else
+                     "守卫在位；votes 过滤 None；_rc_scan 2 个 occ 的 card_id 都是 int")
+    finally:
+        st.close()
+
+
 CHECKS = [
     ("R1", c_r1_constants),
     ("R2", c_r2_whitelist_same_object),
@@ -1562,6 +1913,11 @@ CHECKS = [
     ("RC-4", c_rc4_registered_gate),
     ("RC-4a", c_rc4_long_run_ids_audit),
     ("RC-4b", c_rc4_planned_detail_audit),
+    ("A-1", c_a1_cross_entry_consistency),
+    ("A-2", c_a2_rep_anchor_retained),
+    ("A-3", c_a3_priority_retained),
+    ("A-4", c_a4_tool_resolve_equivalence),
+    ("A-5", c_a5_guard_retained),
 ]
 
 
@@ -1578,7 +1934,7 @@ def main():
         shutil.rmtree(TMP, ignore_errors=True)
     n_pass = sum(1 for x in LINES if x.startswith("PASS "))
     n_fail = len(LINES) - n_pass
-    verdict = "PASS" if (n_fail == 0 and len(CHECKS) == 31 and len(LINES) == 31) else "FAIL"
+    verdict = "PASS" if (n_fail == 0 and len(CHECKS) == 36 and len(LINES) == 36) else "FAIL"
     print("合计: 共 %d 项 / 通过 %d / 失败 %d / 期望 %d → %s"
           % (len(LINES), n_pass, n_fail, len(CHECKS), verdict))
     return 0 if verdict == "PASS" else 1
