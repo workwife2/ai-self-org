@@ -448,7 +448,7 @@ class NodeCreationMixin:
         if not token:
             return False, None
         want = _confirm_sig(token, detail.get("run_id"), detail.get("node_id"), detail.get("content"))
-        if not hmac.compare_digest(str(detail.get("sig") or ""), want):
+        if not hmac.compare_digest(str(detail.get("sig") or "").encode("utf-8"), want.encode("utf-8")):
             return False, None
         if draft is not None:
             origin = _loads(draft.get("origin"))
@@ -463,7 +463,7 @@ class NodeCreationMixin:
         reason = None
         if not token:
             reason = "no_app_entry"
-        elif not isinstance(app_token, str) or not app_token or not hmac.compare_digest(app_token, token):
+        elif not isinstance(app_token, str) or not app_token or not hmac.compare_digest(app_token.encode("utf-8"), token.encode("utf-8")):
             reason = "bad_app_token"
         elif channel != "user_ui":
             reason = "untrusted_channel"
