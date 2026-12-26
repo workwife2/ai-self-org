@@ -7,12 +7,12 @@ import re
 import time
 import unicodedata
 
-from switch_gate import switch_on
+from switch_gate import SWITCH_PATH_REUSE, switch_on
 
 SPEC_VERSION = "route_reuse_v1"
 ROUTE_REUSE_WEAK_FLOOR = 0.30
 ROUTE_REUSE_TEXT_HINT_KEY = "merge_threshold"
-ROUTE_REUSE_SWITCH_KEY = "path_reuse_enabled"
+ROUTE_REUSE_SWITCH_KEY = SWITCH_PATH_REUSE
 REUSE_KINDS = ("route_reuse_switch", "route_reuse_blocked",
                "route_reuse_candidate_listed", "route_reuse_refused",
                "route_reuse_no_hit", "route_reuse_replay_planned")

@@ -73,18 +73,25 @@ TRUTH = [
 STRINGS = [("'1'", "1", True), ("'0.3'", "0.3", False), ("''", "", False), ("{}", {}, False)]
 
 
+WANT_ALL = ["switch_on", "SWITCH_PATH_REUSE", "SWITCH_NODE_CREATION",
+            "SWITCH_PATH_COMPRESS", "SWITCH_ATTRIBUTION_SHADOW", "SWITCH_KEYS"]
+WANT_KEYS = ("path_reuse_enabled", "node_creation_enabled",
+             "path_compress_enabled", "attribution_shadow")
+
+
 def c_module_surface():
     if switch_gate is None:
-        return check("SG-01 模块面 __all__ == ['switch_on']",
+        return check("SG-01 模块面 __all__ == 6 项有序清单",
                      False, "无法导入 switch_gate：%s" % IMPORT_ERR)
     own_public = sorted(
         n for n, v in vars(switch_gate).items()
         if not n.startswith("_") and callable(v)
         and getattr(v, "__module__", "") == switch_gate.__name__
     )
-    ok = (list(getattr(switch_gate, "__all__", [])) == ["switch_on"]
+    ok = (list(getattr(switch_gate, "__all__", [])) == WANT_ALL
           and own_public == ["switch_on"] and callable(getattr(switch_gate, "switch_on", None)))
-    return check("SG-01 模块面 __all__ == ['switch_on']", ok, "public=%s" % own_public)
+    return check("SG-01 模块面 __all__ == 6 项有序清单", ok,
+                 "__all__=%r public=%s" % (getattr(switch_gate, "__all__", None), own_public))
 
 
 def c_truth_table():
@@ -427,6 +434,30 @@ def c_attr_shadow_off_shape():
                  "; ".join(fails[:6]))
 
 
+def c_key_contract():
+    if switch_gate is None:
+        return check("SG-17 四键字面量与 SWITCH_KEYS 逐项一致且同对象",
+                     False, "无法导入 switch_gate：%s" % IMPORT_ERR)
+    fails = []
+    keys = getattr(switch_gate, "SWITCH_KEYS", None)
+    if type(keys) is not tuple:
+        fails.append("SWITCH_KEYS 类型 %s" % type(keys).__name__)
+    elif keys != WANT_KEYS:
+        fails.append("SWITCH_KEYS=%r" % (keys,))
+    for i, name in enumerate(("SWITCH_PATH_REUSE", "SWITCH_NODE_CREATION",
+                              "SWITCH_PATH_COMPRESS", "SWITCH_ATTRIBUTION_SHADOW")):
+        v = getattr(switch_gate, name, None)
+        if type(v) is not str or v != WANT_KEYS[i]:
+            fails.append("%s=%r" % (name, v))
+        elif isinstance(keys, tuple) and i < len(keys) and v is not keys[i]:
+            fails.append("%s 与 SWITCH_KEYS[%d] 不是同一对象" % (name, i))
+    dicts = sorted(n for n, v in vars(switch_gate).items()
+                   if not n.startswith("_") and type(v) is dict)
+    if dicts:
+        fails.append("导出 dict：%s" % ",".join(dicts))
+    return check("SG-17 四键字面量与 SWITCH_KEYS 逐项一致且同对象", not fails, "; ".join(fails[:6]))
+
+
 CHECKS = [
     ("SG-01 模块面", c_module_surface),
     ("SG-02 真值表", c_truth_table),
@@ -444,6 +475,7 @@ CHECKS = [
     ("SG-14 record_unused", c_attr_record_unused),
     ("SG-15 undo", c_attr_undo),
     ("SG-16 shadow_off 结构", c_attr_shadow_off_shape),
+    ("SG-17 键名契约", c_key_contract),
 ]
 
 

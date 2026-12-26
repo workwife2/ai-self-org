@@ -5,10 +5,10 @@ import json
 
 import attribution_ledger
 from path_reuse import READ_ONLY_ACTIONS_V1, SHADOW, _dumps, _norm_text, _parse_fp
-from switch_gate import switch_on
+from switch_gate import SWITCH_PATH_COMPRESS, switch_on
 
 SPEC_VERSION = "route_compress_v1"
-COMPRESS_SWITCH_KEY = "path_compress_enabled"
+COMPRESS_SWITCH_KEY = SWITCH_PATH_COMPRESS
 COMPRESS_VOTES_NEEDED = 2
 COMPRESS_KINDS = ("route_compress_switch", "route_compress_blocked",
                   "route_compress_candidate_listed", "route_compress_refused",

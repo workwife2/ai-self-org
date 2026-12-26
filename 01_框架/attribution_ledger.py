@@ -8,7 +8,7 @@ import re
 import sqlite3
 import time
 
-from switch_gate import switch_on
+from switch_gate import SWITCH_ATTRIBUTION_SHADOW, switch_on
 
 SCOPE_SHADOW = "shadow"
 RUN_VERIFIED_BY = ("user", "tool", "fact", "none")
@@ -154,13 +154,13 @@ def _attr_insert(st, run_id, step_id, node_id, policy, state, local_outcome,
 def set_shadow(st, enabled: bool) -> None:
     if not isinstance(enabled, bool):
         raise ValueError(f"enabled 必须是 bool，收到 {enabled!r}")
-    st.set_param("attribution_shadow", 1.0 if enabled else 0.0)
+    st.set_param(SWITCH_ATTRIBUTION_SHADOW, 1.0 if enabled else 0.0)
 
 
 def record(st, run_id, node_id, local_outcome, verified_by,
            evidence=None, step_id=None, policy=ATTRIBUTION_POLICY,
            cost_ms=None, cost_tool_calls=None) -> dict:
-    if not switch_on(st.get_param("attribution_shadow")):
+    if not switch_on(st.get_param(SWITCH_ATTRIBUTION_SHADOW)):
         return {"status": "shadow_off"}
     try:
         _attr_validate(st, run_id, node_id, local_outcome, verified_by,
@@ -182,7 +182,7 @@ def record(st, run_id, node_id, local_outcome, verified_by,
 
 
 def record_unused(st, run_id, node_id, policy=ATTRIBUTION_POLICY) -> dict:
-    if not switch_on(st.get_param("attribution_shadow")):
+    if not switch_on(st.get_param(SWITCH_ATTRIBUTION_SHADOW)):
         return {"status": "shadow_off"}
     try:
         if policy != ATTRIBUTION_POLICY:
@@ -217,7 +217,7 @@ def record_unused(st, run_id, node_id, policy=ATTRIBUTION_POLICY) -> dict:
 
 
 def undo(st, ledger_id, source_event_id=None) -> dict:
-    if not switch_on(st.get_param("attribution_shadow")):
+    if not switch_on(st.get_param(SWITCH_ATTRIBUTION_SHADOW)):
         return {"status": "shadow_off"}
     row = st.conn.execute(
         "SELECT * FROM attribution_ledger WHERE id=?", (ledger_id,)).fetchone()

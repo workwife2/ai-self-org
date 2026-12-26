@@ -33,7 +33,7 @@ PRIV = ("_attr_evidence_tokens", "_attr_steps", "_attr_reject_event", "_attr_act
 PUB = ("set_shadow", "record", "record_unused", "undo", "list_rows", "summary")
 CONSTS = ("SCOPE_SHADOW", "RUN_VERIFIED_BY", "RUN_STEP_VALIDATIONS",
           "ATTRIBUTION_POLICY", "ATTRIBUTION_STATES")
-WANT_IMPORTS = sorted(["from __future__ import annotations", "from switch_gate import switch_on",
+WANT_IMPORTS = sorted(["from __future__ import annotations", "from switch_gate import SWITCH_ATTRIBUTION_SHADOW, switch_on",
                        "import json", "import re", "import sqlite3", "import time"])
 WANT_SCOPES = ("user", "implicit", "pick", "tool", "autolog", "mcp", "synthetic",
                "unspecified", "run_outcome", "shadow")

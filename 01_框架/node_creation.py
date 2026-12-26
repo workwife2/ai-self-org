@@ -11,11 +11,11 @@ import sys
 import time
 
 from attribution_ledger import SCOPE_SHADOW, ATTRIBUTION_POLICY, _attr_validate_evidence
-from switch_gate import switch_on
+from switch_gate import SWITCH_NODE_CREATION, switch_on
 
 DAY14 = 14 * 86400
 LOW_EFF_POLICY = "low_efficiency_v1"
-SWITCH_KEY = "node_creation_enabled"
+SWITCH_KEY = SWITCH_NODE_CREATION
 SHADOW = SCOPE_SHADOW
 
 _APP_TOKENS: dict = {}

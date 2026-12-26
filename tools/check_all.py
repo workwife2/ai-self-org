@@ -76,7 +76,7 @@ EXPECTED = {"test_txn.py": 14, "test_draft.py": 19, "test_regression.py": 38,
             "test_path_compress.py": 36,
             "test_hardening_detail.py": 9, "test_hardening_governance.py": 4,
             "test_hardening_fingerprint.py": 6, "test_hardening_e2e.py": 8,
-            "test_switch_gate.py": 16}
+            "test_switch_gate.py": 17}
 
 # 预注册协议冻结后的指纹：结果一旦落盘，协议即只读；改一个字门禁当场红
 PROTOCOL_SHA256 = "a40c6855a00f2f801a7031e63ef338b8bc5885f33a1764910089f6ee0ec8b128"

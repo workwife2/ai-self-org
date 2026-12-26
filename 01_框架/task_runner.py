@@ -23,7 +23,14 @@ import time
 from pathlib import Path
 from typing import Iterable, Optional
 
-from switch_gate import switch_on
+from switch_gate import (
+    SWITCH_ATTRIBUTION_SHADOW,
+    SWITCH_KEYS,
+    SWITCH_NODE_CREATION,
+    SWITCH_PATH_COMPRESS,
+    SWITCH_PATH_REUSE,
+    switch_on,
+)
 
 TOOL_NAME = "safe_read_file"
 DEFAULT_MAX_BYTES = 1 << 20
@@ -90,8 +97,7 @@ def _auto_feedback(store, run_id: int, ok: bool, detail: str) -> Optional[dict]:
 
 def _seam_on(store) -> dict:
     out = {}
-    for name in ("path_reuse_enabled", "node_creation_enabled",
-                 "path_compress_enabled", "attribution_shadow"):
+    for name in SWITCH_KEYS:
         out[name] = switch_on(store.get_param(name))
     return out
 
@@ -105,7 +111,7 @@ def _seam_after_feedback(store, run_id: int, ok: bool, detail: str) -> dict:
     out = {"attribution": [], "candidate": [], "errors": []}
     flags = _seam_on(store)
     out["flags"] = flags
-    if not (flags["attribution_shadow"] or flags["node_creation_enabled"]):
+    if not (flags[SWITCH_ATTRIBUTION_SHADOW] or flags[SWITCH_NODE_CREATION]):
         out["skipped"] = "switches_off"
         return out
     try:
@@ -169,7 +175,7 @@ def _seam_before_run(store, node_id: int, query: str) -> dict:
     out = {"reuse": None, "compress": None, "errors": []}
     flags = _seam_on(store)
     out["flags"] = flags
-    if not (flags["path_reuse_enabled"] or flags["path_compress_enabled"]):
+    if not (flags[SWITCH_PATH_REUSE] or flags[SWITCH_PATH_COMPRESS]):
         out["skipped"] = "switches_off"
         return out
     try:
@@ -181,9 +187,9 @@ def _seam_before_run(store, node_id: int, query: str) -> dict:
         if not made.get("ok"):
             out["errors"].append("fingerprint:" + str(made.get("reason")))
             return out
-        if flags["path_reuse_enabled"]:
+        if flags[SWITCH_PATH_REUSE]:
             out["reuse"] = store.find_similar_paths(task_card_id=card_id)
-        if flags["path_compress_enabled"]:
+        if flags[SWITCH_PATH_COMPRESS]:
             out["compress"] = store.find_shortcut_candidates(task_card_id=card_id)
     except Exception as exc:
         out["errors"].append(type(exc).__name__ + ":" + str(exc)[:120])
