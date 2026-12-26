@@ -19,6 +19,7 @@ if str(HERE) not in sys.path:
 
 import pheromone_engine as pe
 import task_runner as tr
+from switch_gate import SWITCH_KEYS, switch_on
 
 try:
     from mcp.server.mcpserver import MCPServer
@@ -56,6 +57,33 @@ def _read_only_health(db_path: Path) -> dict[str, Any]:
         return {"schema_version": version, "integrity": integrity, "counts": counts}
     finally:
         conn.close()
+
+
+def _shadow_write_gate(db_path: Path, allow_learning_write: bool) -> dict[str, Any]:
+    uri = f"file:{db_path.as_posix()}?mode=ro"
+    conn = sqlite3.connect(uri, uri=True)
+    conn.row_factory = sqlite3.Row
+    try:
+        rows = conn.execute("SELECT k, v FROM params").fetchall()
+    except sqlite3.DatabaseError:
+        rows = []
+    finally:
+        conn.close()
+    values = {str(r["k"]): r["v"] for r in rows}
+    switches = {}
+    for key in SWITCH_KEYS:
+        raw = values.get(key)
+        if raw is None:
+            raw = pe.DEFAULT_PARAMS.get(key, 0.0)
+        switches[key] = switch_on(float(raw))
+    any_on = any(switches.values())
+    return {
+        "switches": switches,
+        "any_switch_on": any_on,
+        "learning_write": bool(allow_learning_write),
+        "allowed": bool(allow_learning_write),
+        "blocked": bool(any_on and not allow_learning_write),
+    }
 
 
 def validate_workspace(db_path: Path) -> dict[str, Any]:
@@ -295,7 +323,8 @@ def create_server(db_path: Path, *, allow_context_read: bool = False,
         try:
             try:
                 result = tr.read_task_request(
-                    st, str(raw), [root], node_id=node_id, max_bytes=max_bytes)
+                    st, str(raw), [root], node_id=node_id, max_bytes=max_bytes,
+                    learning_write=allow_learning_write)
             except tr.TaskRejected as exc:
                 _fail("TASK_REJECTED", str(exc))
             return result
@@ -361,6 +390,7 @@ def create_server(db_path: Path, *, allow_context_read: bool = False,
                 "default_profile": "metadata_and_audit_only",
             },
             "tool_statuses": list(pe.TOOL_STATUSES),
+            "shadow_write_gate": _shadow_write_gate(db_path, allow_learning_write),
         }
 
     return server
@@ -373,7 +403,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--allow-feedback", action="store_true")
     parser.add_argument("--allow-file-read", action="store_true")
     parser.add_argument("--allow-learning-write", action="store_true",
-                        help="允许 record_task_outcome 落定结果并更新信息素权重")
+                        help="允许 record_task_outcome 落定结果并更新信息素权重，并允许开关开启时的影子/候选/计划账本写入")
     parser.add_argument("--seed", type=int, default=None)
     return parser
 

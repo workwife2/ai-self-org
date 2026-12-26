@@ -102,7 +102,8 @@ def _seam_on(store) -> dict:
     return out
 
 
-def _seam_after_feedback(store, run_id: int, ok: bool, detail: str) -> dict:
+def _seam_after_feedback(store, run_id: int, ok: bool, detail: str, *,
+                         learning_write: bool = True) -> dict:
     """任务结束的唯一接缝：归属账本记影子账，无节点成功步骤提候选证据。
 
     开关都在各接口内部自己读：attribution_shadow 关时 record 返回 shadow_off，
@@ -113,6 +114,9 @@ def _seam_after_feedback(store, run_id: int, ok: bool, detail: str) -> dict:
     out["flags"] = flags
     if not (flags[SWITCH_ATTRIBUTION_SHADOW] or flags[SWITCH_NODE_CREATION]):
         out["skipped"] = "switches_off"
+        return out
+    if not learning_write:
+        out["skipped"] = "learning_write_off"
         return out
     try:
         import attribution_ledger as al
@@ -169,7 +173,8 @@ def _seam_after_feedback(store, run_id: int, ok: bool, detail: str) -> dict:
     return out
 
 
-def _seam_before_run(store, node_id: int, query: str) -> dict:
+def _seam_before_run(store, node_id: int, query: str, *,
+                     learning_write: bool = True) -> dict:
     """任务开始的唯一接缝：四开关全关时直接跳过，不写一行；
     ④/⑤ 任一开才建卡挂指纹（attach 不依赖④开关），只查候选/折叠计划，不改路由。"""
     out = {"reuse": None, "compress": None, "errors": []}
@@ -177,6 +182,9 @@ def _seam_before_run(store, node_id: int, query: str) -> dict:
     out["flags"] = flags
     if not (flags[SWITCH_PATH_REUSE] or flags[SWITCH_PATH_COMPRESS]):
         out["skipped"] = "switches_off"
+        return out
+    if not learning_write:
+        out["skipped"] = "learning_write_off"
         return out
     try:
         card_id = store.create_task_card(goal=query)
@@ -200,7 +208,8 @@ def _settle_run(store, run_id: int, ok: bool, detail: str, *,
                 node_id: Optional[int] = None,
                 call_id: Optional[int] = None,
                 duration_ms: Optional[int] = None,
-                feedback: bool = True) -> dict:
+                feedback: bool = True,
+                learning_write: bool = True) -> dict:
     """先记检查点再落定：没检查点不许落定，已落定的 run 不改判。
 
     feedback=True 时落定后接一次自动判定并加权，这一步失败不影响落定本身。
@@ -222,7 +231,8 @@ def _settle_run(store, run_id: int, ok: bool, detail: str, *,
             res = dict(res)
             res["feedback"] = {"applied": bool(fed.get("feedback_applied")),
                                "score": fed.get("score")}
-        seam = _seam_after_feedback(store, run_id, ok, detail)
+        seam = _seam_after_feedback(store, run_id, ok, detail,
+                                    learning_write=learning_write)
         if isinstance(res, dict):
             res = dict(res)
             res["seam"] = seam
@@ -298,7 +308,8 @@ def _read_text(path: Path, max_bytes: int) -> tuple[str, dict]:
 
 
 def read_task(store, target: Path, *, node_id: int,
-              max_bytes: int = DEFAULT_MAX_BYTES) -> dict:
+              max_bytes: int = DEFAULT_MAX_BYTES,
+              learning_write: bool = True) -> dict:
     """跑一次真实的只读任务，返回可回溯的执行结果。
 
     目标不合法（越界/相对路径/节点不存在）直接抛 TaskRejected，
@@ -308,7 +319,8 @@ def read_task(store, target: Path, *, node_id: int,
     if not store.get_node(node_id):
         raise TaskRejected(f"node#{node_id} 不存在，不能登记工具调用")
 
-    before = _seam_before_run(store, node_id, f"只读任务：{target.name}")
+    before = _seam_before_run(store, node_id, f"只读任务：{target.name}",
+                              learning_write=learning_write)
     run_id = store.log_run(
         query=f"只读任务：{target.name}",
         path=[node_id],
@@ -336,7 +348,7 @@ def read_task(store, target: Path, *, node_id: int,
         detail = f"读取失败：{exc}"
         settled = store.settle_tool_call(call_id, 0, detail)
         _settle_run(store, run_id, False, settled["detail"], node_id=node_id,
-                    call_id=call_id,
+                    call_id=call_id, learning_write=learning_write,
                     duration_ms=int((time.monotonic() - started) * 1000))
         return {**base, "ok": 0, "detail": settled["detail"],
                 "event_id": settled["event_id"], "fed": (store.get_run(run_id) or {}).get("fed")}
@@ -344,7 +356,7 @@ def read_task(store, target: Path, *, node_id: int,
         detail = f"读取失败：{_describe_os_error(exc, target)}"
         settled = store.settle_tool_call(call_id, 0, detail)
         _settle_run(store, run_id, False, settled["detail"], node_id=node_id,
-                    call_id=call_id,
+                    call_id=call_id, learning_write=learning_write,
                     duration_ms=int((time.monotonic() - started) * 1000))
         return {**base, "ok": 0, "detail": settled["detail"],
                 "event_id": settled["event_id"], "fed": (store.get_run(run_id) or {}).get("fed")}
@@ -354,7 +366,7 @@ def read_task(store, target: Path, *, node_id: int,
               f"{facts['lines']} 行 sha256={digest}")
     settled = store.settle_tool_call(call_id, 1, detail)
     seam = _settle_run(store, run_id, True, settled["detail"], node_id=node_id,
-                       call_id=call_id,
+                       call_id=call_id, learning_write=learning_write,
                        duration_ms=int((time.monotonic() - started) * 1000))
     return {**base, "ok": 1, "detail": settled["detail"],
             "event_id": settled["event_id"], "fed": (store.get_run(run_id) or {}).get("fed"),
@@ -362,7 +374,8 @@ def read_task(store, target: Path, *, node_id: int,
 
 
 def read_task_request(store, raw_target: str, roots: Iterable[os.PathLike | str],
-                      *, node_id: int, max_bytes: int = DEFAULT_MAX_BYTES) -> dict:
+                      *, node_id: int, max_bytes: int = DEFAULT_MAX_BYTES,
+                      learning_write: bool = True) -> dict:
     """MCP/API 入口：先登记请求，再把越界请求如实记为 denied。
 
     与 read_task 的差别：read_task 接受已解析路径；本函数接收原始请求，
@@ -372,7 +385,8 @@ def read_task_request(store, raw_target: str, roots: Iterable[os.PathLike | str]
         raise TaskRejected(f"node#{node_id} 不存在，不能登记工具调用")
 
     before = _seam_before_run(
-        store, node_id, f"只读任务请求：{Path(raw_target).name or raw_target}")
+        store, node_id, f"只读任务请求：{Path(raw_target).name or raw_target}",
+        learning_write=learning_write)
     run_id = store.log_run(
         query=f"只读任务请求：{Path(raw_target).name or raw_target}",
         path=[node_id], scores=[], candidates=0, epsilon=0.0, cold=1,
@@ -392,7 +406,7 @@ def read_task_request(store, raw_target: str, roots: Iterable[os.PathLike | str]
     except TaskRejected as exc:
         ended = store.deny_tool_call(call_id, f"请求被拒绝：{exc}")
         _settle_run(store, run_id, False, ended["detail"], node_id=node_id,
-                    call_id=call_id, duration_ms=0)
+                    call_id=call_id, duration_ms=0, learning_write=learning_write)
         return {**base, "ok": 0, "status": "denied",
                 "detail": ended["detail"], "event_id": ended["event_id"], "fed": (store.get_run(run_id) or {}).get("fed")}
 
@@ -404,7 +418,7 @@ def read_task_request(store, raw_target: str, roots: Iterable[os.PathLike | str]
         detail = f"读取失败：{exc}"
         settled = store.settle_tool_call(call_id, 0, detail)
         _settle_run(store, run_id, False, settled["detail"], node_id=node_id,
-                    call_id=call_id,
+                    call_id=call_id, learning_write=learning_write,
                     duration_ms=int((time.monotonic() - started) * 1000))
         return {**base, "ok": 0, "status": "failed",
                 "detail": settled["detail"], "event_id": settled["event_id"], "fed": (store.get_run(run_id) or {}).get("fed")}
@@ -412,7 +426,7 @@ def read_task_request(store, raw_target: str, roots: Iterable[os.PathLike | str]
         detail = f"读取失败：{_describe_os_error(exc, target)}"
         settled = store.settle_tool_call(call_id, 0, detail)
         _settle_run(store, run_id, False, settled["detail"], node_id=node_id,
-                    call_id=call_id,
+                    call_id=call_id, learning_write=learning_write,
                     duration_ms=int((time.monotonic() - started) * 1000))
         return {**base, "ok": 0, "status": "failed",
                 "detail": settled["detail"], "event_id": settled["event_id"], "fed": (store.get_run(run_id) or {}).get("fed")}
@@ -422,7 +436,7 @@ def read_task_request(store, raw_target: str, roots: Iterable[os.PathLike | str]
               f"{facts['lines']} 行 sha256={digest}")
     settled = store.settle_tool_call(call_id, 1, detail)
     _settle_run(store, run_id, True, settled["detail"], node_id=node_id,
-                call_id=call_id,
+                call_id=call_id, learning_write=learning_write,
                 duration_ms=int((time.monotonic() - started) * 1000))
     return {**base, "ok": 1, "status": "success",
             "detail": settled["detail"], "event_id": settled["event_id"], "fed": (store.get_run(run_id) or {}).get("fed")}
