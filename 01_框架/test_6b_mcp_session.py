@@ -343,9 +343,10 @@ def e_03():
     db_off, ids_off = sample_ws("e03_off")
     nid_on, nid_off = int(ids_on[0]), int(ids_off[0])
 
-    async def session(db, nid):
+    async def session(db, nid, extra=()):
         async with Client(params(db, "--allow-context-read", "--allow-feedback",
-                                 "--allow-file-read", "--seed", "7")) as client:
+                                 "--allow-file-read", "--seed", "7",
+                                 *extra)) as client:
             e1, task = await call_tool(client, "task_read_file", {
                 "relative_path": "sample.txt", "node_id": nid, "max_bytes": 1024})
             box = {"task_err": e1, "task": task}
@@ -359,7 +360,7 @@ def e_03():
                 box["trace"] = None
             return box
 
-    run_on = run_clean(lambda: session(db_on, nid_on))
+    run_on = run_clean(lambda: session(db_on, nid_on, ("--allow-learning-write",)))
     res_on = run_on.result or {}
     task_on = res_on.get("task") or {}
     trace_on = res_on.get("trace") or {}
