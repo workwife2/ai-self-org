@@ -33,8 +33,8 @@ PRIV = ("_attr_evidence_tokens", "_attr_steps", "_attr_reject_event", "_attr_act
 PUB = ("set_shadow", "record", "record_unused", "undo", "list_rows", "summary")
 CONSTS = ("SCOPE_SHADOW", "RUN_VERIFIED_BY", "RUN_STEP_VALIDATIONS",
           "ATTRIBUTION_POLICY", "ATTRIBUTION_STATES")
-WANT_IMPORTS = sorted(["from __future__ import annotations", "import json", "import re",
-                       "import sqlite3", "import time"])
+WANT_IMPORTS = sorted(["from __future__ import annotations", "from switch_gate import switch_on",
+                       "import json", "import re", "import sqlite3", "import time"])
 WANT_SCOPES = ("user", "implicit", "pick", "tool", "autolog", "mcp", "synthetic",
                "unspecified", "run_outcome", "shadow")
 SIGS = {
@@ -121,7 +121,7 @@ def main():
               and all(callable(getattr(al, n, None)) for n in PUB)
               and all(hasattr(al, n) for n in CONSTS)
               and not hasattr(al, "Store"))
-        check("G2 模块自洽：只引标准库 5 行、无跨模块引用与 DDL、9 私有+6 公开+5 常量齐全",
+        check("G2 模块自洽：只引标准库 5 行+叶子模块 switch_gate 1 行、不引引擎/schema 与 DDL、9 私有+6 公开+5 常量齐全",
               g2, f"imports={imports if al is not None else AL_ERR}")
 
         engine_src = io.open(m.__file__, encoding="utf-8").read()

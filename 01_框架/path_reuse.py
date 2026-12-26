@@ -7,6 +7,8 @@ import re
 import time
 import unicodedata
 
+from switch_gate import switch_on
+
 SPEC_VERSION = "route_reuse_v1"
 ROUTE_REUSE_WEAK_FLOOR = 0.30
 ROUTE_REUSE_TEXT_HINT_KEY = "merge_threshold"
@@ -393,10 +395,7 @@ def _judge_pair(qfp, cfp, threshold) -> dict:
 
 class PathReuseMixin:
     def _rr_on(self) -> bool:
-        try:
-            return float(self.get_param(ROUTE_REUSE_SWITCH_KEY)) >= 0.5
-        except Exception:
-            return False
+        return switch_on(self.get_param(ROUTE_REUSE_SWITCH_KEY))
 
     def _rr_event(self, kind, detail) -> dict:
         payload = {"v": 1, "spec_version": SPEC_VERSION}

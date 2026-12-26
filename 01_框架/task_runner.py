@@ -23,6 +23,8 @@ import time
 from pathlib import Path
 from typing import Iterable, Optional
 
+from switch_gate import switch_on
+
 TOOL_NAME = "safe_read_file"
 DEFAULT_MAX_BYTES = 1 << 20
 DEFAULT_STALE_SECONDS = 300
@@ -90,10 +92,7 @@ def _seam_on(store) -> dict:
     out = {}
     for name in ("path_reuse_enabled", "node_creation_enabled",
                  "path_compress_enabled", "attribution_shadow"):
-        try:
-            out[name] = float(store.get_param(name)) >= 0.5
-        except Exception:
-            out[name] = False
+        out[name] = switch_on(store.get_param(name))
     return out
 
 
