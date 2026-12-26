@@ -226,11 +226,15 @@ def _settle_run(store, run_id: int, ok: bool, detail: str, *,
         res = {"changed": False, "outcome": run.get("outcome"),
                "verified_by": run.get("verified_by")}
     if feedback:
-        fed = _auto_feedback(store, run_id, ok, detail)
-        if isinstance(res, dict) and fed is not None:
+        if learning_write:
+            fed = _auto_feedback(store, run_id, ok, detail)
+            if isinstance(res, dict) and fed is not None:
+                res = dict(res)
+                res["feedback"] = {"applied": bool(fed.get("feedback_applied")),
+                                   "score": fed.get("score")}
+        elif isinstance(res, dict):
             res = dict(res)
-            res["feedback"] = {"applied": bool(fed.get("feedback_applied")),
-                               "score": fed.get("score")}
+            res["feedback"] = {"applied": False, "skipped": "learning_write_off"}
         seam = _seam_after_feedback(store, run_id, ok, detail,
                                     learning_write=learning_write)
         if isinstance(res, dict):

@@ -75,7 +75,7 @@ def _shadow_write_gate(db_path: Path, allow_learning_write: bool) -> dict[str, A
         raw = values.get(key)
         if raw is None:
             raw = pe.DEFAULT_PARAMS.get(key, 0.0)
-        switches[key] = switch_on(float(raw))
+        switches[key] = switch_on(raw)
     any_on = any(switches.values())
     return {
         "switches": switches,

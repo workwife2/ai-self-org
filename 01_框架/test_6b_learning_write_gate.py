@@ -32,6 +32,7 @@ except ModuleNotFoundError:
     raise SystemExit(2)
 
 import attribution_ledger as al  # noqa: E402
+import mcp_server  # noqa: E402
 import pheromone_engine as pe  # noqa: E402
 import task_runner as tr  # noqa: E402
 import test_fixtures as fx  # noqa: E402
@@ -484,11 +485,148 @@ def g_08_hygiene():
     return out
 
 
+def fb_facts(db, run_id, node_id):
+    conn = sqlite3.connect(str(db))
+    conn.row_factory = sqlite3.Row
+    try:
+        run = conn.execute(
+            "SELECT fed, score, outcome FROM runs WHERE id=?", (run_id,)).fetchone()
+        kinds = [r[0] for r in conn.execute(
+            "SELECT kind FROM events WHERE run_id=? ORDER BY id", (run_id,)).fetchall()]
+        w = conn.execute(
+            "SELECT pheromone FROM nodes WHERE id=?", (node_id,)).fetchone()
+        return {"fed": int(run["fed"]), "score": run["score"],
+                "outcome": run["outcome"], "kinds": kinds,
+                "weight": float(w[0])}
+    finally:
+        conn.close()
+
+
+NO_FEEDBACK_KINDS = ("feedback_applied", "feedback", "no_used_signal")
+
+
+def learning_case(name, learning_write, ok):
+    d = Path(TMP) / name
+    d.mkdir(parents=True, exist_ok=True)
+    db = d / "fb.db"
+    ids = fx.build_sample_db(db, n_nodes=4)
+    box = d / "沙箱"
+    box.mkdir(exist_ok=True)
+    target = box / "sample.txt"
+    if ok:
+        target.write_text("学习写入闸反馈测试\n", encoding="utf-8")
+    else:
+        target = box / "missing.txt"
+    st = pe.Store(str(db))
+    try:
+        w0 = float(st.get_node(ids[0])["pheromone"])
+        res = tr.read_task(st, target.resolve(), node_id=ids[0],
+                           learning_write=learning_write)
+    finally:
+        st.close()
+    return res, fb_facts(db, res["run_id"], ids[0]), w0
+
+
+def g_09_feedback_gate():
+    out = []
+    res0, f0, w0 = learning_case("g09_off_ok", False, True)
+    out.append((
+        "G-16 learning_write关：成功读取后 run.fed=0、无 feedback_applied/feedback 事件、result.fed=0",
+        f0["fed"] == 0 and res0.get("fed") == 0
+        and all(k not in f0["kinds"] for k in NO_FEEDBACK_KINDS),
+        "fed=%s res.fed=%s kinds=%s" % (f0["fed"], res0.get("fed"), f0["kinds"]),
+    ))
+    out.append((
+        "G-17 learning_write关：成功读取后节点信息素权重不变",
+        abs(f0["weight"] - w0) < 1e-12,
+        "w %.6f→%.6f" % (w0, f0["weight"]),
+    ))
+    res1, f1, w1 = learning_case("g09_off_fail", False, False)
+    out.append((
+        "G-18 learning_write关：失败读取后 run.fed=0、无 feedback_applied、权重不变、outcome=failed",
+        f1["fed"] == 0 and f1["outcome"] == "failed"
+        and all(k not in f1["kinds"] for k in NO_FEEDBACK_KINDS)
+        and abs(f1["weight"] - w1) < 1e-12,
+        "fed=%s outcome=%s w %.6f→%.6f kinds=%s"
+        % (f1["fed"], f1["outcome"], w1, f1["weight"], f1["kinds"]),
+    ))
+    res2, f2, w2 = learning_case("g09_on_ok", True, True)
+    out.append((
+        "G-19 learning_write开：成功读取后 run.fed=1、出现 feedback_applied 事件、权重上升（原行为保持）",
+        f2["fed"] == 1 and "feedback_applied" in f2["kinds"] and f2["weight"] > w2,
+        "fed=%s w %.6f→%.6f kinds=%s" % (f2["fed"], w2, f2["weight"], f2["kinds"]),
+    ))
+    res3, f3, w3 = learning_case("g09_on_fail", True, False)
+    out.append((
+        "G-20 learning_write开：失败读取后 run.fed=1、出现 feedback_applied 事件、权重下降（原行为保持）",
+        f3["fed"] == 1 and "feedback_applied" in f3["kinds"] and f3["weight"] < w3,
+        "fed=%s w %.6f→%.6f kinds=%s" % (f3["fed"], w3, f3["weight"], f3["kinds"]),
+    ))
+    return out
+
+
+def bad_params_db(name):
+    d = Path(TMP) / name
+    d.mkdir(parents=True, exist_ok=True)
+    db = d / "bad.db"
+    fx.build_sample_db(db, n_nodes=4)
+    rows = {SWITCH_ATTRIBUTION_SHADOW: "abc", SWITCH_PATH_REUSE: "NaN",
+            SWITCH_PATH_COMPRESS: 2.0, SWITCH_NODE_CREATION: -1.0}
+    conn = sqlite3.connect(str(db))
+    try:
+        for k, v in rows.items():
+            conn.execute("DELETE FROM params WHERE k=?", (k,))
+            conn.execute("INSERT INTO params(k, v) VALUES(?, ?)", (k, v))
+        conn.commit()
+    finally:
+        conn.close()
+    return db
+
+
+def mcp_health(db, flags):
+    async def body():
+        async with Client(params(db, *flags)) as client:
+            return await call_tool(client, "health", {})
+    return run_clean(body)
+
+
+def g_10_bad_params():
+    out = []
+    db = bad_params_db("g10")
+    try:
+        gate = mcp_server._shadow_write_gate(db, False)
+        sw = sw_of(gate)
+        ok = (isinstance(gate, dict) and all(sw.get(k) is False for k in SWITCH_KEYS)
+              and gate.get("any_switch_on") is False
+              and gate.get("blocked") is False)
+        detail = "gate=%s" % brief(gate)
+    except Exception as exc:
+        ok, detail = False, "%s: %s" % (type(exc).__name__, str(exc)[:200])
+    out.append((
+        "G-21 _shadow_write_gate 直接 switch_on(raw)：params 存 abc/NaN/越界(2.0,-1.0) 不抛错且四开关全判关",
+        ok, detail,
+    ))
+    run = mcp_health(db, [])
+    err, health = run.result if isinstance(run.result, tuple) else (True, None)
+    gate = health.get("shadow_write_gate") if isinstance(health, dict) else None
+    sw = sw_of(gate)
+    ok2 = (run.error is None and not err and isinstance(gate, dict)
+           and all(sw.get(k) is False for k in SWITCH_KEYS)
+           and gate.get("any_switch_on") is False
+           and gate.get("blocked") is False)
+    out.append((
+        "G-22 MCP health 在 params 含 abc/NaN/越界时不崩（非错误返回）且 shadow_write_gate 四开关全判关",
+        ok2, "err=%s gate=%s" % (run.error, brief(gate)),
+    ))
+    return out
+
+
 GROUPS = [
     ("G-01", g_01_shadow_off), ("G-02", g_02_shadow_on),
     ("G-03", g_03_reuse_off), ("G-04", g_04_reuse_on),
     ("G-05", g_05_compress_off), ("G-06", g_06_candidate),
     ("G-07", g_07_all_on_off), ("G-08", g_08_hygiene),
+    ("G-09", g_09_feedback_gate), ("G-10", g_10_bad_params),
 ]
 
 
