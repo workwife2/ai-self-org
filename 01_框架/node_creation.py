@@ -460,7 +460,11 @@ class NodeCreationMixin:
         return True, detail
 
     def record_user_confirm(self, run_id, node_id=None, content=None, *, channel="user_ui",
-                            app_token=None, plan_digest=None):
+                            app_token=None):
+        return self._nc_record_confirm(run_id, node_id, content, channel, app_token)
+
+    def _nc_record_confirm(self, run_id, node_id, content, channel, app_token,
+                           plan_digest=None):
         key = self._nc_key()
         token = _APP_TOKENS.get(key)
         reason = None
@@ -470,7 +474,7 @@ class NodeCreationMixin:
             reason = "bad_app_token"
         elif channel != "user_ui":
             reason = "untrusted_channel"
-        elif plan_digest is not None and not isinstance(plan_digest, str):
+        elif plan_digest is not None and (not isinstance(plan_digest, str) or not plan_digest.strip()):
             reason = "bad_plan_digest"
         if reason:
             self.add_event(run_id if _is_int(run_id) else None,

@@ -239,6 +239,11 @@ def execute(store, source_run_id, task_card_id=None, *,
 
 
 class CompressExecMixin:
+    def record_compress_plan_confirm(self, run_id, plan_digest, *, node_id=None,
+                                     content=None, channel="user_ui", app_token=None):
+        return self._nc_record_confirm(run_id, node_id, content, channel, app_token,
+                                       plan_digest=plan_digest)
+
     def execute_compressed_path(self, source_run_id, task_card_id=None, *,
                                 user_confirm_event_id=None) -> dict:
         return execute(self, source_run_id, task_card_id,

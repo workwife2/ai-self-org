@@ -143,10 +143,10 @@ def digest_spec(plan, policy=None, spec_version=EXEC_SPEC):
 
 
 def confirm(st, state, run_id, digest=None, content="确认执行宏压缩"):
-    kw = {}
     if digest is not None:
-        kw["plan_digest"] = digest
-    return st.record_user_confirm(run_id, content=content, app_token=state.token, **kw)
+        return st.record_compress_plan_confirm(run_id, digest, content=content,
+                                                app_token=state.token)
+    return st.record_user_confirm(run_id, content=content, app_token=state.token)
 
 
 def add_pair_run(st, card_id, a, b, validation="success"):
