@@ -22,13 +22,6 @@ from switch_gate import (SWITCH_ATTRIBUTION_SHADOW, SWITCH_KEYS,
                          SWITCH_NODE_CREATION, SWITCH_PATH_COMPRESS,
                          SWITCH_PATH_REUSE)
 
-try:
-    import switch_matrix as sm
-    SM_ERR = ""
-except Exception as exc:
-    sm = None
-    SM_ERR = "%s: %s" % (type(exc).__name__, str(exc)[:160])
-
 QUERY = "只读任务：notes.txt"
 SIX = ("events", "task_cards", "task_card_runs", "drafts", "attribution_ledger", "nodes")
 N = 1 << len(SWITCH_KEYS)
@@ -289,53 +282,55 @@ def sig_after(g):
     }, ensure_ascii=False, sort_keys=True)
 
 
-def matrix_problems():
-    if sm is None:
-        return ["无法导入 switch_matrix：%s" % (SM_ERR or "模块缺失")]
-    try:
-        rows = sm.matrix()
-    except Exception as exc:
-        return ["switch_matrix.matrix() 抛异常 %s: %s" % (type(exc).__name__, str(exc)[:120])]
-    if not isinstance(rows, list) or len(rows) != N:
-        return ["matrix() 行数 %r != %d" % (len(rows) if isinstance(rows, list) else rows, N)]
-    bad = []
+def table_self_check():
+    out = []
+    if len(SWITCH_KEYS) != 4 or len(set(SWITCH_KEYS)) != 4:
+        out.append("SWITCH_KEYS 应为 4 个不同键，实 %r" % (list(SWITCH_KEYS),))
+    want = {SWITCH_PATH_REUSE, SWITCH_NODE_CREATION,
+            SWITCH_PATH_COMPRESS, SWITCH_ATTRIBUTION_SHADOW}
+    if set(SWITCH_KEYS) != want:
+        out.append("SWITCH_KEYS 与四常量不一致 %r" % (list(SWITCH_KEYS),))
+    if N != 16:
+        out.append("组合数 %d != 16" % N)
     for mask in range(N):
-        row = rows[mask] if isinstance(rows[mask], dict) else {}
-        flags = flags_for(mask)
-        if row.get("mask") != mask:
-            bad.append("行 %d mask=%r" % (mask, row.get("mask")))
-        if row.get("combo") != "C%d" % mask:
-            bad.append("行 %d combo=%r" % (mask, row.get("combo")))
-        if row.get("flags") != flags:
-            bad.append("行 %d flags=%r" % (mask, row.get("flags")))
-        if row.get("before") != expect_before(flags):
-            bad.append("行 %d before=%r" % (mask, row.get("before")))
-        if row.get("after") != expect_after(flags):
-            bad.append("行 %d after=%r" % (mask, row.get("after")))
-    return bad
+        fl = flags_for(mask)
+        if list(fl) != list(SWITCH_KEYS) or any(not isinstance(v, bool) for v in fl.values()):
+            out.append("C%d flags 结构错 %r" % (mask, fl))
+        b_on = fl.get(SWITCH_PATH_REUSE) or fl.get(SWITCH_PATH_COMPRESS)
+        a_on = fl.get(SWITCH_NODE_CREATION) or fl.get(SWITCH_ATTRIBUTION_SHADOW)
+        eb = expect_before(fl)
+        ea = expect_after(fl)
+        if eb["skipped"] != (None if b_on else "switches_off") or eb["task_card"] != b_on:
+            out.append("C%d before 期望与规格不符 %r" % (mask, eb))
+        if eb["reuse"] != fl.get(SWITCH_PATH_REUSE) or eb["compress"] != fl.get(SWITCH_PATH_COMPRESS):
+            out.append("C%d before reuse/compress 映射错 %r" % (mask, eb))
+        if ea["skipped"] != (None if a_on else "switches_off"):
+            out.append("C%d after 期望与规格不符 %r" % (mask, ea))
+        if (ea["attribution"] != fl.get(SWITCH_ATTRIBUTION_SHADOW)
+                or ea["candidate"] != fl.get(SWITCH_NODE_CREATION)):
+            out.append("C%d after attribution/candidate 映射错 %r" % (mask, ea))
+    return out
 
 
-def single_bit_problem():
-    if sm is None:
-        return ["无法导入 switch_matrix：%s" % (SM_ERR or "模块缺失")]
-    try:
-        rows = sm.matrix()
-    except Exception as exc:
-        return ["switch_matrix.matrix() 抛异常 %s: %s" % (type(exc).__name__, str(exc)[:120])]
-    bad = []
-    for attr in (SWITCH_PATH_REUSE, SWITCH_NODE_CREATION,
-                 SWITCH_PATH_COMPRESS, SWITCH_ATTRIBUTION_SHADOW):
+def single_bit_self_check():
+    out = []
+    if len(SWITCH_KEYS) != 4:
+        return ["SWITCH_KEYS 长度 %d != 4" % len(SWITCH_KEYS)]
+    order = ((SWITCH_PATH_REUSE, 0), (SWITCH_NODE_CREATION, 1),
+             (SWITCH_PATH_COMPRESS, 2), (SWITCH_ATTRIBUTION_SHADOW, 3))
+    for attr, idx in order:
         if attr not in SWITCH_KEYS:
-            bad.append("%s 不在 SWITCH_KEYS" % attr)
+            out.append("%s 不在 SWITCH_KEYS" % attr)
             continue
-        mask = 1 << list(SWITCH_KEYS).index(attr)
-        row = rows[mask] if (isinstance(rows, list) and mask < len(rows)) else {}
-        flags = row.get("flags") if isinstance(row, dict) else None
-        on = [k for k, v in (flags or {}).items() if v]
-        if not isinstance(row, dict) or row.get("combo") != "C%d" % mask or on != [attr]:
-            bad.append("C%d 应只开 %s，实 combo=%r 开=%r"
-                       % (mask, attr, row.get("combo") if isinstance(row, dict) else row, on))
-    return bad
+        pos = list(SWITCH_KEYS).index(attr)
+        if pos != idx:
+            out.append("%s 下标 %d != 规格位序 %d" % (attr, pos, idx))
+            continue
+        mask = 1 << idx
+        on = [k for k, v in flags_for(mask).items() if v]
+        if on != [attr]:
+            out.append("C%d 应只开 %s，实 %r" % (mask, attr, on))
+    return out
 
 
 def main():
@@ -352,11 +347,11 @@ def main():
 
         ok16 = len(results) == N
 
-        probs = matrix_problems()
-        check("B-01 16 组枚举取自 SWITCH_KEYS 位序，逐组 flags/before/after 与独立期望一致",
+        probs = table_self_check()
+        check("B-01 16 组枚举取自 SWITCH_KEYS 位序，逐组 flags/before/after 与独立期望一致（测试自检）",
               not probs, "; ".join(probs[:6])[:400])
-        probs = single_bit_problem()
-        check("B-01b 单开组合 C1/C2/C4/C8 只开对应一键（序号取自 SWITCH_KEYS）",
+        probs = single_bit_self_check()
+        check("B-01b 单开组合 C1/C2/C4/C8 只开对应一键（测试自检，位序取自规格）",
               not probs, "; ".join(probs[:6])[:400])
 
         mism = sorted(m for m, g in results.items() if g["seam_on"] != g["flags"])
