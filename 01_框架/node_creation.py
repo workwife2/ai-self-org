@@ -62,8 +62,10 @@ def _is_int(v) -> bool:
     return isinstance(v, int) and not isinstance(v, bool)
 
 
-def _confirm_sig(token, run_id, node_id, content) -> str:
+def _confirm_sig(token, run_id, node_id, content, plan_digest=None) -> str:
     msg = "v1|%s|%s|%s" % (run_id, node_id, content)
+    if plan_digest is not None:
+        msg = "%s|%s" % (msg, plan_digest)
     return hmac.new(str(token).encode("utf-8"), msg.encode("utf-8"), hashlib.sha256).hexdigest()
 
 
@@ -447,7 +449,8 @@ class NodeCreationMixin:
         token = _APP_TOKENS.get(key)
         if not token:
             return False, None
-        want = _confirm_sig(token, detail.get("run_id"), detail.get("node_id"), detail.get("content"))
+        want = _confirm_sig(token, detail.get("run_id"), detail.get("node_id"),
+                            detail.get("content"), detail.get("plan_digest"))
         if not hmac.compare_digest(str(detail.get("sig") or "").encode("utf-8"), want.encode("utf-8")):
             return False, None
         if draft is not None:
@@ -457,7 +460,7 @@ class NodeCreationMixin:
         return True, detail
 
     def record_user_confirm(self, run_id, node_id=None, content=None, *, channel="user_ui",
-                            app_token=None):
+                            app_token=None, plan_digest=None):
         key = self._nc_key()
         token = _APP_TOKENS.get(key)
         reason = None
@@ -467,6 +470,8 @@ class NodeCreationMixin:
             reason = "bad_app_token"
         elif channel != "user_ui":
             reason = "untrusted_channel"
+        elif plan_digest is not None and not isinstance(plan_digest, str):
+            reason = "bad_plan_digest"
         if reason:
             self.add_event(run_id if _is_int(run_id) else None,
                            node_id if _is_int(node_id) else None,
@@ -477,7 +482,9 @@ class NodeCreationMixin:
         nid = node_id if _is_int(node_id) else None
         detail = {"v": 1, "actor": "user", "channel": "user_ui", "confirmed_by": "user",
                   "run_id": run_id, "node_id": nid, "content": text,
-                  "sig": _confirm_sig(token, run_id, nid, text)}
+                  "sig": _confirm_sig(token, run_id, nid, text, plan_digest)}
+        if plan_digest is not None:
+            detail["plan_digest"] = plan_digest
         return self.add_event(run_id, nid, "user_confirm", SHADOW, 0.0, _dumps(detail))
 
     def _nc_support_runs(self, draft_id) -> set:

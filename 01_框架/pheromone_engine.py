@@ -31,6 +31,7 @@ from attribution_ledger import (SCOPE_SHADOW, RUN_VERIFIED_BY, RUN_STEP_VALIDATI
                                 ATTRIBUTION_POLICY, ATTRIBUTION_STATES)
 from node_creation import NodeCreationMixin, register_app_token
 from path_compress import PathCompressMixin
+from compress_exec import CompressExecMixin
 from path_reuse import (PathReuseMixin, SPEC_VERSION, ROUTE_REUSE_WEAK_FLOOR,
                         ROUTE_REUSE_TEXT_HINT_KEY, ROUTE_REUSE_SWITCH_KEY,
                         REUSE_KINDS, READ_ONLY_ACTIONS_V1)
@@ -303,7 +304,7 @@ def fit_event_detail(detail, limit: int = 400) -> str:
     return text[:limit]
 
 
-class Store(PathReuseMixin, NodeCreationMixin, PathCompressMixin):
+class Store(PathReuseMixin, NodeCreationMixin, PathCompressMixin, CompressExecMixin):
     """SQLite 持久层：节点、边、运行记录、工具调用、超参。"""
 
     def __init__(self, path: os.PathLike | str = DB_PATH):
