@@ -1,0 +1,371 @@
+diff --git "a/01_\346\241\206\346\236\266/task_runner.py" "b/01_\346\241\206\346\236\266/task_runner.py"
+index fcf5344..c6285af 100644
+--- "a/01_\346\241\206\346\236\266/task_runner.py"
++++ "b/01_\346\241\206\346\236\266/task_runner.py"
+@@ -31,8 +31,10 @@ from switch_gate import (
+     SWITCH_PATH_REUSE,
+     switch_on,
+ )
++from auto_learn import auto_learn_on, effective_learning_write, effective_on
+ 
+ TOOL_NAME = "safe_read_file"
++S1_SUPPORTED_TOOL = "safe_read_file"
+ DEFAULT_MAX_BYTES = 1 << 20
+ DEFAULT_STALE_SECONDS = 300
+ 
+@@ -98,7 +100,7 @@ def _auto_feedback(store, run_id: int, ok: bool, detail: str) -> Optional[dict]:
+ def _seam_on(store) -> dict:
+     out = {}
+     for name in SWITCH_KEYS:
+-        out[name] = switch_on(store.get_param(name))
++        out[name] = effective_on(store, name)
+     return out
+ 
+ 
+@@ -115,7 +117,7 @@ def _seam_after_feedback(store, run_id: int, ok: bool, detail: str, *,
+     if not (flags[SWITCH_ATTRIBUTION_SHADOW] or flags[SWITCH_NODE_CREATION]):
+         out["skipped"] = "switches_off"
+         return out
+-    if not learning_write:
++    if not effective_learning_write(store, learning_write):
+         out["skipped"] = "learning_write_off"
+         return out
+     try:
+@@ -173,17 +175,187 @@ def _seam_after_feedback(store, run_id: int, ok: bool, detail: str, *,
+     return out
+ 
+ 
++def _s1_fallback(store, reason: str, detail: dict) -> dict:
++    """入口 S1 回退：记一条 auto_learn_fallback 事件，返回 adopted=False 的结果。"""
++    payload = {"v": 1, "reason": reason}
++    payload.update(detail or {})
++    try:
++        store.add_event(None, None, "auto_learn_fallback", "shadow", 0.0,
++                        json.dumps(payload, ensure_ascii=False, sort_keys=True))
++    except Exception:
++        pass
++    out = {"adopted": False, "reason": reason}
++    out.update(detail or {})
++    return out
++
++
++def _s1_node_ok(store, nid):
++    """单节点可执行判定：节点存在、active、工具 safe_read_file。返回 (ok, reason)。"""
++    if isinstance(nid, bool) or not isinstance(nid, int):
++        return False, "bad_node_id"
++    node = store.get_node(nid)
++    if not node:
++        return False, "node_missing"
++    if node.get("status") != "active":
++        return False, "node_not_active"
++    tool = (node.get("tool") or "").strip()
++    if tool != S1_SUPPORTED_TOOL:
++        return False, "tool_unsupported"
++    return True, ""
++
++
++def _s1_run_created(store, run_id):
++    try:
++        row = store.conn.execute(
++            "SELECT created_at FROM runs WHERE id=?", (int(run_id),)).fetchone()
++        return float(row["created_at"]) if row is not None else 0.0
++    except Exception:
++        return 0.0
++
++
++def _s1_candidates_a(store, reuse: dict) -> list:
++    """来源 A：find_similar_paths 的普通 run 候选，转成统一候选项。"""
++    out = []
++    if not isinstance(reuse, dict):
++        return out
++    raw = reuse.get("candidates")
++    if not isinstance(raw, list):
++        return out
++    for c in raw:
++        if not isinstance(c, dict):
++            continue
++        gov = c.get("governance") if isinstance(c.get("governance"), dict) else {}
++        path = c.get("recommended_path")
++        if gov.get("verified") is not True:
++            continue
++        if not isinstance(path, list) or not path:
++            continue
++        try:
++            path_ids = [int(x) for x in path]
++        except (TypeError, ValueError):
++            continue
++        run_id = int(c.get("run_id") or 0)
++        out.append({
++            "score": float(c.get("score") or 0.0),
++            "time": _s1_run_created(store, run_id),
++            "id": run_id,
++            "path": path_ids,
++            "source": "find_similar_paths",
++            "source_run_id": run_id,
++            "source_task_card_id": c.get("task_card_id"),
++            "source_draft_id": None,
++            "source_node_id": None,
++            "need_confirm": bool(c.get("need_confirm")),
++        })
++    return out
++
++
++def _s1_candidates_b(store, fp_sha) -> list:
++    """来源 B：直查 approved 的 auto_path_v1 草稿，转成统一候选项。"""
++    out = []
++    if not isinstance(fp_sha, str) or not fp_sha:
++        return out
++    try:
++        rows = store.conn.execute(
++            "SELECT id, node_id, origin, decided_at FROM drafts"
++            " WHERE status='approved' ORDER BY id").fetchall()
++    except Exception:
++        return out
++    for r in rows:
++        try:
++            origin = json.loads(r["origin"] or "{}")
++        except (ValueError, TypeError):
++            continue
++        if not isinstance(origin, dict):
++            continue
++        if origin.get("kind") != "auto_path_v1":
++            continue
++        if origin.get("fp_sha") != fp_sha:
++            continue
++        path = origin.get("path")
++        if not isinstance(path, list) or not path:
++            continue
++        try:
++            path_ids = [int(x) for x in path]
++        except (TypeError, ValueError):
++            continue
++        anchor = r["node_id"]
++        if anchor is None:
++            continue
++        arow = store.get_node(int(anchor))
++        if not arow or arow.get("status") != "active":
++            continue
++        out.append({
++            "score": 1.0,
++            "time": float(r["decided_at"] or 0.0),
++            "id": int(r["id"]),
++            "path": path_ids,
++            "source": "approved_draft",
++            "source_run_id": origin.get("run_id"),
++            "source_task_card_id": origin.get("task_card_id"),
++            "source_draft_id": int(r["id"]),
++            "source_node_id": int(anchor),
++            "need_confirm": bool(origin.get("need_confirm")),
++        })
++    return out
++
++
++def _s1_select(store, reuse: dict, fp_sha=None) -> dict:
++    """入口 S1：来源 A 与来源 B 候选合并去重后统一选序。
++
++    选序：score 降序 → 时间降序（A 用 runs.created_at，B 用 drafts.decided_at）
++    → id 降序（A 用 run_id，B 用 draft.id）。取第一条合格候选；没有就回原路径。
++    """
++    pool = []
++    seen = set()
++    for c in _s1_candidates_a(store, reuse) + _s1_candidates_b(store, fp_sha):
++        key = (tuple(c["path"]), c["source"], c["id"])
++        if key in seen:
++            continue
++        seen.add(key)
++        pool.append(c)
++    if not pool:
++        return _s1_fallback(store, "no_candidate", {})
++    pool.sort(key=lambda c: (-c["score"], -c["time"], -c["id"]))
++    rejected = []
++    for c in pool:
++        if len(c["path"]) != 1:
++            rejected.append("multi_node_unsupported")
++            continue
++        ok, why = _s1_node_ok(store, c["path"][0])
++        if not ok:
++            rejected.append(why)
++            continue
++        return {
++            "adopted": True,
++            "path": c["path"],
++            "source": c["source"],
++            "source_run_id": c["source_run_id"],
++            "source_task_card_id": c["source_task_card_id"],
++            "source_draft_id": c["source_draft_id"],
++            "source_node_id": c["source_node_id"],
++            "need_confirm": c["need_confirm"],
++            "score": c["score"],
++        }
++    reason = rejected[0] if rejected else "no_candidate"
++    return _s1_fallback(store, reason, {"rejected": rejected})
++
++
+ def _seam_before_run(store, node_id: int, query: str, *,
+                      learning_write: bool = True) -> dict:
+     """任务开始的唯一接缝：四开关全关时直接跳过，不写一行；
+-    ④/⑤ 任一开才建卡挂指纹（attach 不依赖④开关），只查候选/折叠计划，不改路由。"""
++    ④/⑤ 任一开才建卡挂指纹（attach 不依赖④开关），只查候选/折叠计划，不改路由。
++
++    总开关开时，入口 S1 在 reuse 候选里按冻结选序挑一个单节点 safe_read_file 路径，
++    写进 out["auto_adopt"]，由 read_task 按它真执行；否则回原路径。
++    """
+     out = {"reuse": None, "compress": None, "errors": []}
+     flags = _seam_on(store)
+     out["flags"] = flags
+     if not (flags[SWITCH_PATH_REUSE] or flags[SWITCH_PATH_COMPRESS]):
+         out["skipped"] = "switches_off"
+         return out
+-    if not learning_write:
++    if not effective_learning_write(store, learning_write):
+         out["skipped"] = "learning_write_off"
+         return out
+     try:
+@@ -197,6 +369,13 @@ def _seam_before_run(store, node_id: int, query: str, *,
+             return out
+         if flags[SWITCH_PATH_REUSE]:
+             out["reuse"] = store.find_similar_paths(task_card_id=card_id)
++        if auto_learn_on(store):
++            try:
++                adopt = _s1_select(store, out.get("reuse") or {}, made.get("fp_sha"))
++            except Exception as exc:
++                adopt = _s1_fallback(store, "select_error",
++                                     {"error": type(exc).__name__})
++            out["auto_adopt"] = adopt
+         if flags[SWITCH_PATH_COMPRESS]:
+             out["compress"] = store.find_shortcut_candidates(task_card_id=card_id)
+     except Exception as exc:
+@@ -204,6 +383,47 @@ def _seam_before_run(store, node_id: int, query: str, *,
+     return out
+ 
+ 
++def _s1_attach_source(store, adopt: dict, run_id: int) -> None:
++    """把 auto_adopt 的来源补全（source_draft_id / source_node_id）并记 adopted 事件。"""
++    if not adopt.get("adopted"):
++        return
++    nid = adopt["path"][0]
++    src_run = adopt.get("source_run_id")
++    draft_id = adopt.get("source_draft_id")
++    anchor = adopt.get("source_node_id")
++    if draft_id is None and adopt.get("source") == "find_similar_paths":
++        try:
++            rows = store.conn.execute(
++                "SELECT id, node_id, origin FROM drafts WHERE status='approved'"
++                " ORDER BY id").fetchall()
++            for r in rows:
++                try:
++                    origin = json.loads(r["origin"] or "{}")
++                except (ValueError, TypeError):
++                    continue
++                if not isinstance(origin, dict):
++                    continue
++                if origin.get("run_id") == src_run and origin.get("path") == adopt["path"]:
++                    draft_id = int(r["id"])
++                    anchor = r["node_id"]
++                    break
++        except Exception:
++            pass
++    adopt["source_draft_id"] = draft_id
++    adopt["source_node_id"] = anchor
++    try:
++        store.add_event(run_id, nid, "auto_learn_adopted", "shadow", 0.0,
++                        json.dumps({"v": 1, "path": adopt["path"],
++                                    "source": adopt.get("source"),
++                                    "source_run_id": src_run,
++                                    "source_draft_id": draft_id,
++                                    "source_node_id": anchor,
++                                    "need_confirm": adopt.get("need_confirm")},
++                                   ensure_ascii=False, sort_keys=True))
++    except Exception:
++        pass
++
++
+ def _settle_run(store, run_id: int, ok: bool, detail: str, *,
+                 node_id: Optional[int] = None,
+                 call_id: Optional[int] = None,
+@@ -226,7 +446,7 @@ def _settle_run(store, run_id: int, ok: bool, detail: str, *,
+         res = {"changed": False, "outcome": run.get("outcome"),
+                "verified_by": run.get("verified_by")}
+     if feedback:
+-        if learning_write:
++        if effective_learning_write(store, learning_write):
+             fed = _auto_feedback(store, run_id, ok, detail)
+             if isinstance(res, dict) and fed is not None:
+                 res = dict(res)
+@@ -325,9 +545,12 @@ def read_task(store, target: Path, *, node_id: int,
+ 
+     before = _seam_before_run(store, node_id, f"只读任务：{target.name}",
+                               learning_write=learning_write)
++    adopt = before.get("auto_adopt") if isinstance(before.get("auto_adopt"), dict) else {}
++    exec_path = adopt["path"] if adopt.get("adopted") is True else [node_id]
++    exec_node = exec_path[0] if adopt.get("adopted") is True else node_id
+     run_id = store.log_run(
+         query=f"只读任务：{target.name}",
+-        path=[node_id],
++        path=list(exec_path),
+         scores=[],
+         candidates=0,
+         epsilon=0.0,
+@@ -338,8 +561,10 @@ def read_task(store, target: Path, *, node_id: int,
+             store.link_task_card_run(before["task_card_id"], run_id)
+         except Exception as exc:
+             before["errors"].append("link:" + type(exc).__name__)
++    if adopt.get("adopted") is True:
++        _s1_attach_source(store, adopt, run_id)
+     call_id = store.log_tool_call(
+-        run_id, node_id, TOOL_NAME, False,
++        run_id, exec_path[0], TOOL_NAME, False,
+         f"待执行：读取 {target}", status="pending")
+     store.start_tool_call(call_id)
+     started = time.monotonic()
+@@ -351,7 +576,7 @@ def read_task(store, target: Path, *, node_id: int,
+     except TaskRejected as exc:
+         detail = f"读取失败：{exc}"
+         settled = store.settle_tool_call(call_id, 0, detail)
+-        _settle_run(store, run_id, False, settled["detail"], node_id=node_id,
++        _settle_run(store, run_id, False, settled["detail"], node_id=exec_node,
+                     call_id=call_id, learning_write=learning_write,
+                     duration_ms=int((time.monotonic() - started) * 1000))
+         return {**base, "ok": 0, "detail": settled["detail"],
+@@ -359,7 +584,7 @@ def read_task(store, target: Path, *, node_id: int,
+     except OSError as exc:
+         detail = f"读取失败：{_describe_os_error(exc, target)}"
+         settled = store.settle_tool_call(call_id, 0, detail)
+-        _settle_run(store, run_id, False, settled["detail"], node_id=node_id,
++        _settle_run(store, run_id, False, settled["detail"], node_id=exec_node,
+                     call_id=call_id, learning_write=learning_write,
+                     duration_ms=int((time.monotonic() - started) * 1000))
+         return {**base, "ok": 0, "detail": settled["detail"],
+@@ -369,7 +594,7 @@ def read_task(store, target: Path, *, node_id: int,
+     detail = (f"读取成功：{target.name} {facts['bytes']} 字节 "
+               f"{facts['lines']} 行 sha256={digest}")
+     settled = store.settle_tool_call(call_id, 1, detail)
+-    seam = _settle_run(store, run_id, True, settled["detail"], node_id=node_id,
++    seam = _settle_run(store, run_id, True, settled["detail"], node_id=exec_node,
+                        call_id=call_id, learning_write=learning_write,
+                        duration_ms=int((time.monotonic() - started) * 1000))
+     return {**base, "ok": 1, "detail": settled["detail"],
+@@ -391,17 +616,21 @@ def read_task_request(store, raw_target: str, roots: Iterable[os.PathLike | str]
+     before = _seam_before_run(
+         store, node_id, f"只读任务请求：{Path(raw_target).name or raw_target}",
+         learning_write=learning_write)
++    adopt = before.get("auto_adopt") if isinstance(before.get("auto_adopt"), dict) else {}
++    exec_path = adopt["path"] if adopt.get("adopted") is True else [node_id]
+     run_id = store.log_run(
+         query=f"只读任务请求：{Path(raw_target).name or raw_target}",
+-        path=[node_id], scores=[], candidates=0, epsilon=0.0, cold=1,
++        path=list(exec_path), scores=[], candidates=0, epsilon=0.0, cold=1,
+     )
+     if before.get("task_card_id"):
+         try:
+             store.link_task_card_run(before["task_card_id"], run_id)
+         except Exception as exc:
+             before["errors"].append("link:" + type(exc).__name__)
++    if adopt.get("adopted") is True:
++        _s1_attach_source(store, adopt, run_id)
+     call_id = store.log_tool_call(
+-        run_id, node_id, TOOL_NAME, False,
++        run_id, exec_path[0], TOOL_NAME, False,
+         f"待执行：读取请求 {raw_target}", status="pending")
+     base = {"run_id": run_id, "call_id": call_id, "node_id": node_id,
+             "target": str(raw_target), "before": before}

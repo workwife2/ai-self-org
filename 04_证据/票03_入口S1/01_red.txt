@@ -1,0 +1,14 @@
+FAIL T1 来源 B：before.auto_adopt.adopted=true 且 path==origin.path([ids[1]]) | adopt={}
+FAIL T2 runs.path == P（不是 [node_id]），且 tool_calls.node_id 逐条等于 P | runs.path=[1] calls=[1]
+FAIL T3 run_steps 的 node_ids 顺序覆盖 P（len(P) 条） | steps=[[1]]
+FAIL T4 auto_adopt 来源四项齐全：source_draft_id/source_node_id/source_run_id/path | adopt={} draft=1 anchor=7
+FAIL T5 事件 auto_learn_adopted 存在且带 path/source/source_draft_id/source_node_id | events=0
+PASS T6 无任何已验证经验 → auto_adopt.adopted=false，回原路径 [node_id] | adopt={} path=[1]
+PASS T7 不同指纹（经验是 other.txt，任务是 sample.txt）→ 不采用，回原路径 | adopt={} path=[1]
+FAIL T8 多节点路径（len(P)=2）→ 本轮不支持，回原路径且记 auto_learn_fallback(multi_node_unsupported) | adopt={} reasons=[]
+PASS T9 节点工具不是 safe_read_file → 不采用，回原路径 | adopt={} path=[1]
+PASS T10 经验节点非 active → 不采用，回原路径 | adopt={} path=[1]
+FAIL T11 need_confirm 字段透传进 auto_adopt（bool），且 adopted 仍为 true、路径仍为 P | adopt={}
+PASS T12 入口查询抛异常 → 任务仍成功、回原路径 [node_id]、adopted=false | adopt={} path=[1]
+PASS T13 总开关关 → auto_adopt 不存在或 adopted=false，runs.path == [node_id] | adopt={} path=[1]
+通过 6 项 / 失败 7 项

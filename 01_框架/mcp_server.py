@@ -20,6 +20,7 @@ if str(HERE) not in sys.path:
 import pheromone_engine as pe
 import task_runner as tr
 from switch_gate import SWITCH_KEYS, switch_on
+from auto_learn import auto_learn_on, effective_learning_write
 
 try:
     from mcp.server.mcpserver import MCPServer
@@ -70,19 +71,22 @@ def _shadow_write_gate(db_path: Path, allow_learning_write: bool) -> dict[str, A
     finally:
         conn.close()
     values = {str(r["k"]): r["v"] for r in rows}
+    auto_on = switch_on(values.get("auto_learn_enabled", 0.0))
     switches = {}
     for key in SWITCH_KEYS:
         raw = values.get(key)
         if raw is None:
             raw = pe.DEFAULT_PARAMS.get(key, 0.0)
-        switches[key] = switch_on(raw)
+        switches[key] = switch_on(raw) or auto_on
     any_on = any(switches.values())
+    learning_write = bool(allow_learning_write) or auto_on
     return {
         "switches": switches,
         "any_switch_on": any_on,
-        "learning_write": bool(allow_learning_write),
-        "allowed": bool(allow_learning_write),
-        "blocked": bool(any_on and not allow_learning_write),
+        "auto_learn_enabled": auto_on,
+        "learning_write": learning_write,
+        "allowed": learning_write,
+        "blocked": bool(any_on and not learning_write),
     }
 
 
@@ -285,11 +289,11 @@ def create_server(db_path: Path, *, allow_context_read: bool = False,
                             used_ids: list[int] | None = None,
                             duration_ms: int | None = None,
                             corrections: int | None = None) -> dict[str, Any]:
-        if not allow_learning_write:
-            _fail("PERMISSION_DENIED",
-                  "服务未启用学习写入权限（--allow-learning-write）")
         st = store()
         try:
+            if not effective_learning_write(st, allow_learning_write):
+                _fail("PERMISSION_DENIED",
+                      "服务未启用学习写入权限（--allow-learning-write）")
             try:
                 return pe.Engine(st, seed=seed).record_task_outcome(
                     run_id, outcome, verified_by, evidence=evidence,
@@ -324,7 +328,7 @@ def create_server(db_path: Path, *, allow_context_read: bool = False,
             try:
                 result = tr.read_task_request(
                     st, str(raw), [root], node_id=node_id, max_bytes=max_bytes,
-                    learning_write=allow_learning_write)
+                    learning_write=effective_learning_write(st, allow_learning_write))
             except tr.TaskRejected as exc:
                 _fail("TASK_REJECTED", str(exc))
             return result
@@ -379,6 +383,7 @@ def create_server(db_path: Path, *, allow_context_read: bool = False,
     )
     def health() -> dict[str, Any]:
         info = _read_only_health(db_path)
+        gate = _shadow_write_gate(db_path, allow_learning_write)
         return {
             **info,
             "workspace": str(db_path.parent),
@@ -386,7 +391,8 @@ def create_server(db_path: Path, *, allow_context_read: bool = False,
                 "context_read": allow_context_read,
                 "feedback": allow_feedback,
                 "file_read": allow_file_read,
-                "learning_write": allow_learning_write,
+                "learning_write": gate["learning_write"],
+                "auto_learn": gate["auto_learn_enabled"],
                 "default_profile": "metadata_and_audit_only",
             },
             "tool_statuses": list(pe.TOOL_STATUSES),

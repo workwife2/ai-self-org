@@ -1,0 +1,20 @@
+PASS A1 第 1 次同类任务后 drafts 出现 1 条 origin.kind=auto_path_v1 候选（status=candidate） | drafts=[[1, "candidate", {"v": 1, "kind": "auto_path_v1", "fp_sha": "6f183526dcb2841bca6612689e8bc7a6d659c42979f699e35f57457dc9c38c6e", "path": [1], "run_id": 1, "step_id": 1, "task_card_id": 1, "evidence": "run_step:1", "cost_ms": null, "verified_by": "tool", "proposed_by": "auto_learn", "actor": "auto_learn"}]]
+PASS A2 候选 origin.path == [ids[0]]（本次 run_steps 展开），fp_sha 非空，run_id/step_id/task_card_id 齐全 | origin={"v": 1, "kind": "auto_path_v1", "fp_sha": "6f183526dcb2841bca6612689e8bc7a6d659c42979f699e35f57457dc9c38c6e", "path": [1], "run_id": 1, "step_id": 1, "task_card_id": 1, "evidence": "run_step:1", "cost_ms": null, "verified_by": "tool", "proposed_by": "auto_learn", "actor": "auto_learn"}
+PASS A3 候选字段齐全：tool=safe_read_file、title/trigger/body 非空、proposed_by=auto_learn | draft={"title": "只读任务：sample.txt", "trigger": "只读任务：sample.txt", "body": "读取成功：sample.txt 31 字节 2 行 sha256=0496a7e9f33b", "tool": "safe_read_file"}
+PASS A4 首票：candidate_support 事件 1 条，validation=success、evidence 非空、verified_by=tool | supports=[{"actor": "auto_learn", "cost": null, "draft_id": 1, "evidence": "run_step:1", "proposed_by": "auto_learn", "run_id": 1, "step_id": 1, "v": 1, "validation": "success", "verified_by": "tool"}]
+PASS A5 只有 1 票不转正：无 auto_learn_promoted 事件、drafts.node_id 为空、无新节点 | promoted=0 node_id=None nodes=6
+PASS B1 两张不同任务卡（不同 run）后，同一条候选（仍 1 条）自动转正：status=approved、node_id 非空 | drafts=[[1, "approved", 7]] cards={1, 2}
+PASS B2 转正按现有规则建新节点：nodes 行数 6→7，新节点 active、tool=safe_read_file | node={"id": 7, "status": "active", "tool": "safe_read_file"} nodes=7
+PASS B3 写 auto_learn_promoted 事件 1 条：draft_id/node_id/run_ids(2)/task_card_ids(2)/supports=2/fp_sha/path/reused_node=false | prom=[{"v": 1, "draft_id": 1, "node_id": 7, "run_ids": [1, 2], "task_card_ids": [1, 2], "supports": 2, "fp_sha": "6f183526dcb2841bca6612689e8bc7a6d659c42979f699e35f57457dc9c38c6e", "path": [1], "reused_node": false}]
+PASS B4 两张卡各 1 票：candidate_support 共 2 条，run_id 不同 | supports=[{"actor": "auto_learn", "cost": null, "draft_id": 1, "evidence": "run_step:1", "proposed_by": "auto_learn", "run_id": 1, "step_id": 1, "v": 1, "validation": "success", "verified_by": "tool"}, {"actor": "auto_learn", "cost": null, "draft_id": 1, "evidence": "run_step:2", "proposed_by": "auto_learn", "run_id": 2, "step_id": 2, "v": 1, "validation": "success", "verified_by": "tool"}]
+PASS B5 成功回写事件 auto_learn_sample 存在（带 task_card_id/run_id/draft_id/node_id/supports/evidence） | samples=[{"v": 1, "task_card_id": 1, "run_id": 1, "draft_id": 1, "node_id": null, "supports": 1, "evidence": "run_step:1", "fp_sha": "6f183526dcb2841bca6612689e8bc7a6d659c42979f699e35f57457dc9c38c6e", "path": [1]}, {"v": 1, "task_card_id": 2, "run_id": 2, "draft_id": 1, "node_id": 7, "supports": 2, "evidence": "run_step:2", "fp_sha": "6f183526dcb2841bca6612689e8bc7a6d659c42979f699e35f57457dc9c38c6e", "path": [1]}]
+PASS C0 夹具：两次 run 挂同一张 task_card、run_id 不同 | card=1 runs=[1, 2]
+PASS C1 同 task_card 第 2 次成功不补票：candidate_support 仍 1 条，status 仍 candidate，无新节点 | supports=1 status=candidate nodes=6
+PASS C2 同 task_card 不转正：无 auto_learn_promoted 事件 | promoted=0
+PASS D1 总开关关：任务成功但 drafts 无 auto_path_v1 候选、无 candidate_support、无 auto_learn_promoted | drafts=0 supports=0 promoted=0
+PASS E1 任务失败（非 UTF-8）：ok=0，drafts 无 auto_path_v1 候选、无 candidate_support、无 promoted | ok=0 drafts=0 supports=0
+PASS F1 不同文件（不同 fp_sha）→ 两条独立候选，各 1 票，互不加票，均未转正 | drafts=[[1, "candidate", "6f183526", 1], [2, "candidate", "ed1fe3e3", 1]]
+PASS E2 降级基线后的新任务卡补 1 票：candidate_support 2 条，status 仍 candidate（旧票不计、新票只 1 张卡） | supports=2 status=candidate promoted=0
+PASS G1 同 fp_sha 不同 path → 两条独立候选（path=[ids[0]] 与 [ids[1]]），各 1 票，互不加票 | drafts=[[1, [1], 1], [2, [2], 1]]
+PASS G3 重复节点路径原样保留：step_index 展开 node_ids 得 [ids[1], ids[0], ids[1]]，不去重不重排 | paths=[[2, 1, 2]]
+通过 19 项 / 失败 0 项

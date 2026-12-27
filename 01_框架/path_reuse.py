@@ -8,6 +8,7 @@ import time
 import unicodedata
 
 from switch_gate import SWITCH_PATH_REUSE, switch_on
+from auto_learn import effective_on
 
 SPEC_VERSION = "route_reuse_v1"
 ROUTE_REUSE_WEAK_FLOOR = 0.30
@@ -395,7 +396,7 @@ def _judge_pair(qfp, cfp, threshold) -> dict:
 
 class PathReuseMixin:
     def _rr_on(self) -> bool:
-        return switch_on(self.get_param(ROUTE_REUSE_SWITCH_KEY))
+        return effective_on(self, ROUTE_REUSE_SWITCH_KEY)
 
     def _rr_event(self, kind, detail) -> dict:
         payload = {"v": 1, "spec_version": SPEC_VERSION}

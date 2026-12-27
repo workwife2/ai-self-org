@@ -1,0 +1,25 @@
+PASS A1 第 1 次同类任务成功 → 自动出现 auto_path_v1 候选（status=candidate、origin.path 非空、1 票） | ok=1 drafts=1 path=[1] supports=2
+PASS A2 第 2 次同类任务（另一张任务卡）成功 → 自动转正（approved、nodes 出现 active 新节点、auto_learn_promoted 事件） | status=approved node_id=5 nodes=5 promoted_events=1
+PASS B1 第 3 次同类任务：before.auto_adopt.adopted=true，来源四项齐全（source_run_id / source_draft_id / source_node_id / path） | adopt={"adopted": true, "path": [1], "source": "approved_draft", "source_run_id": 1, "source_task_card_id": 1, "source_draft_id": 1, "source_node_id": 5, "need_confirm": false, "score": 1.0} origin_path=[1] anchor=5
+PASS B2 第 3 次同类任务：runs.path == origin.path，且 tool_calls 的 node_id 逐条等于 origin.path | runs.path=[1] calls=[1] origin=[1]
+PASS B3 第 3 次同类任务：run_steps 的 node_ids 顺序覆盖 origin.path（len(P) 条） | steps=[[1]] origin=[1]
+PASS C1 不匹配（不同文件名 → 不同 fp_sha）→ 回原路径 [node_id] 且不采用 | adopt={"adopted": false, "reason": "no_candidate"} path=[1]
+PASS C2 采用后失败（样本文件被删）→ 该次 auto_adopt 曾指向 origin.path，drafts.status 降回 candidate，node_id 保留非 NULL，nodes 行数不变 | adopt={"adopted": true, "path": [1], "source": "approved_draft", "source_run_id": 1, "source_task_card_id": 1, "source_draft_id": 1, "source_node_id": 5, "need_confirm": false, "score": 1.0} status=candidate node_id=5 anchor=5 nodes=5
+PASS C3 降级事件 auto_learn_demoted 存在，且本次未写 candidate_support（不加票） | demoted=1 supports=2
+PASS C4 降级后只成功 1 次（1 张新卡）→ 仍是 candidate（旧票不算） | status=candidate
+PASS C5 降级后再成功 1 次（第 2 张新卡）→ 复转 approved，node_id 与降级前同一个，nodes 行数不增 | status=approved node_id=5 anchor=5 nodes=5
+PASS E1 真实入口 task_runner.read_task 存在且签名含 store/target/node_id/max_bytes/learning_write | sig=(store, target: 'Path', *, node_id: 'int', max_bytes: 'int' = 1048576, learning_write: 'bool' = True) -> 'dict'
+PASS E2 真实 read_task 返回 run_id / before / ok，且该 run 落进 runs 表 | ok=1 run_id=1
+PASS F1 不带 --allow-learning-write 建 MCP：health.permissions.learning_write=true（总开关开时学习写入等效允许） | err=None perms={"context_read": false, "feedback": false, "file_read": false, "learning_write": true, "auto_learn": true, "default_profile": "metadata_and_audit_only"}
+PASS F2 health.permissions.auto_learn 字段存在且为 true | perms={"context_read": false, "feedback": false, "file_read": false, "learning_write": true, "auto_learn": true, "default_profile": "metadata_and_audit_only"}
+PASS F3 shadow_write_gate.allowed=true、blocked=false、switches 全 true | gate={"switches": {"path_reuse_enabled": true, "node_creation_enabled": true, "path_compress_enabled": true, "attribution_shadow": true}, "any_switch_on": true, "auto_learn_enabled": true, "learning_write": true, "allowed": true, "blocked": false}
+PASS G1 同指纹不同路径 → 两条独立 auto_path_v1 候选，origin.path 分别逐项等于 [n1,n2] 与 [n1,n3] | fp_sha=6f183526dcb2841bca6612689e8bc7a6d659c42979f699e35f57457dc9c38c6e drafts=2 paths=[[1, 2], [1, 3]]
+PASS G1 互不加票：两条候选各 1 票，且各自票的 run_id 只属于自己那条路径 | a=1 b=1
+PASS G2 两张不同任务卡走同一路径 [n] → 落在同一条候选、凑够 2 票、自动转正 approved | drafts=1 status=approved supports=2
+PASS G2 两张不同任务卡走不同路径（不同 fp_sha）→ 各自 1 票、都不转正 | drafts=2 statuses=['candidate', 'candidate']
+PASS G3 底层夹具：list_run_steps 读回 node_ids 序列逐项等于 [[n1],[n2],[n1]] | seq=[[1], [2], [1]]
+PASS G3 底层夹具：出口展开出的 origin.path 必须 == [n1,n2,n1]（不得是 [n1,n2]） | paths=[[1, 2, 1]]
+PASS G4 降级后用「同 fp_sha、不同路径」成功 1 次 → 另建独立候选，该降级 draft 仍是 candidate 且票数不增 | drafts=2 status=candidate supports=2
+PASS G4 再用「同 fp_sha、同 origin.path」成功 2 次（两张不同任务卡）→ 该 draft 复转 approved，node_id 复用同一个 | status=approved node_id=5 anchor=5
+PASS H1 全部 MCP 会话 --db 都在 %TEMP% 下（共 1 次）且默认库 143360 字节 / SHA256 未变、无残留 python 子进程 | bad=[] before=143360 after=143360 leftover=[]
+通过 24 项 / 失败 0 项

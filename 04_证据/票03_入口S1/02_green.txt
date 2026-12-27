@@ -1,0 +1,30 @@
+PASS T1 来源 B：before.auto_adopt.adopted=true 且 path==origin.path([ids[1]])，source=approved_draft | adopt={"adopted": true, "path": [2], "source": "approved_draft", "source_run_id": 1, "source_task_card_id": 1, "source_draft_id": 1, "source_node_id": 2, "need_confirm": false, "score": 1.0}
+PASS T2 runs.path == P（不是 [node_id]），且 tool_calls.node_id 逐条等于 P | runs.path=[2] calls=[2]
+PASS T3 run_steps 的 node_ids 顺序覆盖 P（len(P) 条） | steps=[[2]]
+PASS T4 auto_adopt 来源四项齐全：source_draft_id/source_node_id/source_run_id/path | adopt={"adopted": true, "path": [2], "source": "approved_draft", "source_run_id": 1, "source_task_card_id": 1, "source_draft_id": 1, "source_node_id": 2, "need_confirm": false, "score": 1.0} draft=1 anchor=2
+PASS T5 事件 auto_learn_adopted 存在且带 path/source/source_draft_id/source_node_id | events=1
+PASS T1a 来源 A：有普通 run 候选 → adopted=true，path==[ids[1]]，runs.path==[ids[1]]，source=find_similar_paths | adopt={"adopted": true, "path": [2], "source": "find_similar_paths", "source_run_id": 1, "source_task_card_id": 1, "source_draft_id": 1, "source_node_id": 2, "need_confirm": false, "score": 1.0} path=[2]
+PASS T1b 来源 A 的 source 必须是 find_similar_paths（不能用 approved_draft 冒充来源 B） | source=find_similar_paths
+PASS T1c 来源 A 的 source_run_id 是那条普通 run 的 id | source_run_id=1 run_id=1
+PASS T6 无任何已验证经验 → auto_adopt.adopted=false，回原路径 [node_id] | adopt={"adopted": false, "reason": "no_candidate"} path=[1]
+PASS T7 不同指纹（经验是 other.txt，任务是 sample.txt）→ 不采用，回原路径 | adopt={"adopted": false, "reason": "no_candidate"} path=[1]
+PASS T8 多节点路径（len(P)=2）→ 本轮不支持，回原路径且记 auto_learn_fallback(multi_node_unsupported) | adopt={"adopted": false, "reason": "multi_node_unsupported", "rejected": ["multi_node_unsupported", "multi_node_unsupported"]} reasons=['multi_node_unsupported'] dbg={"spec_version": "route_reuse_v1", "query": {"task_card_id": 2, "fp_sha": null}, "candidates": [], "refused": [], "fallback": "route", "notes": []}
+PASS T9 节点工具不是 safe_read_file → 不采用，回原路径 | adopt={"adopted": false, "reason": "tool_unsupported", "rejected": ["tool_unsupported"]} path=[1]
+PASS T10 经验节点非 active → 不采用，回原路径 | adopt={"adopted": false, "reason": "no_candidate"} path=[1]
+PASS T11 候选真实为 need_confirm=true（_judge_pair 非 exact 分支） | level=structural need_confirm=True
+PASS T11 auto_adopt.need_confirm is True，adopted=true，仍按 P 执行（runs.path/tool_calls） | adopt={"adopted": true, "path": [2], "source": "find_similar_paths", "source_run_id": 1, "source_task_card_id": 1, "source_draft_id": 1, "source_node_id": 2, "need_confirm": true, "score": 0.942857} path=[2] calls=[2]
+PASS T12 入口查询抛异常 → 任务仍成功、回原路径 [node_id]、adopted=false | adopt={} path=[1]
+PASS T13 总开关关 → auto_adopt 不存在或 adopted=false，runs.path == [node_id] | adopt={} path=[1]
+PASS T14 来源 B 独立：find_similar_paths 无候选（candidates 为空），仍从 approved auto_path 草稿采用 | adopt={"adopted": true, "path": [2], "source": "approved_draft", "source_run_id": 1, "source_task_card_id": 1, "source_draft_id": 1, "source_node_id": 2, "need_confirm": false, "score": 1.0} cands=[]
+PASS T15 来源 B 草稿未批准（status=pending）→ 不采用，回原路径 [node_id] | adopt={"adopted": false, "reason": "no_candidate"} path=[1]
+PASS T16 旧 path_reuse_enabled 开、总开关关 → auto_adopt 不启用（adopted 非 true），runs.path == [node_id] | adopt={} path=[1]
+PASS T17 旧开关开、总开关关 → 仍只做建议（reuse 候选仍在，但不改执行） | cands=[{"level": "exact", "score": 1.0, "need_confirm": false, "run_id": 1, "task_card_id": 1, "outcome": "success", "verified_by": "fact", "recommended_path": [2], "actual_trace": [{"step_index": 1, "node_ids": [2], "validation": "success"}], "path_vs_trace_diff": {"in_path_not_in_trace": [], "in_trace_not_in_path": []}, "diff": {"goal": "same", "objects": "same", "env": "same", "inputs": "same", "outp
+PASS T18 同分同指纹：按 runs.created_at 更晚的（r1, ids[1]）选，不是按 run_id 更大的 r2 | adopt={"adopted": true, "path": [2], "source": "find_similar_paths", "source_run_id": 1, "source_task_card_id": 1, "source_draft_id": 1, "source_node_id": 2, "need_confirm": false, "score": 1.0} r1=1 r2=2
+PASS T19 来源 B 选序：decided_at 更晚的草稿（d2）被选 | adopt={"adopted": true, "path": [2], "source": "approved_draft", "source_run_id": 2, "source_task_card_id": 2, "source_draft_id": 2, "source_node_id": 2, "need_confirm": false, "score": 1.0} d1=1 d2=2
+PASS T11b 来源 B 多节点草稿不被静默跳过：回 fallback reason=multi_node_unsupported，回原路径 [node_id] | adopt={"adopted": false, "reason": "multi_node_unsupported", "rejected": ["multi_node_unsupported"]} cands=[]
+PASS T11b auto_learn_fallback 事件带 reason=multi_node_unsupported | events=[{"reason": "multi_node_unsupported", "rejected": ["multi_node_unsupported"], "v": 1}]
+PASS T20 跨来源 score 不同：A(0.705882) 与 B(1.0) 同池，B 胜（source=approved_draft, path=[ids[2]]） | adopt={"adopted": true, "path": [3], "source": "approved_draft", "source_run_id": 2, "source_task_card_id": 2, "source_draft_id": 2, "source_node_id": 3, "need_confirm": false, "score": 1.0} cands=1
+PASS T21 跨来源 score 相同（0.705882 对 0.705882）：按各自时间字段，A 的 runs.created_at 更晚 → A 胜 | adopt={"adopted": true, "path": [2], "source": "find_similar_paths", "source_run_id": 1, "source_task_card_id": 1, "source_draft_id": 1, "source_node_id": 2, "need_confirm": true, "score": 0.942857} ra=1 db=2
+PASS T22 跨来源 score 相同、时间相同 → 按 id 降序：B 的 draft.id 更大 → B 胜 | adopt={"adopted": true, "path": [3], "source": "approved_draft", "source_run_id": 2, "source_task_card_id": 2, "source_draft_id": 2, "source_node_id": 3, "need_confirm": false, "score": 1.0} ra=1 db=2
+PASS T23 跨来源 score 相同：B 的 drafts.decided_at 更晚 → B 胜（不因 A 优先/run_id 更大而选 A） | adopt={"adopted": true, "path": [3], "source": "approved_draft", "source_run_id": 2, "source_task_card_id": 2, "source_draft_id": 2, "source_node_id": 3, "need_confirm": false, "score": 1.0} ra=1 db=2
+通过 29 项 / 失败 0 项

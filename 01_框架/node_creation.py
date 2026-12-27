@@ -12,6 +12,7 @@ import time
 
 from attribution_ledger import SCOPE_SHADOW, ATTRIBUTION_POLICY, _attr_validate_evidence
 from switch_gate import SWITCH_NODE_CREATION, switch_on
+from auto_learn import effective_on
 
 DAY14 = 14 * 86400
 LOW_EFF_POLICY = "low_efficiency_v1"
@@ -72,7 +73,7 @@ class NodeCreationMixin:
         return _key(self.path)
 
     def _nc_on(self) -> bool:
-        return switch_on(self.get_param(SWITCH_KEY))
+        return effective_on(self, SWITCH_KEY)
 
     def _nc_blocked(self) -> dict:
         self.add_event(None, None, "node_creation_blocked", SHADOW, 0.0,

@@ -31,6 +31,7 @@ from attribution_ledger import (SCOPE_SHADOW, RUN_VERIFIED_BY, RUN_STEP_VALIDATI
                                 ATTRIBUTION_POLICY, ATTRIBUTION_STATES)
 from node_creation import NodeCreationMixin, register_app_token
 from path_compress import PathCompressMixin
+from auto_learn import AutoLearnMixin
 from path_reuse import (PathReuseMixin, SPEC_VERSION, ROUTE_REUSE_WEAK_FLOOR,
                         ROUTE_REUSE_TEXT_HINT_KEY, ROUTE_REUSE_SWITCH_KEY,
                         REUSE_KINDS, READ_ONLY_ACTIONS_V1)
@@ -303,7 +304,7 @@ def fit_event_detail(detail, limit: int = 400) -> str:
     return text[:limit]
 
 
-class Store(PathReuseMixin, NodeCreationMixin, PathCompressMixin):
+class Store(PathReuseMixin, NodeCreationMixin, PathCompressMixin, AutoLearnMixin):
     """SQLite 持久层：节点、边、运行记录、工具调用、超参。"""
 
     def __init__(self, path: os.PathLike | str = DB_PATH):
@@ -2630,6 +2631,22 @@ def cmd_settle(args) -> int:
     return 0
 
 
+def cmd_auto_learn(args) -> int:
+    if bool(args.on) == bool(args.off):
+        print("auto-learn 需要且只能给一个：--on 或 --off", file=sys.stderr)
+        return 2
+    db = Path(args.db)
+    if not db.exists():
+        raise DBError(db, "库不存在")
+    store = Store(args.db)
+    try:
+        res = store.set_auto_learn(bool(args.on))
+    finally:
+        store.close()
+    print("auto_learn_enabled=%s" % ("on" if res["auto_learn_enabled"] else "off"))
+    return 0
+
+
 def cmd_task(args) -> int:
     """真实业务入口：只读任务走完整状态机。
 
@@ -3271,6 +3288,11 @@ def build_parser() -> argparse.ArgumentParser:
     eg.add_argument("--run", type=int, default=None)
     eg.add_argument("--scope", default="", choices=["", *SCOPES])
     eg.set_defaults(func=cmd_events)
+
+    al = sub.add_parser("auto-learn", help="自动学习总开关（只写 params.auto_learn_enabled）")
+    al.add_argument("--on", action="store_true", help="打开总开关")
+    al.add_argument("--off", action="store_true", help="关闭总开关")
+    al.set_defaults(func=cmd_auto_learn)
     return ap
 
 

@@ -6,6 +6,7 @@ import json
 import attribution_ledger
 from path_reuse import READ_ONLY_ACTIONS_V1, SHADOW, _dumps, _norm_text, _parse_fp
 from switch_gate import SWITCH_PATH_COMPRESS, switch_on
+from auto_learn import effective_on
 
 SPEC_VERSION = "route_compress_v1"
 COMPRESS_SWITCH_KEY = SWITCH_PATH_COMPRESS
@@ -62,7 +63,7 @@ def _c_redlines_missing(raw) -> bool:
 
 class PathCompressMixin:
     def _rc_on(self) -> bool:
-        return switch_on(self.get_param(COMPRESS_SWITCH_KEY))
+        return effective_on(self, COMPRESS_SWITCH_KEY)
 
     def set_path_compress(self, enabled: bool) -> dict:
         if not isinstance(enabled, bool):

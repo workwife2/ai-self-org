@@ -1,0 +1,19 @@
+FAIL A1 第 1 次同类任务后 drafts 出现 1 条 origin.kind=auto_path_v1 候选（status=candidate） | drafts=[]
+FAIL A2 候选 origin.path == [ids[0]]（本次 run_steps 展开），fp_sha 非空，run_id/step_id/task_card_id 齐全 | origin={}
+FAIL A3 候选字段齐全：tool=safe_read_file、title/trigger/body 非空、proposed_by=auto_learn | none
+FAIL A4 首票：candidate_support 事件 1 条，validation=success、evidence 非空、verified_by=tool | supports=[]
+FAIL A5 只有 1 票不转正：无 auto_learn_promoted 事件、drafts.node_id 为空、无新节点 | promoted=0 node_id=None nodes=6
+FAIL B1 两张不同任务卡（不同 run）后，同一条候选（仍 1 条）自动转正：status=approved、node_id 非空 | drafts=[] cards={1, 2}
+FAIL B2 转正按现有规则建新节点：nodes 行数 6→7，新节点 active、tool=safe_read_file | node=null nodes=6
+FAIL B3 写 auto_learn_promoted 事件 1 条：draft_id/node_id/run_ids(2)/task_card_ids(2)/supports=2/fp_sha/path/reused_node=false | prom=[]
+FAIL B4 两张卡各 1 票：candidate_support 共 2 条，run_id 不同 | supports=[]
+FAIL B5 成功回写事件 auto_learn_sample 存在（带 task_card_id/run_id/draft_id/node_id/supports/evidence） | samples=[]
+FAIL C1 同 task_card 第 2 次成功不补票：candidate_support 仍 1 条，status 仍 candidate，无新节点 | supports=0 status=None nodes=6
+PASS C2 同 task_card 不转正：无 auto_learn_promoted 事件 | promoted=0
+PASS D1 总开关关：任务成功但 drafts 无 auto_path_v1 候选、无 candidate_support、无 auto_learn_promoted | drafts=0 supports=0 promoted=0
+PASS E1 任务失败（非 UTF-8）：ok=0，drafts 无 auto_path_v1 候选、无 candidate_support、无 promoted | ok=0 drafts=0 supports=0
+FAIL F1 不同文件（不同 fp_sha）→ 两条独立候选，各 1 票，互不加票，均未转正 | drafts=[]
+FAIL E2 前置：第 1 次任务应生成候选 | drafts=0
+FAIL G1 同 fp_sha 不同 path → 两条独立候选（path=[ids[0]] 与 [ids[1]]），各 1 票，互不加票 | drafts=[]
+FAIL G3 重复节点路径原样保留：step_index 展开 node_ids 得 [ids[1], ids[0], ids[1]]，不去重不重排 | paths=[]
+通过 3 项 / 失败 15 项
