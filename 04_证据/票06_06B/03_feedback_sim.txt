@@ -1,0 +1,56 @@
+[PASS] 1 仿真器与生产 record_feedback 等价性通过
+[PASS] 2 信息素逐节点一致
+[PASS] 3 边权逐键一致
+[PASS] 4 逐节点改写次数一致
+[PASS] 5 检索排序一致
+[PASS] 6 检索分数一致
+[PASS] 7 used_ids=[] 时生产语义返回 None（不罚不奖）
+[PASS] 8 used_ids 缺失时返回 None
+[PASS] 9 空采用的 run 一条信息素都不改
+[PASS] 10 未采用的路径节点只减不增
+[PASS] 11 成功 run 的采用节点拿到正增量
+[PASS] 12 partial 的采用节点中位不加不减
+[PASS] 13 failed 的采用节点只罚不奖
+[PASS] 14 位置权重随位置单调递减
+[PASS] 15 同 seed/rep 两次 build_runs 完全一致
+[PASS] 16 每批三档各 10 条、共 30 条
+[PASS] 17 每条 run 路径都含档位节点与搭便车/失败源
+[PASS] 18 to_input 与归因方法无关（同一批输入指纹唯一）
+[PASS] 19 基线 n-learning 三档都停在 tau_init
+[PASS] 20 主判据五项、键名与任务卡第六节逐条对应
+[PASS] 21 判据阈值写死在模块常量里（0.10 门槛 + 2000 次 bootstrap）
+[PASS] 22 evaluate 对干净分离的数据判通过
+[PASS] 23 evaluate 对乱序数据判不通过
+[PASS] 24 基线自己分离时对照校验判失败（实验无效）
+[PASS] 24b 配对 bootstrap：全同批次下界≈真差，零均值波动批次下界<0
+[PASS] 25 error_events 抓到搭便车/失败源/低档正增量
+[PASS] 26 只有负增量时错误强化计数为 0
+[PASS] 27 同输入两次 simulate 逐节点一致
+[PASS] 28 跑仿真不动模块级 random 状态
+[PASS] 29 跑研究不碰干净的样本库
+[PASS] 30 run_study 结构完整、六方法齐全
+[PASS] 31 本套件已登记进 check_all 的 SUITES
+[PASS] 32 EXPECTED 里给本套件写了期望数
+[PASS] 33 混合路径四段、含搭便车与失败源、两个质量节点不同档
+[PASS] 34 搭便车与失败源的位置随机（四个位置都出现过）
+[PASS] 35 结果不由档位一对一决定（高档出现失败、低档出现成功）
+[PASS] 36 冲突样本被如实标记
+[PASS] 37 三世界齐备、主世界在列表里
+[PASS] 38 空世界三档同一结果分布（没有可学的真实差异）
+[PASS] 39 重叠世界有可测区分力但不干净（高档仍会失败、低档仍会成功）
+[PASS] 40 易世界高档成功概率严格高于低档
+[PASS] 41 评价查询与训练查询不相交、且无重复
+[PASS] 42 评价装置指纹与冻结值一致
+[PASS] 43 评价排序只由信息素决定（改信息素就改排序）
+[PASS] 44 不同评价查询给出不同基线排序（破平局是查询相关的对照）
+[PASS] 45 评价集本身不偏向任何一档（基线 top1 高低档率都在 0.2~0.8）
+[PASS] 46b 评价快照带 Top-1 与 Top-5 的三档组成
+[PASS] 46 当前代码 high 档 validation 是 success
+[PASS] 47 变异副本确实把 high 改回 passed
+[PASS] 48 passed 被当场拒绝，不流进 step_segment
+[PASS] 49 一旦 validation=passed，step_segment 整档退化为 used_only（先红证据）
+[PASS] 50 修好之后 high 档 step_segment 不再等价于 used_only
+[PASS] 51 协议哈希与冻结值逐字一致
+[PASS] 52 冻结协议在盘上且 protocol_ok() 为真
+
+通过 54 项 / 失败 0 项

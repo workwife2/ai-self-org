@@ -1,0 +1,10 @@
+PASS | G1 独立子进程 import attribution_ledger 成功且不加载 pheromone_engine | rc=0 loaded=[] err=
+PASS | G2 模块自洽：只引标准库 5 行+叶子模块 switch_gate 1 行、不引引擎/schema 与 DDL、9 私有+6 公开+5 常量齐全 | imports=['from __future__ import annotations', 'from auto_learn import effective_on', 'from switch_gate import SWITCH_ATTRIBUTION_SHADOW, switch_on', 'import json', 'import re', 'import sqlite3', 'import time']
+PASS | G3 engine 已 import attribution_ledger、源码无 def _attr_、9 个旧私有函数不在 engine | left=[]
+PASS | G4 兼容导出：5 常量与 attribution_ledger 同一对象；SCOPES 仍是原 10 项元组 | same=True scopes_ok=True
+PASS | G5 Store 6 方法签名与基线快照逐字一致、__module__ 不变、方法体只转发 attribution_ledger | bad=[] mod_ok=True shell_bad=[]
+PASS | G6 影子默认关：三写接口都回 shadow_off、账本 0 行、事件 0 新增 | out=[{'status': 'shadow_off'}, {'status': 'shadow_off'}, {'status': 'shadow_off'}] ledger=0 events=0->0
+PASS | G7 applied 恒 0；只有 used+success 记 1.0；五条 credit_reason 逐字 | got=[('used', 1.0, 'used_only_v1:used+success', 0), ('used', 0.0, 'used_only_v1:used+partial', 0), ('failed', 0.0, 'used_only_v1:failed', 0), ('unknown', 0.0, 'used_only_v1:unknown', 0), ('unused', 0.0, 'used_only_v1:rider', 0)]
+PASS | G8 三条错误文案逐字并留 rejected 事件；重复回 already；撤销 voided=1 不删行、再撤 already | e1=('ValueError', '需要证据：evidence 不能为空') e2=('ValueError', "policy 只允许 used_only_v1，收到 'x'") e3=('ValueError', 'unknown 只能配 verified_by=none') rej=3 dup={'status': 'already', 'id': 1} un={'status': 'voided', 'id': 1} un2={'status': 'already', 'id': 1}
+PASS | G9 summary 口径：分母不含 unknown、unknown_coverage 另报、作废行不进分子分母 | got={'total_active': 4, 'effect_denominator': 3, 'unknown_rows': 1, 'unknown_coverage': 0.25, 'state_counts': {'used': 2, 'unused': 1, 'failed': 0, 'unknown': 1}, 'voided_rows': 1}
+--- 共 9 项：通过 9，失败 0

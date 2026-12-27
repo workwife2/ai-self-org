@@ -1,0 +1,876 @@
+{
+  "python": "3.12.10",
+  "sqlite": "3.49.1",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "checks": [
+    {
+      "cmd": "pheromone_engine.py check",
+      "exit": 0,
+      "seconds": 0.3,
+      "values": {
+        "schema_version": "13",
+        "integrity_check": "ok",
+        "节点": "无",
+        "边": "0",
+        "运行记录": "0",
+        "工具调用": "0",
+        "其中待外部执行": "0",
+        "已回填": "0",
+        "反馈溯源": "无已反馈运行",
+        "大小": "140.0 KB"
+      },
+      "missing": []
+    },
+    {
+      "cmd": "预注册协议 sha256",
+      "exit": 0,
+      "seconds": 0.0,
+      "values": {
+        "sha256": "a40c6855a00f2f801a7031e63ef338b8bc5885f33a1764910089f6ee0ec8b128",
+        "expected": "a40c6855a00f2f801a7031e63ef338b8bc5885f33a1764910089f6ee0ec8b128"
+      },
+      "missing": []
+    }
+  ],
+  "suites": [
+    {
+      "suite": "test_txn.py",
+      "exit": 0,
+      "pass": 14,
+      "fail": 0,
+      "skipped": 0,
+      "skip_reasons": [],
+      "expected": 14,
+      "seconds": 0.4,
+      "status": "OK",
+      "parsed": true
+    },
+    {
+      "suite": "test_draft.py",
+      "exit": 0,
+      "pass": 19,
+      "fail": 0,
+      "skipped": 0,
+      "skip_reasons": [],
+      "expected": 19,
+      "seconds": 4.66,
+      "status": "OK",
+      "parsed": true
+    },
+    {
+      "suite": "test_regression.py",
+      "exit": 0,
+      "pass": 38,
+      "fail": 0,
+      "skipped": 0,
+      "skip_reasons": [],
+      "expected": 38,
+      "seconds": 11.94,
+      "status": "OK",
+      "parsed": true
+    },
+    {
+      "suite": "test_cli_contract.py",
+      "exit": 0,
+      "pass": 70,
+      "fail": 0,
+      "skipped": 0,
+      "skip_reasons": [],
+      "expected": 70,
+      "seconds": 19.47,
+      "status": "OK",
+      "parsed": true
+    },
+    {
+      "suite": "test_from_pick.py",
+      "exit": 0,
+      "pass": 27,
+      "fail": 0,
+      "skipped": 0,
+      "skip_reasons": [],
+      "expected": 27,
+      "seconds": 3.56,
+      "status": "OK",
+      "parsed": true
+    },
+    {
+      "suite": "test_feedback_contract.py",
+      "exit": 0,
+      "pass": 48,
+      "fail": 0,
+      "skipped": 0,
+      "skip_reasons": [],
+      "expected": 48,
+      "seconds": 3.83,
+      "status": "OK",
+      "parsed": true
+    },
+    {
+      "suite": "test_route_status.py",
+      "exit": 0,
+      "pass": 24,
+      "fail": 0,
+      "skipped": 0,
+      "skip_reasons": [],
+      "expected": 24,
+      "seconds": 0.91,
+      "status": "OK",
+      "parsed": true
+    },
+    {
+      "suite": "test_undo_feedback.py",
+      "exit": 0,
+      "pass": 31,
+      "fail": 0,
+      "skipped": 0,
+      "skip_reasons": [],
+      "expected": 31,
+      "seconds": 2.5,
+      "status": "OK",
+      "parsed": true
+    },
+    {
+      "suite": "test_feedback_auto_contract.py",
+      "exit": 0,
+      "pass": 17,
+      "fail": 0,
+      "skipped": 0,
+      "skip_reasons": [],
+      "expected": 17,
+      "seconds": 0.42,
+      "status": "OK",
+      "parsed": true
+    },
+    {
+      "suite": "test_settle_event_contract.py",
+      "exit": 0,
+      "pass": 18,
+      "fail": 0,
+      "skipped": 0,
+      "skip_reasons": [],
+      "expected": 18,
+      "seconds": 0.46,
+      "status": "OK",
+      "parsed": true
+    },
+    {
+      "suite": "test_autolog_e2e.py",
+      "exit": 0,
+      "pass": 39,
+      "fail": 0,
+      "skipped": 0,
+      "skip_reasons": [],
+      "expected": 39,
+      "seconds": 4.61,
+      "status": "OK",
+      "parsed": true
+    },
+    {
+      "suite": "test_gate_judge.py",
+      "exit": 0,
+      "pass": 29,
+      "fail": 0,
+      "skipped": 0,
+      "skip_reasons": [],
+      "expected": 29,
+      "seconds": 1.69,
+      "status": "OK",
+      "parsed": true
+    },
+    {
+      "suite": "test_real_result_chain.py",
+      "exit": 0,
+      "pass": 17,
+      "fail": 0,
+      "skipped": 0,
+      "skip_reasons": [],
+      "expected": 17,
+      "seconds": 0.55,
+      "status": "OK",
+      "parsed": true
+    },
+    {
+      "suite": "test_task_runner.py",
+      "exit": 0,
+      "pass": 52,
+      "fail": 0,
+      "skipped": 0,
+      "skip_reasons": [],
+      "expected": 52,
+      "seconds": 2.43,
+      "status": "OK",
+      "parsed": true
+    },
+    {
+      "suite": "test_tool_status.py",
+      "exit": 0,
+      "pass": 18,
+      "fail": 0,
+      "skipped": 0,
+      "skip_reasons": [],
+      "expected": 18,
+      "seconds": 0.42,
+      "status": "OK",
+      "parsed": true
+    },
+    {
+      "suite": "test_eval_tasks.py",
+      "exit": 0,
+      "pass": 52,
+      "fail": 0,
+      "skipped": 0,
+      "skip_reasons": [],
+      "expected": 52,
+      "seconds": 0.53,
+      "status": "OK",
+      "parsed": true
+    },
+    {
+      "suite": "test_route_causality.py",
+      "exit": 0,
+      "pass": 22,
+      "fail": 0,
+      "skipped": 0,
+      "skip_reasons": [],
+      "expected": 22,
+      "seconds": 0.5,
+      "status": "OK",
+      "parsed": true
+    },
+    {
+      "suite": "test_run_outcome.py",
+      "exit": 0,
+      "pass": 19,
+      "fail": 0,
+      "skipped": 0,
+      "skip_reasons": [],
+      "expected": 19,
+      "seconds": 0.64,
+      "status": "OK",
+      "parsed": true
+    },
+    {
+      "suite": "test_run_steps.py",
+      "exit": 0,
+      "pass": 24,
+      "fail": 0,
+      "skipped": 0,
+      "skip_reasons": [],
+      "expected": 24,
+      "seconds": 0.68,
+      "status": "OK",
+      "parsed": true
+    },
+    {
+      "suite": "test_gate_hygiene.py",
+      "exit": 0,
+      "pass": 60,
+      "fail": 0,
+      "skipped": 0,
+      "skip_reasons": [],
+      "expected": 60,
+      "seconds": 2.02,
+      "status": "OK",
+      "parsed": true
+    },
+    {
+      "suite": "test_credit_assignment.py",
+      "exit": 0,
+      "pass": 46,
+      "fail": 0,
+      "skipped": 0,
+      "skip_reasons": [],
+      "expected": 46,
+      "seconds": 0.59,
+      "status": "OK",
+      "parsed": true
+    },
+    {
+      "suite": "test_feedback_simulation.py",
+      "exit": 1,
+      "pass": 0,
+      "fail": 0,
+      "skipped": 0,
+      "skip_reasons": [],
+      "expected": 54,
+      "seconds": 0.4,
+      "status": "UNPARSED",
+      "parsed": false
+    },
+    {
+      "suite": "test_production_reachability.py",
+      "exit": 0,
+      "pass": 9,
+      "fail": 0,
+      "skipped": 0,
+      "skip_reasons": [],
+      "expected": 9,
+      "seconds": 0.9,
+      "status": "OK",
+      "parsed": true
+    },
+    {
+      "suite": "test_real_task_capture.py",
+      "exit": 0,
+      "pass": 63,
+      "fail": 0,
+      "skipped": 0,
+      "skip_reasons": [],
+      "expected": 63,
+      "seconds": 19.51,
+      "status": "OK",
+      "parsed": true
+    },
+    {
+      "suite": "test_feedback_mechanism.py",
+      "exit": 0,
+      "pass": 7,
+      "fail": 0,
+      "skipped": 0,
+      "skip_reasons": [],
+      "expected": 7,
+      "seconds": 0.51,
+      "status": "OK",
+      "parsed": true
+    },
+    {
+      "suite": "test_small_candidates.py",
+      "exit": 0,
+      "pass": 20,
+      "fail": 0,
+      "skipped": 0,
+      "skip_reasons": [],
+      "expected": 20,
+      "seconds": 8.8,
+      "status": "OK",
+      "parsed": true
+    },
+    {
+      "suite": "test_selftest_safety.py",
+      "exit": 0,
+      "pass": 38,
+      "fail": 0,
+      "skipped": 0,
+      "skip_reasons": [],
+      "expected": 38,
+      "seconds": 1.26,
+      "status": "OK",
+      "parsed": true
+    },
+    {
+      "suite": "test_pilot_learning_red.py",
+      "exit": 0,
+      "pass": 4,
+      "fail": 0,
+      "skipped": 0,
+      "skip_reasons": [],
+      "expected": 4,
+      "seconds": 0.45,
+      "status": "OK",
+      "parsed": true
+    },
+    {
+      "suite": "test_pilot_learning_green.py",
+      "exit": 0,
+      "pass": 17,
+      "fail": 0,
+      "skipped": 0,
+      "skip_reasons": [],
+      "expected": 17,
+      "seconds": 0.74,
+      "status": "OK",
+      "parsed": true
+    },
+    {
+      "suite": "test_negative_feedback_ui.py",
+      "exit": 0,
+      "pass": 21,
+      "fail": 0,
+      "skipped": 0,
+      "skip_reasons": [],
+      "expected": 21,
+      "seconds": 1.69,
+      "status": "OK",
+      "parsed": true
+    },
+    {
+      "suite": "test_task_card_ledger.py",
+      "exit": 0,
+      "pass": 50,
+      "fail": 0,
+      "skipped": 0,
+      "skip_reasons": [],
+      "expected": 50,
+      "seconds": 1.0,
+      "status": "OK",
+      "parsed": true
+    },
+    {
+      "suite": "test_schema_migrate_contract.py",
+      "exit": 0,
+      "pass": 8,
+      "fail": 0,
+      "skipped": 0,
+      "skip_reasons": [],
+      "expected": 8,
+      "seconds": 0.58,
+      "status": "OK",
+      "parsed": true
+    },
+    {
+      "suite": "test_attribution_ledger.py",
+      "exit": 0,
+      "pass": 33,
+      "fail": 0,
+      "skipped": 0,
+      "skip_reasons": [],
+      "expected": 33,
+      "seconds": 1.05,
+      "status": "OK",
+      "parsed": true
+    },
+    {
+      "suite": "test_attribution_ledger_contract.py",
+      "exit": 1,
+      "pass": 8,
+      "fail": 1,
+      "skipped": 0,
+      "skip_reasons": [],
+      "expected": 9,
+      "seconds": 0.5,
+      "status": "MISMATCH",
+      "parsed": true
+    },
+    {
+      "suite": "test_node_creation.py",
+      "exit": 0,
+      "pass": 49,
+      "fail": 0,
+      "skipped": 0,
+      "skip_reasons": [],
+      "expected": 49,
+      "seconds": 3.2,
+      "status": "OK",
+      "parsed": true
+    },
+    {
+      "suite": "test_path_reuse.py",
+      "exit": 0,
+      "pass": 26,
+      "fail": 0,
+      "skipped": 0,
+      "skip_reasons": [],
+      "expected": 26,
+      "seconds": 0.85,
+      "status": "OK",
+      "parsed": true
+    },
+    {
+      "suite": "test_path_compress.py",
+      "exit": 0,
+      "pass": 36,
+      "fail": 0,
+      "skipped": 0,
+      "skip_reasons": [],
+      "expected": 36,
+      "seconds": 1.58,
+      "status": "OK",
+      "parsed": true
+    },
+    {
+      "suite": "test_hardening_detail.py",
+      "exit": 0,
+      "pass": 9,
+      "fail": 0,
+      "skipped": 0,
+      "skip_reasons": [],
+      "expected": 9,
+      "seconds": 0.45,
+      "status": "OK",
+      "parsed": true
+    },
+    {
+      "suite": "test_hardening_governance.py",
+      "exit": 0,
+      "pass": 4,
+      "fail": 0,
+      "skipped": 0,
+      "skip_reasons": [],
+      "expected": 4,
+      "seconds": 0.59,
+      "status": "OK",
+      "parsed": true
+    },
+    {
+      "suite": "test_hardening_fingerprint.py",
+      "exit": 0,
+      "pass": 6,
+      "fail": 0,
+      "skipped": 0,
+      "skip_reasons": [],
+      "expected": 6,
+      "seconds": 0.41,
+      "status": "OK",
+      "parsed": true
+    },
+    {
+      "suite": "test_hardening_e2e.py",
+      "exit": 0,
+      "pass": 8,
+      "fail": 0,
+      "skipped": 0,
+      "skip_reasons": [],
+      "expected": 8,
+      "seconds": 1.03,
+      "status": "OK",
+      "parsed": true
+    },
+    {
+      "suite": "test_switch_gate.py",
+      "exit": 0,
+      "pass": 17,
+      "fail": 0,
+      "skipped": 0,
+      "skip_reasons": [],
+      "expected": 17,
+      "seconds": 0.86,
+      "status": "OK",
+      "parsed": true
+    },
+    {
+      "suite": "test_6b_switch_matrix.py",
+      "exit": 0,
+      "pass": 26,
+      "fail": 0,
+      "skipped": 0,
+      "skip_reasons": [],
+      "expected": 26,
+      "seconds": 0.65,
+      "status": "OK",
+      "parsed": true
+    },
+    {
+      "suite": "test_6b_confirm_concurrency.py",
+      "exit": 0,
+      "pass": 16,
+      "fail": 0,
+      "skipped": 0,
+      "skip_reasons": [],
+      "expected": 16,
+      "seconds": 1.35,
+      "status": "OK",
+      "parsed": true
+    },
+    {
+      "suite": "test_6b_rollback.py",
+      "exit": 0,
+      "pass": 14,
+      "fail": 0,
+      "skipped": 0,
+      "skip_reasons": [],
+      "expected": 14,
+      "seconds": 0.93,
+      "status": "OK",
+      "parsed": true
+    },
+    {
+      "suite": "test_6b_mcp_session.py",
+      "exit": 1,
+      "pass": 37,
+      "fail": 2,
+      "skipped": 0,
+      "skip_reasons": [],
+      "expected": 39,
+      "seconds": 35.32,
+      "status": "MISMATCH",
+      "parsed": true
+    },
+    {
+      "suite": "test_6b_compress_boundary.py",
+      "exit": 1,
+      "pass": 6,
+      "fail": 1,
+      "skipped": 0,
+      "skip_reasons": [],
+      "expected": 7,
+      "seconds": 0.86,
+      "status": "MISMATCH",
+      "parsed": true
+    },
+    {
+      "suite": "test_6b_growth_baseline.py",
+      "exit": 1,
+      "pass": 8,
+      "fail": 1,
+      "skipped": 0,
+      "skip_reasons": [],
+      "expected": 9,
+      "seconds": 3.27,
+      "status": "MISMATCH",
+      "parsed": true
+    },
+    {
+      "suite": "test_6b_learning_write_gate.py",
+      "exit": 1,
+      "pass": 21,
+      "fail": 1,
+      "skipped": 0,
+      "skip_reasons": [],
+      "expected": 22,
+      "seconds": 29.64,
+      "status": "MISMATCH",
+      "parsed": true
+    },
+    {
+      "suite": "test_auto_learn_switch.py",
+      "exit": 0,
+      "pass": 6,
+      "fail": 0,
+      "skipped": 0,
+      "skip_reasons": [],
+      "expected": 6,
+      "seconds": 1.19,
+      "status": "OK",
+      "parsed": true
+    },
+    {
+      "suite": "test_auto_learn_switch_wiring.py",
+      "exit": 0,
+      "pass": 30,
+      "fail": 0,
+      "skipped": 0,
+      "skip_reasons": [],
+      "expected": 30,
+      "seconds": 17.15,
+      "status": "OK",
+      "parsed": true
+    },
+    {
+      "suite": "test_auto_learn_s1.py",
+      "exit": 0,
+      "pass": 29,
+      "fail": 0,
+      "skipped": 0,
+      "skip_reasons": [],
+      "expected": 29,
+      "seconds": 1.81,
+      "status": "OK",
+      "parsed": true
+    },
+    {
+      "suite": "test_auto_learn_s2.py",
+      "exit": 0,
+      "pass": 19,
+      "fail": 0,
+      "skipped": 0,
+      "skip_reasons": [],
+      "expected": 19,
+      "seconds": 0.86,
+      "status": "OK",
+      "parsed": true
+    },
+    {
+      "suite": "test_auto_learn_s3.py",
+      "exit": 0,
+      "pass": 8,
+      "fail": 0,
+      "skipped": 0,
+      "skip_reasons": [],
+      "expected": 8,
+      "seconds": 0.69,
+      "status": "OK",
+      "parsed": true
+    },
+    {
+      "suite": "test_auto_learn_control.py",
+      "exit": 1,
+      "pass": 23,
+      "fail": 1,
+      "skipped": 0,
+      "skip_reasons": [],
+      "expected": 24,
+      "seconds": 8.29,
+      "status": "MISMATCH",
+      "parsed": true
+    }
+  ],
+  "env_checks": [
+    {
+      "name": "python",
+      "ok": true,
+      "detail": "3.12.10"
+    },
+    {
+      "name": "sqlite",
+      "ok": true,
+      "detail": "3.49.1"
+    },
+    {
+      "name": "engine",
+      "ok": true,
+      "detail": "D:\\ai_自组织\\01_版本迭代\\虚拟实验环境\\_wt_06b\\01_框架\\pheromone_engine.py"
+    },
+    {
+      "name": "git",
+      "ok": true,
+      "detail": "C:\\Program Files\\Git\\cmd\\git.EXE"
+    },
+    {
+      "name": "temp_writable",
+      "ok": true,
+      "detail": "C:\\Users\\XIAOMI\\AppData\\Local\\Temp"
+    }
+  ],
+  "env_blocked": [],
+  "worktree_baseline": 1,
+  "suites_discovered": [
+    "test_6b_compress_boundary.py",
+    "test_6b_confirm_concurrency.py",
+    "test_6b_growth_baseline.py",
+    "test_6b_learning_write_gate.py",
+    "test_6b_mcp_session.py",
+    "test_6b_rollback.py",
+    "test_6b_switch_matrix.py",
+    "test_attribution_ledger.py",
+    "test_attribution_ledger_contract.py",
+    "test_auto_learn_control.py",
+    "test_auto_learn_s1.py",
+    "test_auto_learn_s2.py",
+    "test_auto_learn_s3.py",
+    "test_auto_learn_switch.py",
+    "test_auto_learn_switch_wiring.py",
+    "test_autolog_e2e.py",
+    "test_cli_contract.py",
+    "test_credit_assignment.py",
+    "test_draft.py",
+    "test_eval_tasks.py",
+    "test_feedback_auto_contract.py",
+    "test_feedback_contract.py",
+    "test_feedback_mechanism.py",
+    "test_feedback_simulation.py",
+    "test_fixtures.py",
+    "test_from_pick.py",
+    "test_gate_hygiene.py",
+    "test_gate_judge.py",
+    "test_hardening_detail.py",
+    "test_hardening_e2e.py",
+    "test_hardening_fingerprint.py",
+    "test_hardening_governance.py",
+    "test_negative_feedback_ui.py",
+    "test_node_creation.py",
+    "test_path_compress.py",
+    "test_path_reuse.py",
+    "test_pilot_learning_green.py",
+    "test_pilot_learning_red.py",
+    "test_production_reachability.py",
+    "test_real_result_chain.py",
+    "test_real_task_capture.py",
+    "test_regression.py",
+    "test_route_causality.py",
+    "test_route_status.py",
+    "test_run_outcome.py",
+    "test_run_steps.py",
+    "test_schema_migrate_contract.py",
+    "test_selftest_safety.py",
+    "test_settle_event_contract.py",
+    "test_small_candidates.py",
+    "test_switch_gate.py",
+    "test_task_card_ledger.py",
+    "test_task_runner.py",
+    "test_tool_status.py",
+    "test_txn.py",
+    "test_undo_feedback.py"
+  ],
+  "suites_unregistered": [],
+  "suites_stale": [],
+  "suites_not_suites": {
+    "test_fixtures.py": "共用夹具模块，被其他套件 import，本身没有 main 入口"
+  },
+  "worktree_pre_existing": [
+    "04_证据/票03_入口S1/01_red.txt"
+  ],
+  "worktree_pre_existing_ignored": [],
+  "worktree_test_created": [
+    "01_框架/__pycache__/"
+  ],
+  "worktree_test_removed": [],
+  "worktree_hygiene_violations": [],
+  "worktree_excluded": [
+    {
+      "path": "01_框架/__pycache__/",
+      "why": "解释器字节码缓存，测试运行的必然产物，记录后清理"
+    }
+  ],
+  "worktree_fs_added": [
+    "01_框架/__pycache__",
+    "01_框架/__pycache__/attribution_ledger.cpython-312.pyc",
+    "01_框架/__pycache__/auto_learn.cpython-312.pyc",
+    "01_框架/__pycache__/auto_verdict.cpython-312.pyc",
+    "01_框架/__pycache__/node_creation.cpython-312.pyc",
+    "01_框架/__pycache__/path_compress.cpython-312.pyc",
+    "01_框架/__pycache__/path_reuse.cpython-312.pyc",
+    "01_框架/__pycache__/pheromone_engine.cpython-312.pyc",
+    "01_框架/__pycache__/schema_migrate.cpython-312.pyc",
+    "01_框架/__pycache__/switch_gate.cpython-312.pyc",
+    "01_框架/__pycache__/task_runner.cpython-312.pyc"
+  ],
+  "worktree_fs_modified": [],
+  "worktree_fs_removed": [],
+  "worktree_fs_violations": [],
+  "worktree_fs_excluded": [
+    {
+      "path": "01_框架/__pycache__",
+      "why": "解释器字节码缓存，测试运行的必然产物，记录后清理"
+    },
+    {
+      "path": "01_框架/__pycache__/attribution_ledger.cpython-312.pyc",
+      "why": "解释器字节码缓存，测试运行的必然产物，记录后清理"
+    },
+    {
+      "path": "01_框架/__pycache__/auto_learn.cpython-312.pyc",
+      "why": "解释器字节码缓存，测试运行的必然产物，记录后清理"
+    },
+    {
+      "path": "01_框架/__pycache__/auto_verdict.cpython-312.pyc",
+      "why": "解释器字节码缓存，测试运行的必然产物，记录后清理"
+    },
+    {
+      "path": "01_框架/__pycache__/node_creation.cpython-312.pyc",
+      "why": "解释器字节码缓存，测试运行的必然产物，记录后清理"
+    },
+    {
+      "path": "01_框架/__pycache__/path_compress.cpython-312.pyc",
+      "why": "解释器字节码缓存，测试运行的必然产物，记录后清理"
+    },
+    {
+      "path": "01_框架/__pycache__/path_reuse.cpython-312.pyc",
+      "why": "解释器字节码缓存，测试运行的必然产物，记录后清理"
+    },
+    {
+      "path": "01_框架/__pycache__/pheromone_engine.cpython-312.pyc",
+      "why": "解释器字节码缓存，测试运行的必然产物，记录后清理"
+    },
+    {
+      "path": "01_框架/__pycache__/schema_migrate.cpython-312.pyc",
+      "why": "解释器字节码缓存，测试运行的必然产物，记录后清理"
+    },
+    {
+      "path": "01_框架/__pycache__/switch_gate.cpython-312.pyc",
+      "why": "解释器字节码缓存，测试运行的必然产物，记录后清理"
+    },
+    {
+      "path": "01_框架/__pycache__/task_runner.cpython-312.pyc",
+      "why": "解释器字节码缓存，测试运行的必然产物，记录后清理"
+    }
+  ],
+  "worktree_dirty": [
+    "04_证据/票03_入口S1/01_red.txt"
+  ],
+  "worktree_checked": true,
+  "total_pass": 1360,
+  "total_fail": 7,
+  "total_skip": 0,
+  "total_unparsed": 1,
+  "expected_total": 1421,
+  "verdict": "FAIL"
+}

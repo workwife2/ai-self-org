@@ -1,0 +1,87 @@
+[env] 能力 5 项，阻塞 0 项（正常）
+[worktree] 跑前基线 1 条（pre-existing dirty）
+[suites] 磁盘 56 个测试文件：55 个已登记，1 个显式排除（均写明理由）
+[check] exit=0 0.3s
+  schema_version: 13
+  integrity_check: ok
+  节点: 无
+  边: 0
+  运行记录: 0
+  工具调用: 0
+  其中待外部执行: 0
+  已回填: 0
+  反馈溯源: 无已反馈运行
+  大小: 140.0 KB
+[protocol] sha256 一致 a40c6855a00f2f80
+[test_txn.py] exit=0 pass=14 fail=0 skip=0 expected=14 0.4s -> OK
+[test_draft.py] exit=0 pass=19 fail=0 skip=0 expected=19 4.66s -> OK
+[test_regression.py] exit=0 pass=38 fail=0 skip=0 expected=38 11.94s -> OK
+[test_cli_contract.py] exit=0 pass=70 fail=0 skip=0 expected=70 19.47s -> OK
+[test_from_pick.py] exit=0 pass=27 fail=0 skip=0 expected=27 3.56s -> OK
+[test_feedback_contract.py] exit=0 pass=48 fail=0 skip=0 expected=48 3.83s -> OK
+[test_route_status.py] exit=0 pass=24 fail=0 skip=0 expected=24 0.91s -> OK
+[test_undo_feedback.py] exit=0 pass=31 fail=0 skip=0 expected=31 2.5s -> OK
+[test_feedback_auto_contract.py] exit=0 pass=17 fail=0 skip=0 expected=17 0.42s -> OK
+[test_settle_event_contract.py] exit=0 pass=18 fail=0 skip=0 expected=18 0.46s -> OK
+[test_autolog_e2e.py] exit=0 pass=39 fail=0 skip=0 expected=39 4.61s -> OK
+[test_gate_judge.py] exit=0 pass=29 fail=0 skip=0 expected=29 1.69s -> OK
+[test_real_result_chain.py] exit=0 pass=17 fail=0 skip=0 expected=17 0.55s -> OK
+[test_task_runner.py] exit=0 pass=52 fail=0 skip=0 expected=52 2.43s -> OK
+[test_tool_status.py] exit=0 pass=18 fail=0 skip=0 expected=18 0.42s -> OK
+[test_eval_tasks.py] exit=0 pass=52 fail=0 skip=0 expected=52 0.53s -> OK
+[test_route_causality.py] exit=0 pass=22 fail=0 skip=0 expected=22 0.5s -> OK
+[test_run_outcome.py] exit=0 pass=19 fail=0 skip=0 expected=19 0.64s -> OK
+[test_run_steps.py] exit=0 pass=24 fail=0 skip=0 expected=24 0.68s -> OK
+[test_gate_hygiene.py] exit=0 pass=60 fail=0 skip=0 expected=60 2.02s -> OK
+[test_credit_assignment.py] exit=0 pass=46 fail=0 skip=0 expected=46 0.59s -> OK
+[test_feedback_simulation.py] exit=1 pass=0 fail=0 skip=0 expected=54 0.4s -> UNPARSED
+  解析不出通过数：该套件输出里既没有 PASS/FAIL 行，也没有「通过 N 项」总数
+[test_production_reachability.py] exit=0 pass=9 fail=0 skip=0 expected=9 0.9s -> OK
+[test_real_task_capture.py] exit=0 pass=63 fail=0 skip=0 expected=63 19.51s -> OK
+[test_feedback_mechanism.py] exit=0 pass=7 fail=0 skip=0 expected=7 0.51s -> OK
+[test_small_candidates.py] exit=0 pass=20 fail=0 skip=0 expected=20 8.8s -> OK
+[test_selftest_safety.py] exit=0 pass=38 fail=0 skip=0 expected=38 1.26s -> OK
+[test_pilot_learning_red.py] exit=0 pass=4 fail=0 skip=0 expected=4 0.45s -> OK
+[test_pilot_learning_green.py] exit=0 pass=17 fail=0 skip=0 expected=17 0.74s -> OK
+[test_negative_feedback_ui.py] exit=0 pass=21 fail=0 skip=0 expected=21 1.69s -> OK
+[test_task_card_ledger.py] exit=0 pass=50 fail=0 skip=0 expected=50 1.0s -> OK
+[test_schema_migrate_contract.py] exit=0 pass=8 fail=0 skip=0 expected=8 0.58s -> OK
+[test_attribution_ledger.py] exit=0 pass=33 fail=0 skip=0 expected=33 1.05s -> OK
+[test_attribution_ledger_contract.py] exit=1 pass=8 fail=1 skip=0 expected=9 0.5s -> MISMATCH
+  FAIL | G2 模块自洽：只引标准库 5 行+叶子模块 switch_gate 1 行、不引引擎/schema 与 DDL、9 私有+6 公开+5 常量齐全 | imports=['from __future__ import annotations', 'from auto_learn import effective_on', 'from switch_gate import SWITCH_ATTRIBUTION_SHADOW, switch_on', 'import json', 'import re', 'import sqlite3', 'import time']
+[test_node_creation.py] exit=0 pass=49 fail=0 skip=0 expected=49 3.2s -> OK
+[test_path_reuse.py] exit=0 pass=26 fail=0 skip=0 expected=26 0.85s -> OK
+[test_path_compress.py] exit=0 pass=36 fail=0 skip=0 expected=36 1.58s -> OK
+[test_hardening_detail.py] exit=0 pass=9 fail=0 skip=0 expected=9 0.45s -> OK
+[test_hardening_governance.py] exit=0 pass=4 fail=0 skip=0 expected=4 0.59s -> OK
+[test_hardening_fingerprint.py] exit=0 pass=6 fail=0 skip=0 expected=6 0.41s -> OK
+[test_hardening_e2e.py] exit=0 pass=8 fail=0 skip=0 expected=8 1.03s -> OK
+[test_switch_gate.py] exit=0 pass=17 fail=0 skip=0 expected=17 0.86s -> OK
+[test_6b_switch_matrix.py] exit=0 pass=26 fail=0 skip=0 expected=26 0.65s -> OK
+[test_6b_confirm_concurrency.py] exit=0 pass=16 fail=0 skip=0 expected=16 1.35s -> OK
+[test_6b_rollback.py] exit=0 pass=14 fail=0 skip=0 expected=14 0.93s -> OK
+[test_6b_mcp_session.py] exit=1 pass=37 fail=2 skip=0 expected=39 35.32s -> MISMATCH
+  FAIL E-07 默认库 143360 字节跑前跑后不变 | before=None after=None
+  FAIL E-07 默认库 SHA256 跑前跑后不变且等于基线 | before=None after=None
+[test_6b_compress_boundary.py] exit=1 pass=6 fail=1 skip=0 expected=7 0.86s -> MISMATCH
+  FAIL F-07 6B 边界：默认库 SHA256/字节不变、四开关出厂默认关、不改 schema | 默认库sha=MISSING...ISSING size=-1 默认参数=[0.0, 0.0, 0.0, 0.0] schema=13
+[test_6b_growth_baseline.py] exit=1 pass=8 fail=1 skip=0 expected=9 3.27s -> MISMATCH
+  FAIL G-05 默认库只读（哈希/字节不变） | 跑前=('', -1) 跑后=('', -1) 常量=('3d9472ca257d6fe127eb7523de1618f7f223e9c2ea82b6d41b1abffea15a7e1f', 143360)
+[test_6b_learning_write_gate.py] exit=1 pass=21 fail=1 skip=0 expected=22 29.64s -> MISMATCH
+  FAIL G-15 全部会话 --db 都在 %TEMP% 下（共 6 次）且默认库 143360 字节 / SHA256 未变、无残留 python 子进程 | bad=[] before=None after=None leftover=[]
+[test_auto_learn_switch.py] exit=0 pass=6 fail=0 skip=0 expected=6 1.19s -> OK
+[test_auto_learn_switch_wiring.py] exit=0 pass=30 fail=0 skip=0 expected=30 17.15s -> OK
+[test_auto_learn_s1.py] exit=0 pass=29 fail=0 skip=0 expected=29 1.81s -> OK
+[test_auto_learn_s2.py] exit=0 pass=19 fail=0 skip=0 expected=19 0.86s -> OK
+[test_auto_learn_s3.py] exit=0 pass=8 fail=0 skip=0 expected=8 0.69s -> OK
+[test_auto_learn_control.py] exit=1 pass=23 fail=1 skip=0 expected=24 8.29s -> MISMATCH
+  FAIL H1 全部 MCP 会话 --db 都在 %TEMP% 下（共 1 次）且默认库 143360 字节 / SHA256 未变、无残留 python 子进程 | bad=[] before=None after=None leftover=[]
+[worktree] pre-existing dirty 1 条（跑前就有，不是测试弄的）：04_证据/票03_入口S1/01_red.txt
+[worktree] test-created 1 条（跑完新增）：01_框架/__pycache__/
+[worktree] 排除项 01_框架/__pycache__/：解释器字节码缓存，测试运行的必然产物，记录后清理
+[worktree] 新增全部落在排除项内：已记录并清理，报不算干净，也不算掩盖
+[worktree] fs 新增 11 条（含 ignored 目录内部）：01_框架/__pycache__ | 01_框架/__pycache__/attribution_ledger.cpython-312.pyc | 01_框架/__pycache__/auto_learn.cpython-312.pyc | 01_框架/__pycache__/auto_verdict.cpython-312.pyc | 01_框架/__pycache__/node_creation.cpython-312.pyc | 01_框架/__pycache__/path_compress.cpython-312.pyc | 01_框架/__pycache__/path_reuse.cpython-312.pyc | 01_框架/__pycache__/pheromone_engine.cpython-312.pyc | 01_框架/__pycache__/schema_migrate.cpython-312.pyc | 01_框架/__pycache__/switch_gate.cpython-312.pyc | 01_框架/__pycache__/task_runner.cpython-312.pyc
+[合计] 通过 1360 / 期望 1421 / 失败 7 / 跳过 0 / 解析失败 1
+[结论] FAIL
+[hygiene] __pycache__ 已清理 1 处
+report: D:\ai_自组织\01_版本迭代\虚拟实验环境\F2-ROUTE-01\04_证据\票06_06B\02_gate_full.json
